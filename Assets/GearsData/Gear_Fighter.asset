@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d43ea5d9db174f94e8bd125103a3f51d, type: 3}
+  m_Name: Gear_Fighter
+  m_EditorClassIdentifier: Assembly-CSharp::GearData
+  gearType: 1
+  gearName: "\u30D5\u30A1\u30A4\u30BF\u30FC\u30AE\u30A2"
+  trailColor: {r: 1, g: 0, b: 0, a: 1}
+  moveSpeed: 10
+  jumpForce: 16
+  gravityScale: 4.5
+  dashSpeed: 20
+  dashDuration: 0.2
+  jumpStartupDelay: 0
+  dashStartupDelay: 0

@@ -46,4 +46,9 @@ public class UnityPlayerInput : MonoBehaviour, IPlayerInput
     public bool DashHeld =>
         (Keyboard.current != null && (Keyboard.current.leftShiftKey.isPressed || Keyboard.current.cKey.isPressed)) ||
         (Gamepad.current != null && Gamepad.current.leftShoulder.isPressed);
+
+    // Qキー または Lトリガー（L2 / LT）でギア切り替え
+    public bool SwapGearPressed =>
+        (Keyboard.current != null && Keyboard.current.qKey.wasPressedThisFrame) ||
+        (Gamepad.current != null && Gamepad.current.leftTrigger.wasPressedThisFrame);
 }

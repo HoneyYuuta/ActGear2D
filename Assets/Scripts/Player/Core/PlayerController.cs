@@ -1,5 +1,9 @@
 using UnityEngine;
 
+/// <summary>
+/// プレイヤー全体の司令塔（Context）
+/// ステートマシンを回す責任を持つ
+/// </summary>
 [RequireComponent(typeof(PlayerMover))]
 [RequireComponent(typeof(UnityPlayerInput))]
 public class PlayerController : MonoBehaviour
@@ -7,52 +11,51 @@ public class PlayerController : MonoBehaviour
     private PlayerMover mover;
     private IPlayerInput playerInput;
 
+    // ステートマシンと各ステート
+    public PlayerStateMachine StateMachine { get; private set; }
+    public PlayerGroundedState GroundedState { get; private set; }
+    public PlayerAirborneState AirborneState { get; private set; }
+    public PlayerDashState DashState { get; private set; }
+    public PlayerWallSlideState WallSlideState { get; private set; }
+
+    // 残像エフェクト用の公開フラグ
+    public bool ShouldEmitTrail =>
+        mover.IsDashing || (AirborneState != null && AirborneState.IsDashJumping && Mathf.Abs(mover.GetComponent<Rigidbody2D>().linearVelocity.x) > mover.MoveSpeed);
+
     void Awake()
     {
         mover = GetComponent<PlayerMover>();
         playerInput = GetComponent<UnityPlayerInput>();
+
+        // ステートマシンの構築
+        StateMachine = new PlayerStateMachine();
+        GroundedState = new PlayerGroundedState(this, StateMachine, mover, playerInput);
+        AirborneState = new PlayerAirborneState(this, StateMachine, mover, playerInput);
+        DashState = new PlayerDashState(this, StateMachine, mover, playerInput);
+        WallSlideState = new PlayerWallSlideState(this, StateMachine, mover, playerInput);
+    }
+
+    void Start()
+    {
+        // 最初は地上ステートから開始
+        StateMachine.Initialize(GroundedState);
     }
 
     void Update()
     {
-        // 1. ダッシュ開始
-        if (playerInput.DashPressed)
-        {
-            mover.StartDash();
-        }
+        // タイマー更新
+        mover.UpdateTimers(Time.deltaTime);
 
-        // ダッシュボタン離しで地上ダッシュ停止
-        if (!playerInput.DashHeld && mover.IsDashing)
-        {
-            mover.StopDash();
-        }
-
-        // 2. ジャンプ / 壁蹴り判定
-        if (playerInput.JumpPressed)
-        {
-            if (mover.IsGrounded)
-            {
-                mover.Jump();
-            }
-            else if (mover.CanWallJump)
-            {
-                // ダッシュボタンを押している時「だけ」ダッシュ壁蹴り！（自動継続は一切しない）
-                bool isDashKick = playerInput.DashHeld;
-                mover.WallJump(isDashKick);
-            }
-        }
-
-        // 3. 可変ジャンプ（ボタン離しで上昇カット）
-        if (!playerInput.JumpHeld)
-        {
-            mover.CutJump();
-        }
+        // 現在のステートのロジック更新（入力検知や状態遷移）
+        StateMachine.CurrentState.LogicUpdate();
     }
 
     void FixedUpdate()
     {
-        // 入力方向を渡して壁判定・接地判定を更新
+        // 判定更新
         mover.CheckCollisions(playerInput.MoveInput);
-        mover.TickMovement(playerInput.MoveInput, Time.fixedDeltaTime);
+
+        // 現在のステートの物理更新
+        StateMachine.CurrentState.PhysicsUpdate();
     }
 }

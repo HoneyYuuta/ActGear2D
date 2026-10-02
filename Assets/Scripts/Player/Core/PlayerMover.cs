@@ -1,4 +1,6 @@
+using System;
 using UnityEngine;
+using DG.Tweening; // ★DOTween を使用
 
 [RequireComponent(typeof(Rigidbody2D))]
 [RequireComponent(typeof(Collider2D))]
@@ -13,10 +15,10 @@ public class PlayerMover : MonoBehaviour
     [SerializeField] private float dashDuration = 0.35f;
 
     [Header("壁アクション設定")]
-    [SerializeField] private float wallSlideSpeed = -3.5f;          // 壁ずり時の最大落下速度
-    [SerializeField] private Vector2 normalWallKickForce = new Vector2(10f, 15f); // 通常壁蹴りの初速
-    [SerializeField] private Vector2 dashWallKickForce = new Vector2(16f, 15f);   // ダッシュ壁蹴りの初速
-    [SerializeField] private float wallKickLockTime = 0.15f;        // 蹴った直後の壁吸い付き防止タイマー
+    [SerializeField] private float wallSlideSpeed = -3.5f;
+    [SerializeField] private Vector2 normalWallKickForce = new Vector2(10f, 15f);
+    [SerializeField] private Vector2 dashWallKickForce = new Vector2(16f, 15f);
+    [SerializeField] private float wallKickLockTime = 0.15f;
     [SerializeField] private float wallCheckDistance = 0.08f;
 
     [Header("接地判定 (BoxCast)")]
@@ -24,24 +26,27 @@ public class PlayerMover : MonoBehaviour
     [SerializeField] private float castDistance = 0.05f;
     [SerializeField][Range(0.1f, 1.0f)] private float boxWidthRatio = 0.9f;
 
+    // 現在のギアのタメ設定
+    private float currentJumpDelay = 0f;
+    private float currentDashDelay = 0f;
+
     private Rigidbody2D rb;
     private Collider2D col;
-
-    private float dashTimer;
-    private float dashDirection;
     private float wallKickTimer;
 
+    // 外部公開プロパティ
+    public float MoveSpeed => moveSpeed;
+    public float DashSpeed => dashSpeed;
+    public float DashDuration => dashDuration;
+    public float CurrentVelocityY => rb.linearVelocity.y;
     public bool IsGrounded { get; private set; }
     public bool IsDashing { get; private set; }
-    public bool IsDashJumping { get; private set; }
-
-    // 壁関連のプロパティ
-    public int WallDirection { get; private set; }      // 左壁=-1, 右壁=1, 壁なし=0
-    public bool IsWallSliding { get; private set; }     // 壁ずり落ち中か
-    public bool CanWallJump => !IsGrounded && WallDirection != 0; // 壁蹴り可能な状態か
+    public int WallDirection { get; private set; }
+    public bool IsWallSliding { get; private set; }
+    public bool CanWallJump => !IsGrounded && WallDirection != 0;
+    public bool IsWallKickLocked => wallKickTimer > 0f;
     public int FacingDirection => transform.localScale.x > 0 ? 1 : -1;
-
-    public bool ShouldEmitTrail => IsDashing || (IsDashJumping && Mathf.Abs(rb.linearVelocity.x) > moveSpeed);
+    public bool IsPreparingAction { get; private set; } // タメ動作中か（移動入力ストップ用）
 
     void Awake()
     {
@@ -49,156 +54,136 @@ public class PlayerMover : MonoBehaviour
         col = GetComponent<Collider2D>();
     }
 
-    /// <summary>
-    /// 接地と左右の壁判定（入力方向も考慮して壁ずりを判定）
-    /// </summary>
-    public void CheckCollisions(float inputDirection)
+    public void ApplyGearStats(GearData gear)
     {
-        Bounds bounds = col.bounds;
+        moveSpeed = gear.moveSpeed;
+        jumpForce = gear.jumpForce;
+        dashSpeed = gear.dashSpeed;
+        dashDuration = gear.dashDuration;
+        rb.gravityScale = gear.gravityScale;
 
-        // 1. 接地チェック
-        Vector2 groundBoxSize = new Vector2(bounds.size.x * boxWidthRatio, bounds.size.y);
-        RaycastHit2D groundHit = Physics2D.BoxCast(bounds.center, groundBoxSize, 0f, Vector2.down, castDistance, groundLayer);
-
-        bool wasGrounded = IsGrounded;
-        IsGrounded = groundHit.collider != null;
-
-        // 地面に着地したら、ダッシュジャンプ慣性をリセット
-        if (!wasGrounded && IsGrounded)
-        {
-            IsDashJumping = false;
-        }
-
-        // 2. 左右の壁チェック（左右両方に短いBoxCastを飛ばす）
-        Vector2 wallBoxSize = new Vector2(bounds.size.x, bounds.size.y * 0.8f);
-        RaycastHit2D rightWallHit = Physics2D.BoxCast(bounds.center, wallBoxSize, 0f, Vector2.right, wallCheckDistance, groundLayer);
-        RaycastHit2D leftWallHit = Physics2D.BoxCast(bounds.center, wallBoxSize, 0f, Vector2.left, wallCheckDistance, groundLayer);
-
-        if (rightWallHit.collider != null)
-        {
-            WallDirection = 1;
-        }
-        else if (leftWallHit.collider != null)
-        {
-            WallDirection = -1;
-        }
-        else
-        {
-            WallDirection = 0;
-        }
-
-        // 左右どちらかの壁に触れたら、前回のダッシュジャンプ空中慣性は一旦切る
-        if (WallDirection != 0)
-        {
-            IsDashJumping = false;
-        }
-
-        // 3. 壁ずり落ち判定：
-        // 「空中で壁に触れていて、落下中で、かつ【壁の方向に移動キーを入力している時】」だけ発生！
-        bool isPushingAgainstWall = (WallDirection != 0) && (Mathf.Sign(inputDirection) == WallDirection && inputDirection != 0);
-        IsWallSliding = !IsGrounded && (WallDirection != 0) && isPushingAgainstWall && rb.linearVelocity.y < 0;
+        // タメ時間の設定
+        currentJumpDelay = gear.jumpStartupDelay;
+        currentDashDelay = gear.dashStartupDelay;
     }
 
-    public void StartDash()
-    {
-        if (!IsGrounded || IsDashing) return;
-        IsDashing = true;
-        dashTimer = dashDuration;
-        dashDirection = FacingDirection;
-    }
-
-    public void StopDash()
-    {
-        IsDashing = false;
-    }
-
-    public void TickMovement(float inputDirection, float deltaTime)
+    public void UpdateTimers(float deltaTime)
     {
         if (wallKickTimer > 0f)
         {
             wallKickTimer -= deltaTime;
         }
+    }
 
-        // 1. 壁ずり落ち中（落下速度を制限）
-        if (IsWallSliding)
+    public void CheckCollisions(float inputDirection)
+    {
+        Bounds bounds = col.bounds;
+
+        Vector2 groundBoxSize = new Vector2(bounds.size.x * boxWidthRatio, bounds.size.y);
+        RaycastHit2D groundHit = Physics2D.BoxCast(bounds.center, groundBoxSize, 0f, Vector2.down, castDistance, groundLayer);
+        IsGrounded = groundHit.collider != null;
+
+        Vector2 wallBoxSize = new Vector2(bounds.size.x, bounds.size.y * 0.8f);
+        RaycastHit2D rightWallHit = Physics2D.BoxCast(bounds.center, wallBoxSize, 0f, Vector2.right, wallCheckDistance, groundLayer);
+        RaycastHit2D leftWallHit = Physics2D.BoxCast(bounds.center, wallBoxSize, 0f, Vector2.left, wallCheckDistance, groundLayer);
+
+        if (rightWallHit.collider != null) WallDirection = 1;
+        else if (leftWallHit.collider != null) WallDirection = -1;
+        else WallDirection = 0;
+
+        bool isPushingWall = (WallDirection != 0) && (Mathf.Sign(inputDirection) == WallDirection && inputDirection != 0);
+        IsWallSliding = !IsGrounded && (WallDirection != 0) && isPushingWall && rb.linearVelocity.y < 0;
+    }
+
+    public void Move(float direction)
+    {
+        if (IsPreparingAction) return; // タメ中は足が止まる
+        SetVelocityX(direction * moveSpeed);
+        FaceDirection(direction);
+    }
+
+    public void SetVelocityX(float vx)
+    {
+        rb.linearVelocity = new Vector2(vx, rb.linearVelocity.y);
+    }
+
+    public void ApplyWallSlide()
+    {
+        if (rb.linearVelocity.y < wallSlideSpeed)
         {
-            if (rb.linearVelocity.y < wallSlideSpeed)
-            {
-                rb.linearVelocity = new Vector2(0f, wallSlideSpeed);
-            }
-            return;
-        }
-
-        // 2. 地上ダッシュ中
-        if (IsDashing)
-        {
-            dashTimer -= deltaTime;
-            rb.linearVelocity = new Vector2(dashDirection * dashSpeed, rb.linearVelocity.y);
-
-            if (dashTimer <= 0f || !IsGrounded)
-            {
-                StopDash();
-            }
-            return;
-        }
-
-        // 3. ダッシュジャンプ中（ゼロ式空中制御）
-        if (IsDashJumping)
-        {
-            if (inputDirection != 0 && wallKickTimer <= 0f)
-            {
-                rb.linearVelocity = new Vector2(inputDirection * dashSpeed, rb.linearVelocity.y);
-                transform.localScale = new Vector3(Mathf.Sign(inputDirection), 1f, 1f);
-            }
-            else if (wallKickTimer <= 0f)
-            {
-                rb.linearVelocity = new Vector2(0f, rb.linearVelocity.y);
-            }
-            return;
-        }
-
-        // 4. 通常移動
-        if (wallKickTimer > 0f) return;
-
-        rb.linearVelocity = new Vector2(inputDirection * moveSpeed, rb.linearVelocity.y);
-
-        if (inputDirection != 0)
-        {
-            transform.localScale = new Vector3(Mathf.Sign(inputDirection), 1f, 1f);
+            rb.linearVelocity = new Vector2(0f, wallSlideSpeed);
         }
     }
 
-    public void Jump()
+    /// <summary>
+    /// ジャンプ（アーマーならDOTweenで一瞬沈み込んでから跳ぶ！）
+    /// </summary>
+    public void Jump(Action onJumpLaunched = null)
     {
-        if (IsDashing)
+        if (currentJumpDelay <= 0f)
         {
-            IsDashing = false;
-            IsDashJumping = true; // ダッシュジャンプ慣性を付与
+            // バランスやファイターは即座に跳ぶ！
+            ExecuteJumpPhysics();
+            onJumpLaunched?.Invoke();
+            return;
         }
 
+        // ★アーマーギア用：沈み込みタメ演出
+        IsPreparingAction = true;
+        SetVelocityX(0f); // 踏ん張る
+        transform.DOKill(complete: true);
+
+        // 縦にグッと潰れる（Squash）
+        transform.DOScale(new Vector3(1.25f * FacingDirection, 0.7f, 1f), currentJumpDelay)
+            .SetEase(Ease.OutQuad)
+            .OnComplete(() =>
+            {
+                transform.localScale = new Vector3(FacingDirection, 1f, 1f);
+                ExecuteJumpPhysics();
+                IsPreparingAction = false;
+                onJumpLaunched?.Invoke();
+            });
+    }
+
+    private void ExecuteJumpPhysics()
+    {
         rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
     }
 
     /// <summary>
-    /// 壁蹴りジャンプ（通常 / ダッシュの切り替え対応）
+    /// ダッシュタメ演出（アーマー用）
     /// </summary>
+    public void PrepareDash(Action onDashLaunched)
+    {
+        if (currentDashDelay <= 0f)
+        {
+            onDashLaunched?.Invoke();
+            return;
+        }
+
+        // ★アーマーギア用：踏み込みタメ演出
+        IsPreparingAction = true;
+        SetVelocityX(0f);
+        transform.DOKill(complete: true);
+
+        // 前傾姿勢で沈み込む
+        transform.DOScale(new Vector3(1.3f * FacingDirection, 0.75f, 1f), currentDashDelay)
+            .SetEase(Ease.OutQuad)
+            .OnComplete(() =>
+            {
+                transform.localScale = new Vector3(FacingDirection, 1f, 1f);
+                IsPreparingAction = false;
+                onDashLaunched?.Invoke();
+            });
+    }
+
     public void WallJump(bool isDashKick)
     {
-        int kickDir = -WallDirection; // 壁と逆向き
-        transform.localScale = new Vector3(kickDir, 1f, 1f);
+        int kickDir = -WallDirection;
+        FaceDirection(kickDir);
 
-        if (isDashKick)
-        {
-            // ★ダッシュ壁蹴り：高速で跳び、着地するまでダッシュジャンプ状態を維持！
-            IsDashJumping = true;
-            rb.linearVelocity = new Vector2(kickDir * dashWallKickForce.x, dashWallKickForce.y);
-        }
-        else
-        {
-            // 通常壁蹴り
-            IsDashJumping = false;
-            rb.linearVelocity = new Vector2(kickDir * normalWallKickForce.x, normalWallKickForce.y);
-        }
+        Vector2 force = isDashKick ? dashWallKickForce : normalWallKickForce;
+        rb.linearVelocity = new Vector2(kickDir * force.x, force.y);
 
         wallKickTimer = wallKickLockTime;
     }
@@ -209,6 +194,19 @@ public class PlayerMover : MonoBehaviour
         {
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, 0f);
         }
+    }
+
+    public void FaceDirection(float direction)
+    {
+        if (direction != 0 && !IsPreparingAction)
+        {
+            transform.localScale = new Vector3(Mathf.Sign(direction), 1f, 1f);
+        }
+    }
+
+    public void SetIsDashing(bool dashing)
+    {
+        IsDashing = dashing;
     }
 
     private void OnDrawGizmosSelected()

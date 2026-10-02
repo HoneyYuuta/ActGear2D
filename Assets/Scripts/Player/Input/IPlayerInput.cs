@@ -11,8 +11,9 @@ public interface IPlayerInput
     bool DashPressed { get; }   //ダッシュボタンを押した瞬間
     bool DashHeld { get; }      //ダッシュボタンを押し続けているか
 
+    bool SwapGearPressed { get; }
+
     //今後ここに追加していく
-    //bool SwapGearPressed { get; }
     //bool MainAttackPressed { get; }
     //bool SubAbilityPressed { get; }
 }
