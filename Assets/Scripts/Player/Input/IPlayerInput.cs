@@ -10,6 +10,7 @@ public interface IPlayerInput
     bool JumpHeld { get; }        //ジャンプボタンを押し続けているか（可変ジャンプ用）
     bool DashPressed { get; }   //ダッシュボタンを押した瞬間
     bool DashHeld { get; }      //ダッシュボタンを押し続けているか
+    bool AttackPressed { get; }
 
     bool SwapGearPressed { get; }
 

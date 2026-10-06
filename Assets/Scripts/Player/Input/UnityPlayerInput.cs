@@ -51,4 +51,10 @@ public class UnityPlayerInput : MonoBehaviour, IPlayerInput
     public bool SwapGearPressed =>
         (Keyboard.current != null && Keyboard.current.qKey.wasPressedThisFrame) ||
         (Gamepad.current != null && Gamepad.current.leftTrigger.wasPressedThisFrame);
+
+    // Jキー / Xキー / マウス左クリック OR SwitchのYボタン（西ボタン/左ボタン）
+    public bool AttackPressed =>
+        (Keyboard.current != null && (Keyboard.current.jKey.wasPressedThisFrame || Keyboard.current.xKey.wasPressedThisFrame)) ||
+        (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) ||
+        (Gamepad.current != null && Gamepad.current.buttonWest.wasPressedThisFrame);
 }

@@ -19,6 +19,8 @@ public class GearManager : MonoBehaviour
 
     public GearData CurrentGear => (gearList.Count > 0) ? gearList[currentGearIndex] : null;
 
+    public event System.Action<GearType> OnGearChanged;
+
     void Awake()
     {
         mover = GetComponent<PlayerMover>();
@@ -75,6 +77,9 @@ public class GearManager : MonoBehaviour
             transform.DOKill(complete: true);
             transform.localScale = new Vector3(mover.FacingDirection, 1f, 1f);
             transform.DOPunchScale(new Vector3(0.25f, 0.25f, 0f), 0.15f, vibrato: 1, elasticity: 0.5f);
+
+            // これを追加：見た目担当へ「このギアに変身したよ！」と通知
+            OnGearChanged?.Invoke(gear.gearType);
         }
     }
 }
