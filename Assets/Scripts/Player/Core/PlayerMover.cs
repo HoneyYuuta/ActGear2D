@@ -1,6 +1,6 @@
 using System;
 using UnityEngine;
-using DG.Tweening; // ★DOTween を使用
+using DG.Tweening;
 
 [RequireComponent(typeof(Rigidbody2D))]
 [RequireComponent(typeof(Collider2D))]
@@ -26,13 +26,13 @@ public class PlayerMover : MonoBehaviour
     [SerializeField] private float castDistance = 0.05f;
     [SerializeField][Range(0.1f, 1.0f)] private float boxWidthRatio = 0.9f;
 
-    // 現在のギアのタメ設定
     private float currentJumpDelay = 0f;
     private float currentDashDelay = 0f;
 
     private Rigidbody2D rb;
     private Collider2D col;
     private float wallKickTimer;
+    private float recoveryTimer; // ★攻撃後隙（硬直）タイマー
 
     // 外部公開プロパティ
     public float MoveSpeed => moveSpeed;
@@ -46,7 +46,8 @@ public class PlayerMover : MonoBehaviour
     public bool CanWallJump => !IsGrounded && WallDirection != 0;
     public bool IsWallKickLocked => wallKickTimer > 0f;
     public int FacingDirection => transform.localScale.x > 0 ? 1 : -1;
-    public bool IsPreparingAction { get; private set; } // タメ動作中か（移動入力ストップ用）
+    public bool IsPreparingAction { get; private set; }
+    public bool IsInRecovery => recoveryTimer > 0f; // ★後隙中か
 
     void Awake()
     {
@@ -62,17 +63,31 @@ public class PlayerMover : MonoBehaviour
         dashDuration = gear.dashDuration;
         rb.gravityScale = gear.gravityScale;
 
-        // タメ時間の設定
         currentJumpDelay = gear.jumpStartupDelay;
         currentDashDelay = gear.dashStartupDelay;
     }
 
     public void UpdateTimers(float deltaTime)
     {
-        if (wallKickTimer > 0f)
-        {
-            wallKickTimer -= deltaTime;
-        }
+        if (wallKickTimer > 0f) wallKickTimer -= deltaTime;
+        if (recoveryTimer > 0f) recoveryTimer -= deltaTime; // ★後隙タイマーの減算
+    }
+
+    /// <summary>
+    /// ★フィニッシュ技の後隙を発生させる（足を止める）
+    /// </summary>
+    public void ApplyRecovery(float duration)
+    {
+        recoveryTimer = duration;
+        SetVelocityX(0f);
+    }
+
+    /// <summary>
+    /// ★ギアチェンジ等で硬直を即座に吹き飛ばす（キャンセル成功！）
+    /// </summary>
+    public void CancelRecovery()
+    {
+        recoveryTimer = 0f;
     }
 
     public void CheckCollisions(float inputDirection)
@@ -97,7 +112,9 @@ public class PlayerMover : MonoBehaviour
 
     public void Move(float direction)
     {
-        if (IsPreparingAction) return; // タメ中は足が止まる
+        // ★タメ中または後隙中は足が止まる
+        if (IsPreparingAction || IsInRecovery) return;
+
         SetVelocityX(direction * moveSpeed);
         FaceDirection(direction);
     }
@@ -115,25 +132,22 @@ public class PlayerMover : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// ジャンプ（アーマーならDOTweenで一瞬沈み込んでから跳ぶ！）
-    /// </summary>
     public void Jump(Action onJumpLaunched = null)
     {
+        // ★後隙中はジャンプも出ない
+        if (IsInRecovery) return;
+
         if (currentJumpDelay <= 0f)
         {
-            // バランスやファイターは即座に跳ぶ！
             ExecuteJumpPhysics();
             onJumpLaunched?.Invoke();
             return;
         }
 
-        // ★アーマーギア用：沈み込みタメ演出
         IsPreparingAction = true;
-        SetVelocityX(0f); // 踏ん張る
+        SetVelocityX(0f);
         transform.DOKill(complete: true);
 
-        // 縦にグッと潰れる（Squash）
         transform.DOScale(new Vector3(1.25f * FacingDirection, 0.7f, 1f), currentJumpDelay)
             .SetEase(Ease.OutQuad)
             .OnComplete(() =>
@@ -150,23 +164,21 @@ public class PlayerMover : MonoBehaviour
         rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
     }
 
-    /// <summary>
-    /// ダッシュタメ演出（アーマー用）
-    /// </summary>
     public void PrepareDash(Action onDashLaunched)
     {
+        // ★後隙中はダッシュも出ない
+        if (IsInRecovery) return;
+
         if (currentDashDelay <= 0f)
         {
             onDashLaunched?.Invoke();
             return;
         }
 
-        // ★アーマーギア用：踏み込みタメ演出
         IsPreparingAction = true;
         SetVelocityX(0f);
         transform.DOKill(complete: true);
 
-        // 前傾姿勢で沈み込む
         transform.DOScale(new Vector3(1.3f * FacingDirection, 0.75f, 1f), currentDashDelay)
             .SetEase(Ease.OutQuad)
             .OnComplete(() =>
@@ -198,7 +210,7 @@ public class PlayerMover : MonoBehaviour
 
     public void FaceDirection(float direction)
     {
-        if (direction != 0 && !IsPreparingAction)
+        if (direction != 0 && !IsPreparingAction && !IsInRecovery)
         {
             transform.localScale = new Vector3(Mathf.Sign(direction), 1f, 1f);
         }

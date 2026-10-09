@@ -3,14 +3,26 @@ using DG.Tweening;
 
 public enum PunchHand
 {
-    Left,   // 左手
-    Right,  // 右手
-    Both    // 両手（ダブルパンチ用）
+    Left,
+    Right,
+    Both
 }
 
 /// <summary>
-/// ファイターギアの「アニメーター制御版・5段コンボ」
-/// （各段の攻撃する手をインスペクターで自由に設定可能！）
+/// 拳の各段ごとのパラメータ設定
+/// </summary>
+[System.Serializable]
+public class FighterStepData
+{
+    public PunchHand hand = PunchHand.Right;
+    public int damage = 1;
+    [Tooltip("攻撃後の硬直時間（秒）。0なら隙ゼロで即座に動けます")]
+    public float recoveryTime = 0f;
+}
+
+/// <summary>
+/// ファイターギアの「5段コンボ」
+/// （各段の手・ダメージ・後隙をインスペクターで個別調整可能）
 /// </summary>
 [RequireComponent(typeof(Animator))]
 public class FighterCombat : MonoBehaviour
@@ -19,12 +31,16 @@ public class FighterCombat : MonoBehaviour
     [SerializeField] private AttackHitbox hitboxL;
     [SerializeField] private AttackHitbox hitboxR;
 
-    [Header("各段の拳設定（アニメーションの振りに合わせて選んでください）")]
-    [SerializeField] private PunchHand punch1Hand = PunchHand.Right; // 1段目（デフォルトを右に設定）
-    [SerializeField] private PunchHand punch2Hand = PunchHand.Left;  // 2段目
-    [SerializeField] private PunchHand punch3Hand = PunchHand.Right; // 3段目
-    [SerializeField] private PunchHand punch4Hand = PunchHand.Left;  // 4段目
-    [SerializeField] private PunchHand punch5Hand = PunchHand.Left;  // 5段目（アッパー＝左に設定）
+    [Header("各段のパラメータ調整（手 ＆ ダメージ ＆ 後隙）")]
+    [SerializeField]
+    private FighterStepData[] punchSteps = new FighterStepData[5]
+    {
+        new FighterStepData { hand = PunchHand.Right, damage = 1, recoveryTime = 0f },     // 1段目
+        new FighterStepData { hand = PunchHand.Left,  damage = 1, recoveryTime = 0f },     // 2段目
+        new FighterStepData { hand = PunchHand.Right, damage = 1, recoveryTime = 0f },     // 3段目
+        new FighterStepData { hand = PunchHand.Left,  damage = 1, recoveryTime = 0f },     // 4段目
+        new FighterStepData { hand = PunchHand.Left,  damage = 2, recoveryTime = 0.4f }    // 5段目（アッパー）
+    };
 
     [Header("コンボ設定")]
     [SerializeField] private float comboResetTime = 0.45f;
@@ -37,6 +53,12 @@ public class FighterCombat : MonoBehaviour
 
     private int comboStep = 0;
     private float comboTimer = 0f;
+    private float attackCooldown = 0f;
+
+    private Transform fistLTransform;
+    private Transform fistRTransform;
+    private Vector3 defaultPosL, defaultPosR;
+    private Quaternion defaultRotL, defaultRotR;
 
     void Awake()
     {
@@ -45,14 +67,34 @@ public class FighterCombat : MonoBehaviour
         gearManager = GetComponentInParent<GearManager>();
         mover = GetComponentInParent<PlayerMover>();
 
+        if (hitboxL != null)
+        {
+            fistLTransform = hitboxL.transform;
+            defaultPosL = fistLTransform.localPosition;
+            defaultRotL = fistLTransform.localRotation;
+        }
+        if (hitboxR != null)
+        {
+            fistRTransform = hitboxR.transform;
+            defaultPosR = fistRTransform.localPosition;
+            defaultRotR = fistRTransform.localRotation;
+        }
+
         if (gearManager != null)
         {
             gearManager.OnGearChanged += (gear) => CancelAttack();
         }
     }
 
+    void OnEnable()
+    {
+        ForceResetToIdle();
+    }
+
     void Update()
     {
+        if (attackCooldown > 0f) attackCooldown -= Time.deltaTime;
+
         if (comboStep > 0)
         {
             comboTimer -= Time.deltaTime;
@@ -62,7 +104,7 @@ public class FighterCombat : MonoBehaviour
             }
         }
 
-        if (playerInput != null && playerInput.AttackPressed)
+        if (playerInput != null && playerInput.AttackPressed && attackCooldown <= 0f)
         {
             PerformComboAttack();
         }
@@ -74,30 +116,34 @@ public class FighterCombat : MonoBehaviour
         if (comboStep > 5) comboStep = 1;
 
         comboTimer = comboResetTime;
-
-        // アニメーション再生
         anim.Play($"Fighter_Punch{comboStep}", 0, 0f);
 
-        // 現在の段数の「手」を取得
-        PunchHand hand = GetHandForStep(comboStep);
-        int damage = (comboStep == 5) ? 2 : 1; // 5段目は威力2！
+        // インスペクターで設定した現在の段のデータを取得
+        int index = comboStep - 1;
+        FighterStepData stepData = (index >= 0 && index < punchSteps.Length) ? punchSteps[index] : new FighterStepData();
 
-        // 前回の判定を一旦クリア
         DeactivateHitboxes();
 
-        // 設定された手の当たり判定をON！
-        if ((hand == PunchHand.Left || hand == PunchHand.Both) && hitboxL != null)
+        // 手の当たり判定とダメージを適用
+        if ((stepData.hand == PunchHand.Left || stepData.hand == PunchHand.Both) && hitboxL != null)
         {
-            hitboxL.SetDamage(damage);
+            hitboxL.SetDamage(stepData.damage);
             hitboxL.Activate();
         }
-        if ((hand == PunchHand.Right || hand == PunchHand.Both) && hitboxR != null)
+        if ((stepData.hand == PunchHand.Right || stepData.hand == PunchHand.Both) && hitboxR != null)
         {
-            hitboxR.SetDamage(damage);
+            hitboxR.SetDamage(stepData.damage);
             hitboxR.Activate();
         }
 
-        // 踏み込み反動
+        // 後隙（硬直）の適用
+        if (stepData.recoveryTime > 0f)
+        {
+            attackCooldown = stepData.recoveryTime;
+            if (mover != null) mover.ApplyRecovery(stepData.recoveryTime);
+        }
+
+        // 踏み込み
         if (mover != null)
         {
             float dir = mover.FacingDirection;
@@ -107,32 +153,41 @@ public class FighterCombat : MonoBehaviour
         }
     }
 
-    private PunchHand GetHandForStep(int step)
-    {
-        return step switch
-        {
-            1 => punch1Hand,
-            2 => punch2Hand,
-            3 => punch3Hand,
-            4 => punch4Hand,
-            5 => punch5Hand,
-            _ => PunchHand.Right
-        };
-    }
-
     public void ResetCombo()
     {
         comboStep = 0;
         DeactivateHitboxes();
-        anim.Play("Fighter_Idle", 0, 0f);
+        ForceResetToIdle();
     }
 
     public void CancelAttack()
     {
         comboStep = 0;
         comboTimer = 0f;
+        attackCooldown = 0f;
+        if (mover != null) mover.CancelRecovery();
         DeactivateHitboxes();
-        if (anim != null) anim.Play("Fighter_Idle", 0, 0f);
+        ForceResetToIdle();
+    }
+
+    private void ForceResetToIdle()
+    {
+        if (anim != null)
+        {
+            anim.Play("Fighter_Idle", 0, 0f);
+            anim.Update(0f);
+        }
+
+        if (fistLTransform != null)
+        {
+            fistLTransform.localPosition = defaultPosL;
+            fistLTransform.localRotation = defaultRotL;
+        }
+        if (fistRTransform != null)
+        {
+            fistRTransform.localPosition = defaultPosR;
+            fistRTransform.localRotation = defaultRotR;
+        }
     }
 
     private void DeactivateHitboxes()
