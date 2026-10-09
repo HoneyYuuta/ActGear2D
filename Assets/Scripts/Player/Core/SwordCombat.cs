@@ -1,38 +1,38 @@
 using UnityEngine;
+using DG.Tweening;
 
-/// <summary>
-/// バランスギアの「剣3段斬り」を管理するクラス
-/// （先行入力受付・コンボリセット・ギアチェンジキャンセル対応）
-/// </summary>
 public class SwordCombat : MonoBehaviour
 {
     [Header("コンボ設定")]
-    [SerializeField] private float comboResetTime = 0.6f; // 次の攻撃を押さずにいると1段目に戻る時間
+    [SerializeField] private float comboResetTime = 0.5f;
+    [SerializeField] private float stepForwardForce = 0.15f;
+    [SerializeField] private AttackHitbox hitbox; // ★当たり判定への参照
 
     private Animator anim;
     private IPlayerInput playerInput;
     private GearManager gearManager;
+    private PlayerMover mover;
 
-    private int comboStep = 0;          // 現在のコンボ段数 (0:待機, 1:1段目, 2:2段目, 3:3段目)
-    private float comboTimer = 0f;      // コンボ受付タイマー
+    private int comboStep = 0;
+    private float comboTimer = 0f;
 
     void Awake()
     {
         anim = GetComponent<Animator>();
-        // 親（Player）からコンポーネントを取得
         playerInput = GetComponentInParent<IPlayerInput>();
         gearManager = GetComponentInParent<GearManager>();
+        mover = GetComponentInParent<PlayerMover>();
+
+        if (hitbox == null) hitbox = GetComponentInChildren<AttackHitbox>();
 
         if (gearManager != null)
         {
-            // ★ギアチェンジされたら即座に攻撃をキャンセル！
             gearManager.OnGearChanged += (gear) => CancelAttack();
         }
     }
 
     void Update()
     {
-        // コンボタイマーの減算
         if (comboStep > 0)
         {
             comboTimer -= Time.deltaTime;
@@ -42,7 +42,6 @@ public class SwordCombat : MonoBehaviour
             }
         }
 
-        // 攻撃入力があったら次の段へ派生！
         if (playerInput != null && playerInput.AttackPressed)
         {
             PerformComboAttack();
@@ -51,35 +50,40 @@ public class SwordCombat : MonoBehaviour
 
     private void PerformComboAttack()
     {
-        // 1段目 ➔ 2段目 ➔ 3段目 ➔ 1段目... と進む
         comboStep++;
         if (comboStep > 3) comboStep = 1;
 
         comboTimer = comboResetTime;
 
-        // Animatorの「Slash1」「Slash2」「Slash3」トリガーを叩く！
-        anim.SetTrigger($"Slash{comboStep}");
+        anim.Play($"Sword_Slash{comboStep}", 0, 0f);
+
+        // ★振った瞬間に当たり判定を一瞬ONにする！
+        if (hitbox != null)
+        {
+            hitbox.Activate();
+        }
+
+        if (mover != null)
+        {
+            float dir = mover.FacingDirection;
+            Transform playerRoot = mover.transform;
+            playerRoot.DOKill(complete: true);
+            playerRoot.DOPunchPosition(new Vector3(dir * stepForwardForce, 0f, 0f), 0.1f, vibrato: 1);
+        }
     }
 
-    /// <summary>
-    /// コンボが時間切れで待機状態に戻る
-    /// </summary>
     public void ResetCombo()
     {
         comboStep = 0;
-        anim.Play("Sword_Idle"); // 待機モーションへ
+        if (hitbox != null) hitbox.Deactivate();
+        anim.Play("Sword_Idle", 0, 0f);
     }
 
-    /// <summary>
-    /// ギアチェンジ時などに強制的に攻撃を中断する
-    /// </summary>
     public void CancelAttack()
     {
         comboStep = 0;
         comboTimer = 0f;
-        if (anim != null)
-        {
-            anim.Play("Sword_Idle");
-        }
+        if (hitbox != null) hitbox.Deactivate();
+        if (anim != null) anim.Play("Sword_Idle", 0, 0f);
     }
 }
