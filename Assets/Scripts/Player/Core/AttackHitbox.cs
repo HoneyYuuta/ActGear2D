@@ -1,19 +1,17 @@
 using UnityEngine;
 
-/// <summary>
-/// 近接攻撃（剣・拳など）の汎用当たり判定
-/// </summary>
 [RequireComponent(typeof(Collider2D))]
 public class AttackHitbox : MonoBehaviour
 {
     [SerializeField] private int damage = 1;
+    [SerializeField] private float hitStopDuration = 0.08f; // 近接はしっかり止める！
     private Collider2D col;
 
     void Awake()
     {
         col = GetComponent<Collider2D>();
         col.isTrigger = true;
-        col.enabled = false; // 普段はOFF
+        col.enabled = false;
     }
 
     public void SetDamage(int newDamage) => damage = newDamage;
@@ -21,7 +19,7 @@ public class AttackHitbox : MonoBehaviour
     public void Activate()
     {
         col.enabled = false;
-        col.enabled = true; // リフレッシュして瞬時にヒット検知
+        col.enabled = true;
     }
 
     public void Deactivate()
@@ -34,7 +32,8 @@ public class AttackHitbox : MonoBehaviour
         var enemy = other.GetComponent<DummyEnemy>();
         if (enemy != null)
         {
-            enemy.TakeDamage(damage);
+            // 近接ヒットストップ（0.08秒）を渡してダメージ！
+            enemy.TakeDamage(damage, hitStopDuration);
         }
     }
 }

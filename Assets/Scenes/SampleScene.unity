@@ -391,11 +391,11 @@ Transform:
   m_GameObject: {fileID: 242089998}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0.5, y: -0.4, z: 0}
+  m_LocalPosition: {x: -0.5, y: 0.03, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 1342553238}
+  m_Father: {fileID: 396179699}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &319483827
 GameObject:
@@ -1368,7 +1368,8 @@ Transform:
   m_LocalPosition: {x: -0.5, y: 0, z: 0}
   m_LocalScale: {x: 0.7, y: 0.2, z: 1}
   m_ConstrainProportionsScale: 0
-  m_Children: []
+  m_Children:
+  - {fileID: 242089999}
   m_Father: {fileID: 731451971}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 60}
 --- !u!212 &396179700
@@ -1918,7 +1919,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::DummyEnemy
   maxHp: 99
   invincibleDuration: 0.05
-  hitStopDuration: 0.08
+  hitStopDuration: 0
   shakeStrength: 0.2
 --- !u!1 &985365200
 GameObject:
@@ -2363,7 +2364,6 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 731451971}
-  - {fileID: 242089999}
   m_Father: {fileID: 1080321805}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &1342553239
@@ -2380,13 +2380,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ArmorCombat
   gunAnim: {fileID: 731451972}
   bulletPrefab: {fileID: 6112397686315181756, guid: f11f84eedb637074a85c691db456bebf, type: 3}
-  firePoint: {fileID: 0}
+  firePoint: {fileID: 242089999}
   readyDuration: 0.12
   fireRate: 0.1
   tapBufferTime: 0.25
   aimSpeed: 120
-  maxUpAngle: 60
-  maxDownAngle: 45
+  maxUpAngle: 45
+  maxDownAngle: 30
 --- !u!1 &1533719161
 GameObject:
   m_ObjectHideFlags: 0

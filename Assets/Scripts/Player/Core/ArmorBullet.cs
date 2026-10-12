@@ -1,14 +1,12 @@
 using UnityEngine;
 
-/// <summary>
-/// ガトリングから発射される弾
-/// </summary>
 [RequireComponent(typeof(Collider2D))]
+[RequireComponent(typeof(Rigidbody2D))]
 public class ArmorBullet : MonoBehaviour
 {
-    [SerializeField] private float speed = 25f;       // 弾速（超高速）
-    [SerializeField] private int damage = 1;          // 威力
-    [SerializeField] private float lifeTime = 1.5f;   // 画面外で消えるまでの寿命
+    [SerializeField] private float speed = 25f;
+    [SerializeField] private int damage = 1;
+    [SerializeField] private float lifeTime = 1.5f;
 
     private Vector2 moveDirection;
     private Rigidbody2D rb;
@@ -17,39 +15,37 @@ public class ArmorBullet : MonoBehaviour
     {
         var col = GetComponent<Collider2D>();
         col.isTrigger = true;
+
+        rb = GetComponent<Rigidbody2D>();
+        rb.bodyType = RigidbodyType2D.Kinematic;
+        rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
     }
 
-    /// <summary>
-    /// 弾を発射する
-    /// </summary>
     public void Launch(Vector2 direction)
     {
         moveDirection = direction.normalized;
-        // 進行方向に向けて弾を回転
         float angle = Mathf.Atan2(moveDirection.y, moveDirection.x) * Mathf.Rad2Deg;
         transform.rotation = Quaternion.Euler(0, 0, angle);
 
-        Destroy(gameObject, lifeTime); // 寿命で自動消滅
+        Destroy(gameObject, lifeTime);
     }
 
     void Update()
     {
-        // まっすぐ飛ぶ
         transform.position += (Vector3)(moveDirection * speed * Time.deltaTime);
     }
 
     void OnTriggerEnter2D(Collider2D other)
     {
-        // 敵に命中！
         var enemy = other.GetComponent<DummyEnemy>();
         if (enemy != null)
         {
-            enemy.TakeDamage(damage);
+            // ★飛び道具なのでヒットストップは「0秒（なし）」でダメージ！
+            enemy.TakeDamage(damage, hitStop: 0f);
             Destroy(gameObject);
             return;
         }
 
-        // 床や壁（Groundレイヤー）に当たっても消滅
         if (other.gameObject.layer == LayerMask.NameToLayer("Ground"))
         {
             Destroy(gameObject);

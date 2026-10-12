@@ -172,7 +172,8 @@ public class FighterCombat : MonoBehaviour
 
     private void ForceResetToIdle()
     {
-        if (anim != null)
+        // ★gameObject.activeInHierarchy をチェックして警告を防止！
+        if (anim != null && gameObject.activeInHierarchy)
         {
             anim.Play("Fighter_Idle", 0, 0f);
             anim.Update(0f);

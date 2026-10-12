@@ -10,8 +10,8 @@ public class DummyEnemy : MonoBehaviour
     [SerializeField] private float invincibleDuration = 0.05f;
 
     [Header("手応え演出設定")]
-    [SerializeField] private float hitStopDuration = 0.08f; // ★ヒットストップ時間（秒）
-    [SerializeField] private float shakeStrength = 0.2f;    // 振動の強さ
+    [SerializeField] private float defaultHitStopDuration = 0.08f;
+    [SerializeField] private float shakeStrength = 0.2f;
 
     private int currentHp;
     private SpriteRenderer sr;
@@ -33,15 +33,24 @@ public class DummyEnemy : MonoBehaviour
         }
     }
 
-    public void TakeDamage(int damage)
+    /// <summary>
+    /// ダメージ処理（ヒットストップ時間を攻撃側から指定可能）
+    /// </summary>
+    public void TakeDamage(int damage, float hitStop = -1f)
     {
         if (invincibleTimer > 0f || currentHp <= 0) return;
 
         currentHp -= damage;
         invincibleTimer = invincibleDuration;
 
-        // ★実時間で確実に指定秒数（0.08秒など）時を止める！
-        HitStopManager.Play(hitStopDuration);
+        // ヒットストップ時間が指定されていればそれを使い、指定がなければデフォルト
+        float actualHitStop = (hitStop >= 0f) ? hitStop : defaultHitStopDuration;
+
+        // ★ヒットストップが0より大きい時だけ時を止める！（ガトリング時は止まらない！）
+        if (actualHitStop > 0f)
+        {
+            HitStopManager.Play(actualHitStop);
+        }
 
         // 白フラッシュ演出
         PlayWhiteFlash();
