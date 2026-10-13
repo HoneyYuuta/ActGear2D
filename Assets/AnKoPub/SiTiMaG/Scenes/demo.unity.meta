@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: eb06f7d752eda5d4cb3a389b48ac4d51
+DefaultImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 148396
+  packageName: SiTiMaG - Simple tilemap generator
+  packageVersion: 1.3
+  assetPath: Assets/AnKoPub/SiTiMaG/Scenes/demo.unity
+  uploadId: 917060

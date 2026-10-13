@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: e721bdb3b42d3b346a72ff49dd308466
+DefaultImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 148396
+  packageName: SiTiMaG - Simple tilemap generator
+  packageVersion: 1.3
+  assetPath: Assets/AnKoPub/SiTiMaG/Documentation.pdf
+  uploadId: 917060

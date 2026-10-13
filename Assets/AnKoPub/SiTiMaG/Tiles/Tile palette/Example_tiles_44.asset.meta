@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: e441c49503525ab4590f043d674b6b28
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 11400000
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 148396
+  packageName: SiTiMaG - Simple tilemap generator
+  packageVersion: 1.3
+  assetPath: Assets/AnKoPub/SiTiMaG/Tiles/Tile palette/Example_tiles_44.asset
+  uploadId: 917060

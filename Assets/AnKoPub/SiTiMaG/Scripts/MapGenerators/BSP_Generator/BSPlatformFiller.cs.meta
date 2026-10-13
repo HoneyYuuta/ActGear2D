@@ -1,0 +1,9 @@
+fileFormatVersion: 2
+guid: 5177f42cf03d44464b88a36ad5d90ebb
+AssetOrigin:
+  serializedVersion: 1
+  productId: 148396
+  packageName: SiTiMaG - Simple tilemap generator
+  packageVersion: 1.3
+  assetPath: Assets/AnKoPub/SiTiMaG/Scripts/MapGenerators/BSP_Generator/BSPlatformFiller.cs
+  uploadId: 917060
