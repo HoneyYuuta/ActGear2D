@@ -7,6 +7,7 @@ public class DummyEnemy : MonoBehaviour
 {
     [Header("ステータス")]
     [SerializeField] private int maxHp = 3;
+    [SerializeField] private int contactDamage = 2;            // ★触れた時のダメージ量
     [SerializeField] private float invincibleDuration = 0.05f;
 
     [Header("手応え演出設定")]
@@ -33,9 +34,6 @@ public class DummyEnemy : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// ダメージ処理（ヒットストップ時間を攻撃側から指定可能）
-    /// </summary>
     public void TakeDamage(int damage, float hitStop = -1f)
     {
         if (invincibleTimer > 0f || currentHp <= 0) return;
@@ -43,19 +41,14 @@ public class DummyEnemy : MonoBehaviour
         currentHp -= damage;
         invincibleTimer = invincibleDuration;
 
-        // ヒットストップ時間が指定されていればそれを使い、指定がなければデフォルト
         float actualHitStop = (hitStop >= 0f) ? hitStop : defaultHitStopDuration;
-
-        // ★ヒットストップが0より大きい時だけ時を止める！（ガトリング時は止まらない！）
         if (actualHitStop > 0f)
         {
             HitStopManager.Play(actualHitStop);
         }
 
-        // 白フラッシュ演出
         PlayWhiteFlash();
 
-        // 微振動
         transform.DOKill(complete: true);
         transform.DOShakePosition(0.08f, strength: shakeStrength, vibrato: 20).SetUpdate(true);
 
@@ -78,5 +71,28 @@ public class DummyEnemy : MonoBehaviour
         {
             Destroy(gameObject);
         });
+    }
+
+    /// <summary>
+    /// ★プレイヤーが触れたらダメージを与える接触判定！
+    /// </summary>
+    void OnCollisionStay2D(Collision2D collision)
+    {
+        CheckPlayerContact(collision.gameObject);
+    }
+
+    void OnTriggerStay2D(Collider2D other)
+    {
+        CheckPlayerContact(other.gameObject);
+    }
+
+    private void CheckPlayerContact(GameObject target)
+    {
+        var playerHealth = target.GetComponent<PlayerHealth>();
+        if (playerHealth != null)
+        {
+            // 接触ダメージを与える！
+            playerHealth.TakeDamage(contactDamage, transform.position);
+        }
     }
 }

@@ -32,9 +32,9 @@ public class PlayerMover : MonoBehaviour
     private Rigidbody2D rb;
     private Collider2D col;
     private float wallKickTimer;
-    private float recoveryTimer; // ★攻撃後隙（硬直）タイマー
+    private float recoveryTimer;
+    private float knockbackTimer; // ★被弾ノックバックタイマー
 
-    // 外部公開プロパティ
     public float MoveSpeed => moveSpeed;
     public float DashSpeed => dashSpeed;
     public float DashDuration => dashDuration;
@@ -47,7 +47,7 @@ public class PlayerMover : MonoBehaviour
     public bool IsWallKickLocked => wallKickTimer > 0f;
     public int FacingDirection => transform.localScale.x > 0 ? 1 : -1;
     public bool IsPreparingAction { get; private set; }
-    public bool IsInRecovery => recoveryTimer > 0f; // ★後隙中か
+    public bool IsInRecovery => recoveryTimer > 0f || knockbackTimer > 0f;
 
     void Awake()
     {
@@ -70,24 +70,29 @@ public class PlayerMover : MonoBehaviour
     public void UpdateTimers(float deltaTime)
     {
         if (wallKickTimer > 0f) wallKickTimer -= deltaTime;
-        if (recoveryTimer > 0f) recoveryTimer -= deltaTime; // ★後隙タイマーの減算
+        if (recoveryTimer > 0f) recoveryTimer -= deltaTime;
+        if (knockbackTimer > 0f) knockbackTimer -= deltaTime; // ★ノックバックタイマー減算
     }
 
-    /// <summary>
-    /// ★フィニッシュ技の後隙を発生させる（足を止める）
-    /// </summary>
     public void ApplyRecovery(float duration)
     {
         recoveryTimer = duration;
         SetVelocityX(0f);
     }
 
-    /// <summary>
-    /// ★ギアチェンジ等で硬直を即座に吹き飛ばす（キャンセル成功！）
-    /// </summary>
     public void CancelRecovery()
     {
         recoveryTimer = 0f;
+        knockbackTimer = 0f;
+    }
+
+    /// <summary>
+    /// ★被弾時のノックバック処理（指定方向へ弾き飛ばす）
+    /// </summary>
+    public void ApplyKnockback(Vector2 force, float duration = 0.2f)
+    {
+        knockbackTimer = duration;
+        rb.linearVelocity = force;
     }
 
     public void CheckCollisions(float inputDirection)
@@ -112,7 +117,6 @@ public class PlayerMover : MonoBehaviour
 
     public void Move(float direction)
     {
-        // ★タメ中または後隙中は足が止まる
         if (IsPreparingAction || IsInRecovery) return;
 
         SetVelocityX(direction * moveSpeed);
@@ -134,7 +138,6 @@ public class PlayerMover : MonoBehaviour
 
     public void Jump(Action onJumpLaunched = null)
     {
-        // ★後隙中はジャンプも出ない
         if (IsInRecovery) return;
 
         if (currentJumpDelay <= 0f)
@@ -166,7 +169,6 @@ public class PlayerMover : MonoBehaviour
 
     public void PrepareDash(Action onDashLaunched)
     {
-        // ★後隙中はダッシュも出ない
         if (IsInRecovery) return;
 
         if (currentDashDelay <= 0f)
