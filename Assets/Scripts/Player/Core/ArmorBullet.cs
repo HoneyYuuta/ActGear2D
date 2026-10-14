@@ -40,8 +40,16 @@ public class ArmorBullet : MonoBehaviour
         var enemy = other.GetComponent<DummyEnemy>();
         if (enemy != null)
         {
-            // ★飛び道具なのでヒットストップは「0秒（なし）」でダメージ！
             enemy.TakeDamage(damage, hitStop: 0f);
+            Destroy(gameObject);
+            return;
+        }
+
+        // ボスへのダメージを追加！
+        var boss = other.GetComponent<SimpleBoss>();
+        if (boss != null)
+        {
+            boss.TakeDamage(damage, hitStop: 0f);
             Destroy(gameObject);
             return;
         }

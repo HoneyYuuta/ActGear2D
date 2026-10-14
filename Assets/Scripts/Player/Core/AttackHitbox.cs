@@ -29,11 +29,19 @@ public class AttackHitbox : MonoBehaviour
 
     void OnTriggerEnter2D(Collider2D other)
     {
+        // 雑魚敵へのダメージ
         var enemy = other.GetComponent<DummyEnemy>();
         if (enemy != null)
         {
-            // 近接ヒットストップ（0.08秒）を渡してダメージ！
             enemy.TakeDamage(damage, hitStopDuration);
+            return;
+        }
+
+        // ボスへのダメージ
+        var boss = other.GetComponent<SimpleBoss>();
+        if (boss != null)
+        {
+            boss.TakeDamage(damage, hitStopDuration);
         }
     }
 }
