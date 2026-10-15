@@ -67,6 +67,7 @@ public class DummyEnemy : MonoBehaviour
 
     private void Die()
     {
+        GameSessionData.EnemiesDefeated++; // 撃破数カウント！
         transform.DOScale(Vector3.zero, 0.15f).SetUpdate(true).OnComplete(() =>
         {
             Destroy(gameObject);

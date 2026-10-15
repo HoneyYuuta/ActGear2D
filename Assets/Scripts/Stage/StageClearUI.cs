@@ -1,20 +1,22 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using TMPro;
 using DG.Tweening;
+using System.Threading.Tasks;
 
 /// <summary>
-/// ボス撃破時に「STAGE CLEAR!」を画面中央にポップアップさせるUI
+/// ボス撃破時に「STAGE CLEAR!」を出し、リザルト画面へ遷移する
 /// </summary>
 public class StageClearUI : MonoBehaviour
 {
     [SerializeField] private TextMeshProUGUI clearText;
+    [SerializeField] private string resultSceneName = "ResultScene"; // 遷移先
 
     void Awake()
     {
         if (clearText == null) clearText = GetComponent<TextMeshProUGUI>();
         if (clearText != null) clearText.gameObject.SetActive(false);
 
-        // ボス撃破イベントを購読
         SimpleBoss.OnBossDefeated += ShowClearAnimation;
     }
 
@@ -23,14 +25,21 @@ public class StageClearUI : MonoBehaviour
         SimpleBoss.OnBossDefeated -= ShowClearAnimation;
     }
 
-    private void ShowClearAnimation()
+    private async void ShowClearAnimation()
     {
         if (clearText == null) return;
 
+        // ★クリアタイムとリザルトを計算して記録！
+        GameSessionData.ClearTime = Time.timeSinceLevelLoad;
+        GameSessionData.CalculateResult();
+
         clearText.gameObject.SetActive(true);
         clearText.transform.localScale = Vector3.zero;
-
-        // ★DOTweenで画面中央にドカーン！とポップアップ！
         clearText.transform.DOScale(Vector3.one, 0.5f).SetEase(Ease.OutBack);
+
+        // 2.5秒間クリアの余韻を味わってから、リザルトシーンへ！
+        await Task.Delay(2500);
+
+        SceneManager.LoadScene(resultSceneName);
     }
 }

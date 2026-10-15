@@ -51,10 +51,13 @@ public class PlayerHealth : MonoBehaviour
         currentHp -= damage;
         currentHp = Mathf.Max(0, currentHp);
 
+        // 被弾ダメージ数を集計！
+        GameSessionData.DamageTaken += damage;
+
         Debug.Log($"【プレイヤー被弾！】残りHP: {currentHp}/{maxHp}");
         OnHpChanged?.Invoke(currentHp, maxHp);
 
-        // ★被弾ヒットストップ（0.06秒）
+        // 被弾ヒットストップ（0.06秒）
         HitStopManager.Play(0.06f);
 
         // 死亡判定
