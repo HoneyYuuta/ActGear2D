@@ -33,7 +33,8 @@ public class PlayerMover : MonoBehaviour
     private Collider2D col;
     private float wallKickTimer;
     private float recoveryTimer;
-    private float knockbackTimer; // ★被弾ノックバックタイマー
+    private float knockbackTimer;
+    private bool isShoryukenAscending = false; // ★昇竜拳の上昇中フラグ
 
     public float MoveSpeed => moveSpeed;
     public float DashSpeed => dashSpeed;
@@ -71,7 +72,13 @@ public class PlayerMover : MonoBehaviour
     {
         if (wallKickTimer > 0f) wallKickTimer -= deltaTime;
         if (recoveryTimer > 0f) recoveryTimer -= deltaTime;
-        if (knockbackTimer > 0f) knockbackTimer -= deltaTime; // ★ノックバックタイマー減算
+        if (knockbackTimer > 0f) knockbackTimer -= deltaTime;
+
+        // ★昇竜拳の上昇が終わり、落下に転じたら保護フラグを解除
+        if (isShoryukenAscending && rb.linearVelocity.y <= 0f)
+        {
+            isShoryukenAscending = false;
+        }
     }
 
     public void ApplyRecovery(float duration)
@@ -84,15 +91,40 @@ public class PlayerMover : MonoBehaviour
     {
         recoveryTimer = 0f;
         knockbackTimer = 0f;
+        isShoryukenAscending = false;
     }
 
-    /// <summary>
-    /// ★被弾時のノックバック処理（指定方向へ弾き飛ばす）
-    /// </summary>
     public void ApplyKnockback(Vector2 force, float duration = 0.2f)
     {
         knockbackTimer = duration;
         rb.linearVelocity = force;
+    }
+
+    public void DashStep(float stepSpeed, float duration)
+    {
+        recoveryTimer = duration;
+        rb.linearVelocity = new Vector2(FacingDirection * stepSpeed, rb.linearVelocity.y);
+    }
+
+    /// <summary>
+    /// ★昇竜拳発射（速度カット誤爆から完全に保護！）
+    /// </summary>
+    public void LaunchShoryuken(float upwardForce, float forwardForce)
+    {
+        recoveryTimer = 0f;
+        isShoryukenAscending = true; // ★保護開始！
+        rb.linearVelocity = new Vector2(FacingDirection * forwardForce, upwardForce);
+    }
+
+    public void CutJump()
+    {
+        // ★昇竜拳の上昇中は速度カットを絶対に発動させない！
+        if (isShoryukenAscending) return;
+
+        if (rb.linearVelocity.y > 0)
+        {
+            rb.linearVelocity = new Vector2(rb.linearVelocity.x, 0f);
+        }
     }
 
     public void CheckCollisions(float inputDirection)
@@ -200,14 +232,6 @@ public class PlayerMover : MonoBehaviour
         rb.linearVelocity = new Vector2(kickDir * force.x, force.y);
 
         wallKickTimer = wallKickLockTime;
-    }
-
-    public void CutJump()
-    {
-        if (rb.linearVelocity.y > 0)
-        {
-            rb.linearVelocity = new Vector2(rb.linearVelocity.x, 0f);
-        }
     }
 
     public void FaceDirection(float direction)

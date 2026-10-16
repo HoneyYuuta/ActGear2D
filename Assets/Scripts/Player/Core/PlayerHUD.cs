@@ -4,8 +4,7 @@ using TMPro;
 using DG.Tweening;
 
 /// <summary>
-/// プレイヤーのHPゲージとギア表示を管理するUIクラス
-/// （DOTweenによる滑らかなHP減少アニメーション付き）
+/// プレイヤーのHPゲージとメイン/サブギア表示を管理するHUD
 /// </summary>
 public class PlayerHUD : MonoBehaviour
 {
@@ -15,85 +14,88 @@ public class PlayerHUD : MonoBehaviour
 
     [Header("HPバーUI")]
     [SerializeField] private Image hpFillImage;
-    [SerializeField] private float hpAnimationDuration = 0.25f; // バーがスーッと減る時間
+    [SerializeField] private float hpAnimationDuration = 0.25f;
 
     [Header("ギア表示UI")]
-    [SerializeField] private TextMeshProUGUI gearText;
+    [SerializeField] private TextMeshProUGUI mainGearText; // メインギア表示
+    [SerializeField] private TextMeshProUGUI subGearText;  // ★サブギア表示
 
     void Start()
     {
-        // プレイヤーの参照を自動取得（未設定の場合）
         if (playerHealth == null) playerHealth = FindFirstObjectByType<PlayerHealth>();
         if (gearManager == null) gearManager = FindFirstObjectByType<GearManager>();
 
-        // イベント購読（通知が来たらUIを更新！）
         if (playerHealth != null)
         {
             playerHealth.OnHpChanged += UpdateHpBar;
-            // 初期HPを反映
             UpdateHpBar(playerHealth.CurrentHp, playerHealth.MaxHp);
         }
 
         if (gearManager != null)
         {
-            gearManager.OnGearChanged += UpdateGearDisplay;
-            // 初期ギアを反映
-            if (gearManager.CurrentGear != null)
-            {
-                UpdateGearDisplay(gearManager.CurrentGear.gearType);
-            }
+            gearManager.OnGearChanged += UpdateMainGearDisplay;
+            gearManager.OnSubGearChanged += UpdateSubGearDisplay;
+
+            if (gearManager.CurrentMainGear != null) UpdateMainGearDisplay(gearManager.CurrentMainGear.gearType);
+            if (gearManager.CurrentSubGear != null) UpdateSubGearDisplay(gearManager.CurrentSubGear.gearType);
         }
     }
 
     void OnDestroy()
     {
-        // イベント解除
         if (playerHealth != null) playerHealth.OnHpChanged -= UpdateHpBar;
-        if (gearManager != null) gearManager.OnGearChanged -= UpdateGearDisplay;
+        if (gearManager != null)
+        {
+            gearManager.OnGearChanged -= UpdateMainGearDisplay;
+            gearManager.OnSubGearChanged -= UpdateSubGearDisplay;
+        }
     }
 
-    /// <summary>
-    /// HPバーをDOTweenで滑らかにアニメーション更新
-    /// </summary>
     private void UpdateHpBar(int currentHp, int maxHp)
     {
         if (hpFillImage == null || maxHp <= 0) return;
-
         float targetFill = (float)currentHp / maxHp;
 
-        // ★DOTweenでスーッと滑らかにゲージを減らす！
         hpFillImage.DOKill();
         hpFillImage.DOFillAmount(targetFill, hpAnimationDuration)
                    .SetEase(Ease.OutQuad)
-                   .SetUpdate(true); // ヒットストップ中も動くように
+                   .SetUpdate(true);
     }
 
-    /// <summary>
-    /// ギア名とテキストカラーを更新
-    /// </summary>
-    private void UpdateGearDisplay(GearType gearType)
+    private void UpdateMainGearDisplay(GearType gearType)
     {
-        if (gearText == null) return;
+        SetGearText(mainGearText, "MAIN", gearType);
+    }
 
-        gearText.transform.DOKill(complete: true);
-        gearText.transform.DOPunchScale(Vector3.one * 0.2f, 0.15f, vibrato: 1);
+    private void UpdateSubGearDisplay(GearType gearType)
+    {
+        SetGearText(subGearText, "SUB", gearType);
+    }
 
-        switch (gearType)
+    private void SetGearText(TextMeshProUGUI label, string prefix, GearType gearType)
+    {
+        if (label == null) return;
+
+        label.transform.DOKill(complete: true);
+        label.transform.DOPunchScale(Vector3.one * 0.15f, 0.12f, vibrato: 1);
+
+        string nameStr = gearType switch
         {
-            case GearType.Balance:
-                gearText.text = "GEAR: BALANCE";
-                gearText.color = new Color(0.2f, 0.8f, 1f); // シアン
-                break;
+            GearType.Balance => "BALANCE",
+            GearType.Fighter => "FIGHTER",
+            GearType.Armor => "ARMOR",
+            _ => "NONE"
+        };
 
-            case GearType.Fighter:
-                gearText.text = "GEAR: FIGHTER";
-                gearText.color = new Color(1f, 0.3f, 0.2f); // 赤/オレンジ
-                break;
+        Color color = gearType switch
+        {
+            GearType.Balance => new Color(0.2f, 0.8f, 1f),
+            GearType.Fighter => new Color(1f, 0.3f, 0.2f),
+            GearType.Armor => new Color(1f, 0.85f, 0.2f),
+            _ => Color.white
+        };
 
-            case GearType.Armor:
-                gearText.text = "GEAR: ARMOR";
-                gearText.color = new Color(1f, 0.85f, 0.2f); // ゴールド/黄色
-                break;
-        }
+        label.text = $"{prefix}: {nameStr}";
+        label.color = color;
     }
 }

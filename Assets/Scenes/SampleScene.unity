@@ -427,16 +427,37 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: f562387cbe83bc24eadf3cd474d11d06, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SwordCombat
-  comboResetTime: 0.6
+  comboInputWindow: 0.5
   stepForwardForce: 0.15
-  hitbox: {fileID: 0}
-  slashSteps:
-  - damage: 1
-    recoveryTime: 0
-  - damage: 1
-    recoveryTime: 0
-  - damage: 2
-    recoveryTime: 0.35
+  hitbox: {fileID: 48454957}
+  slash1:
+    damage: 1
+    actionDuration: 0.25
+    lockMovement: 1
+  slash2:
+    damage: 1
+    actionDuration: 0.25
+    lockMovement: 1
+  slash3:
+    damage: 2
+    actionDuration: 0.5
+    lockMovement: 1
+  semiCharge:
+    damage: 2
+    actionDuration: 0.3
+    lockMovement: 1
+  fullCharge:
+    damage: 4
+    actionDuration: 0.5
+    lockMovement: 1
+  strongCharge:
+    damage: 6
+    actionDuration: 0.6
+    lockMovement: 1
+  semiChargeTime: 0.4
+  fullChargeTime: 0.9
+  strongChargeTime: 2
+  groundWavePrefab: {fileID: 3145520255044558523, guid: c4844d077f9bb884ab1b94ac0d180cc8, type: 3}
 --- !u!95 &48454956
 Animator:
   serializedVersion: 7
@@ -473,6 +494,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SwordHitbox
   damage: 1
   hitStopDuration: 0.08
+  canCutBullets: 0
 --- !u!68 &48454958
 EdgeCollider2D:
   m_ObjectHideFlags: 0
@@ -480,7 +502,7 @@ EdgeCollider2D:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 48454952}
-  m_Enabled: 1
+  m_Enabled: 0
   serializedVersion: 3
   m_Density: 1
   m_Material: {fileID: 0}
@@ -8381,6 +8403,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SwordHitbox
   damage: 1
   hitStopDuration: 0.08
+  canCutBullets: 0
 --- !u!58 &985365204
 CircleCollider2D:
   m_ObjectHideFlags: 0
@@ -8388,7 +8411,7 @@ CircleCollider2D:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 985365200}
-  m_Enabled: 1
+  m_Enabled: 0
   serializedVersion: 3
   m_Density: 1
   m_Material: {fileID: 0}
@@ -8916,6 +8939,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SwordHitbox
   damage: 1
   hitStopDuration: 0.08
+  canCutBullets: 0
 --- !u!58 &1314802161
 CircleCollider2D:
   m_ObjectHideFlags: 0
@@ -9082,6 +9106,145 @@ MonoBehaviour:
   aimSpeed: 120
   maxUpAngle: 45
   maxDownAngle: 30
+--- !u!1 &1446363307
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1446363308}
+  - component: {fileID: 1446363310}
+  - component: {fileID: 1446363309}
+  m_Layer: 5
+  m_Name: SubGear_Text
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &1446363308
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1446363307}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2016611160}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0, y: 1}
+  m_AnchorMax: {x: 0, y: 1}
+  m_AnchoredPosition: {x: 350, y: -70}
+  m_SizeDelta: {x: 200, y: 50}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &1446363309
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1446363307}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4688fdb7df04437aeb418b961361dc5, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.TextMeshPro::TMPro.TextMeshProUGUI
+  m_Material: {fileID: 0}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_RaycastTarget: 1
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_text: 'SUB: FIGHTER
+
+'
+  m_isRightToLeft: 0
+  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontSharedMaterials: []
+  m_fontMaterial: {fileID: 0}
+  m_fontMaterials: []
+  m_fontColor32:
+    serializedVersion: 2
+    rgba: 4278190080
+  m_fontColor: {r: 0, g: 0, b: 0, a: 1}
+  m_enableVertexGradient: 0
+  m_colorMode: 3
+  m_fontColorGradient:
+    topLeft: {r: 1, g: 1, b: 1, a: 1}
+    topRight: {r: 1, g: 1, b: 1, a: 1}
+    bottomLeft: {r: 1, g: 1, b: 1, a: 1}
+    bottomRight: {r: 1, g: 1, b: 1, a: 1}
+  m_fontColorGradientPreset: {fileID: 0}
+  m_spriteAsset: {fileID: 0}
+  m_tintAllSprites: 0
+  m_StyleSheet: {fileID: 0}
+  m_TextStyleHashCode: -1183493901
+  m_overrideHtmlColors: 0
+  m_faceColor:
+    serializedVersion: 2
+    rgba: 4294967295
+  m_fontSize: 30
+  m_fontSizeBase: 30
+  m_fontWeight: 400
+  m_enableAutoSizing: 0
+  m_fontSizeMin: 18
+  m_fontSizeMax: 72
+  m_fontStyle: 3
+  m_HorizontalAlignment: 1
+  m_VerticalAlignment: 256
+  m_textAlignment: 65535
+  m_characterSpacing: 0
+  m_characterHorizontalScale: 1
+  m_wordSpacing: 0
+  m_lineSpacing: 0
+  m_lineSpacingMax: 0
+  m_paragraphSpacing: 0
+  m_charWidthMaxAdj: 0
+  m_TextWrappingMode: 1
+  m_wordWrappingRatios: 0.4
+  m_overflowMode: 0
+  m_linkedTextComponent: {fileID: 0}
+  parentLinkedComponent: {fileID: 0}
+  m_enableKerning: 0
+  m_ActiveFontFeatures: 6e72656bu
+  m_enableExtraPadding: 0
+  checkPaddingRequired: 0
+  m_isRichText: 1
+  m_EmojiFallbackSupport: 1
+  m_parseCtrlCharacters: 1
+  m_isOrthographic: 1
+  m_isCullingEnabled: 0
+  m_horizontalMapping: 0
+  m_verticalMapping: 0
+  m_uvLineOffset: 0
+  m_geometrySortingOrder: 0
+  m_IsTextObjectScaleStatic: 0
+  m_VertexBufferAutoSizeReduction: 0
+  m_useMaxVisibleDescender: 1
+  m_pageToDisplay: 1
+  m_margin: {x: 0, y: 0, z: 0, w: 0}
+  m_isUsingLegacyAnimationComponent: 0
+  m_isVolumetricText: 0
+  m_hasFontAssetChanged: 0
+  m_baseMaterial: {fileID: 0}
+  m_maskOffset: {x: 0, y: 0, z: 0, w: 0}
+--- !u!222 &1446363310
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1446363307}
+  m_CullTransparentMesh: 1
 --- !u!1 &1533719161
 GameObject:
   m_ObjectHideFlags: 0
@@ -9131,23 +9294,57 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::FighterCombat
   hitboxL: {fileID: 985365203}
   hitboxR: {fileID: 1314802160}
-  punchSteps:
-  - hand: 1
+  punch1:
+    hand: 1
     damage: 1
-    recoveryTime: 0
-  - hand: 1
+    actionDuration: 0.2
+    lockMovement: 0
+  punch2:
+    hand: 0
     damage: 1
-    recoveryTime: 0
-  - hand: 1
+    actionDuration: 0.2
+    lockMovement: 0
+  punch3:
+    hand: 1
     damage: 1
-    recoveryTime: 0
-  - hand: 1
+    actionDuration: 0.2
+    lockMovement: 0
+  punch4:
+    hand: 0
     damage: 1
-    recoveryTime: 0
-  - hand: 0
+    actionDuration: 0.2
+    lockMovement: 0
+  punch5:
+    hand: 0
     damage: 2
-    recoveryTime: 0.4
-  comboResetTime: 0.4
+    actionDuration: 0.45
+    lockMovement: 1
+  semiCharge:
+    hand: 1
+    damage: 2
+    actionDuration: 0.25
+    lockMovement: 1
+  fullCharge:
+    hand: 0
+    damage: 4
+    actionDuration: 0.4
+    lockMovement: 1
+  strongCharge:
+    hand: 0
+    damage: 6
+    actionDuration: 0.5
+    lockMovement: 1
+  groundStepSpeed: 15
+  groundShoryuUp: 16
+  groundShoryuForward: 4
+  airStepSpeed: 8
+  airShoryuUp: 10
+  airShoryuForward: 3
+  semiChargeTime: 0.4
+  fullChargeTime: 0.9
+  strongChargeTime: 2
+  explosionPrefab: {fileID: 933955126296250261, guid: 0e74befd8c0da704ead7e3e29b522af3, type: 3}
+  comboInputWindow: 0.45
   stepForwardForce: 0.12
 --- !u!95 &1533719164
 Animator:
@@ -9333,6 +9530,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1579951162}
   - component: {fileID: 1579951163}
+  - component: {fileID: 1579951164}
   m_Layer: 0
   m_Name: Gun_0
   m_TagString: Untagged
@@ -9349,7 +9547,7 @@ Transform:
   m_GameObject: {fileID: 1579951161}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: -0.17364825, w: 0.9848078}
-  m_LocalPosition: {x: -0.5, y: -0.2, z: 0}
+  m_LocalPosition: {x: -0.5, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -9415,6 +9613,23 @@ SpriteRenderer:
   m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
   m_BlendShapeWeights: []
+--- !u!114 &1579951164
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1579951161}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a64aaf2f9f295114cbad1579345445ea, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::BalanceSubWeapon
+  chargeBulletPrefab: {fileID: 6112397686315181756, guid: ef8c9eafb2e538a4c9414dddddf42ba4, type: 3}
+  firePoint: {fileID: 1579951162}
+  semiChargeTime: 0.4
+  fullChargeTime: 0.9
+  strongChargeTime: 2
 --- !u!1 &1708783321
 GameObject:
   m_ObjectHideFlags: 0
@@ -10045,6 +10260,7 @@ RectTransform:
   m_Children:
   - {fileID: 47404061}
   - {fileID: 947834764}
+  - {fileID: 1446363308}
   m_Father: {fileID: 904946806}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
@@ -10068,7 +10284,8 @@ MonoBehaviour:
   gearManager: {fileID: 1991728670}
   hpFillImage: {fileID: 1329021270}
   hpAnimationDuration: 0.1
-  gearText: {fileID: 947834765}
+  mainGearText: {fileID: 947834765}
+  subGearText: {fileID: 1446363309}
 --- !u!1 &2082925738
 GameObject:
   m_ObjectHideFlags: 0
