@@ -8947,7 +8947,7 @@ CircleCollider2D:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1314802157}
-  m_Enabled: 1
+  m_Enabled: 0
   serializedVersion: 3
   m_Density: 1
   m_Material: {fileID: 0}
@@ -9256,6 +9256,7 @@ GameObject:
   - component: {fileID: 1533719162}
   - component: {fileID: 1533719163}
   - component: {fileID: 1533719164}
+  - component: {fileID: 1533719165}
   m_Layer: 0
   m_Name: Weapons_Fighter
   m_TagString: Untagged
@@ -9298,22 +9299,22 @@ MonoBehaviour:
     hand: 1
     damage: 1
     actionDuration: 0.2
-    lockMovement: 0
+    lockMovement: 1
   punch2:
-    hand: 0
+    hand: 1
     damage: 1
     actionDuration: 0.2
-    lockMovement: 0
+    lockMovement: 1
   punch3:
     hand: 1
     damage: 1
     actionDuration: 0.2
-    lockMovement: 0
+    lockMovement: 1
   punch4:
-    hand: 0
+    hand: 1
     damage: 1
     actionDuration: 0.2
-    lockMovement: 0
+    lockMovement: 1
   punch5:
     hand: 0
     damage: 2
@@ -9330,7 +9331,7 @@ MonoBehaviour:
     actionDuration: 0.4
     lockMovement: 1
   strongCharge:
-    hand: 0
+    hand: 1
     damage: 6
     actionDuration: 0.5
     lockMovement: 1
@@ -9344,6 +9345,7 @@ MonoBehaviour:
   fullChargeTime: 0.9
   strongChargeTime: 2
   explosionPrefab: {fileID: 933955126296250261, guid: 0e74befd8c0da704ead7e3e29b522af3, type: 3}
+  miniExplosionPrefab: {fileID: 933955126296250261, guid: 0e74befd8c0da704ead7e3e29b522af3, type: 3}
   comboInputWindow: 0.45
   stepForwardForce: 0.12
 --- !u!95 &1533719164
@@ -9368,6 +9370,30 @@ Animator:
   m_AllowConstantClipSamplingOptimization: 1
   m_KeepAnimatorStateOnDisable: 0
   m_WriteDefaultValuesOnDisable: 0
+--- !u!114 &1533719165
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1533719161}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0c9645b2eac739b43933d82281def9eb, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::FighterSubWeapon
+  subAttackAnimName: Fighter_SubAttack
+  actionDuration: 0.35
+  kiBulletPrefab: {fileID: 6112397686315181756, guid: c59e87a9d7554304b9c79283b9bdb9cd, type: 3}
+  firePoint: {fileID: 985365201}
+  hitboxL: {fileID: 985365203}
+  fistLSr: {fileID: 985365202}
+  palmDamage: 3
+  palmStepForce: 0.2
+  semiChargeTime: 0.4
+  fullChargeTime: 0.9
+  strongChargeTime: 2
+  buffDuration: 12
 --- !u!1 &1549854480
 GameObject:
   m_ObjectHideFlags: 0

@@ -20,13 +20,20 @@ public class FighterActionData
 }
 
 /// <summary>
-/// ファイターギアの格闘アクション
-/// （自然なジャンプ昇竜拳 ＆ 空中減衰 ＆ つよつよ正拳突き大爆発完全版）
+/// =========================================================================================
+/// 【クラスの役割・担当】
+/// ファイターギアのメイン格闘アクション全般を統括するクラス。
+/// 
+/// 主な担当機能：
+/// 1. 通常5連パンチコンボの制御
+/// 2. チャージ攻撃（Lv1前進ストレート、Lv2打ち上げ昇竜拳、Lv3その場正拳突き爆発）
+/// 3. ★バフ連携強化：バフ中は5段目アッパーで【左拳(Fist_L)に大爆発が完全追従】して上空へ炸裂！
+/// =========================================================================================
 /// </summary>
 [RequireComponent(typeof(Animator))]
 public class FighterCombat : MonoBehaviour
 {
-    [Header("当たり判定")]
+    [Header("当たり判定パーツ（左右の拳）")]
     [SerializeField] private AttackHitbox hitboxL;
     [SerializeField] private AttackHitbox hitboxR;
 
@@ -40,25 +47,28 @@ public class FighterCombat : MonoBehaviour
     [Header("【チャージ技調整】")]
     [SerializeField] private FighterActionData semiCharge = new FighterActionData { hand = PunchHand.Right, damage = 2, actionDuration = 0.25f, lockMovement = false };
     [SerializeField] private FighterActionData fullCharge = new FighterActionData { hand = PunchHand.Left, damage = 4, actionDuration = 0.45f, lockMovement = false };
-    [SerializeField] private FighterActionData strongCharge = new FighterActionData { hand = PunchHand.Right, damage = 6, actionDuration = 0.5f, lockMovement = true }; // つよつよは右手正拳突き！
+    [SerializeField] private FighterActionData strongCharge = new FighterActionData { hand = PunchHand.Right, damage = 6, actionDuration = 0.5f, lockMovement = true };
 
-    [Header("地上での力加減")]
-    [SerializeField] private float groundStepSpeed = 15f;       // 地上セミチャージの踏み込み
-    [SerializeField] private float groundShoryuUp = 16f;        // ★地上昇竜拳の打ち上げ（ジャンプと同等の自然な高さ！）
+    [Header("地上での移動・跳躍力")]
+    [SerializeField] private float groundStepSpeed = 15f;
+    [SerializeField] private float groundShoryuUp = 16f;
     [SerializeField] private float groundShoryuForward = 4f;
 
-    [Header("空中での力加減（マイルドに調整）")]
-    [SerializeField] private float airStepSpeed = 8f;           // 空中セミチャージの前進
-    [SerializeField] private float airShoryuUp = 10f;          // ★空中昇竜拳のホップ（飛びすぎない！）
+    [Header("空中での力加減")]
+    [SerializeField] private float airStepSpeed = 8f;
+    [SerializeField] private float airShoryuUp = 10f;
     [SerializeField] private float airShoryuForward = 3f;
 
-    [Header("チャージ設定")]
+    [Header("チャージ時間の閾値（秒）")]
     [SerializeField] private float semiChargeTime = 0.4f;
     [SerializeField] private float fullChargeTime = 0.9f;
     [SerializeField] private float strongChargeTime = 1.5f;
-    [SerializeField] private GameObject explosionPrefab;
 
-    [Header("コンボ設定")]
+    [Header("爆発エフェクトプレハブ")]
+    [SerializeField] private GameObject explosionPrefab;
+    [SerializeField] private GameObject miniExplosionPrefab;
+
+    [Header("通常コンボの入力猶予")]
     [SerializeField] private float comboInputWindow = 0.45f;
     [SerializeField] private float stepForwardForce = 0.12f;
 
@@ -76,11 +86,14 @@ public class FighterCombat : MonoBehaviour
     private int currentChargeLevel = 0;
     private bool isCharging = false;
 
+    private float buffTimer = 0f;
+    public bool IsBuffActive => buffTimer > 0f;
+
     private Transform fistLTransform;
     private Transform fistRTransform;
     private Vector3 defaultPosL, defaultPosR;
     private Quaternion defaultRotL, defaultRotR;
-    private SpriteRenderer fistLSr, fistRSr;
+    private SpriteRenderer fistRSr;
     private Color originalFistColor = Color.white;
 
     void Awake()
@@ -95,8 +108,6 @@ public class FighterCombat : MonoBehaviour
             fistLTransform = hitboxL.transform;
             defaultPosL = fistLTransform.localPosition;
             defaultRotL = fistLTransform.localRotation;
-            fistLSr = hitboxL.GetComponent<SpriteRenderer>();
-            if (fistLSr != null) originalFistColor = fistLSr.color;
         }
         if (hitboxR != null)
         {
@@ -104,6 +115,7 @@ public class FighterCombat : MonoBehaviour
             defaultPosR = fistRTransform.localPosition;
             defaultRotR = fistRTransform.localRotation;
             fistRSr = hitboxR.GetComponent<SpriteRenderer>();
+            if (fistRSr != null) originalFistColor = fistRSr.color;
         }
 
         if (gearManager != null)
@@ -118,8 +130,18 @@ public class FighterCombat : MonoBehaviour
         ResetCharge();
     }
 
+    public void ActivateAuraBuff(float duration)
+    {
+        buffTimer = duration;
+    }
+
     void Update()
     {
+        if (buffTimer > 0f)
+        {
+            buffTimer -= Time.deltaTime;
+        }
+
         if (isHoldingPose)
         {
             holdTimer -= Time.deltaTime;
@@ -185,7 +207,29 @@ public class FighterCombat : MonoBehaviour
         };
 
         anim.Play($"Fighter_Punch{comboStep}", 0, 0f);
-        ApplyHitboxDamage(data.hand, data.damage);
+
+        int finalDamage = data.damage + (IsBuffActive ? 1 : 0);
+        ApplyHitboxDamage(data.hand, finalDamage);
+
+        // ★バフ中の爆発処理
+        if (IsBuffActive)
+        {
+            if (comboStep == 5)
+            {
+                // ★5段目（アッパー）：上空へ舞い上がる左拳(Fist_L)に大爆発を直接アタッチ追従！
+                if (explosionPrefab != null && fistLTransform != null)
+                {
+                    GameObject exp = Instantiate(explosionPrefab, fistLTransform.position, Quaternion.identity, fistLTransform);
+                    exp.transform.localPosition = Vector3.zero;
+                }
+            }
+            else
+            {
+                // 1〜4段目は拳の先にプチ爆発がパパパパンと炸裂！
+                SpawnMiniExplosion(data.hand);
+            }
+        }
+
         StartHoldingPose(data.actionDuration, data.lockMovement);
 
         if (mover != null)
@@ -200,7 +244,6 @@ public class FighterCombat : MonoBehaviour
     private void ReleaseChargeAttack()
     {
         comboStep = 0;
-        float dir = mover != null ? mover.FacingDirection : 1f;
         bool isGrounded = mover != null && mover.IsGrounded;
 
         FighterActionData data = currentChargeLevel switch
@@ -211,11 +254,14 @@ public class FighterCombat : MonoBehaviour
             _ => semiCharge
         };
 
+        int finalDamage = data.damage + (IsBuffActive ? 2 : 0);
+
         switch (currentChargeLevel)
         {
-            case 1: // ★Lv1（セミ）：踏み込みストレート（地上/空中出し分け）
+            case 1: // セミ
                 anim.Play("Fighter_Punch2", 0, 0f);
-                ApplyHitboxDamage(data.hand, data.damage);
+                ApplyHitboxDamage(data.hand, finalDamage);
+                if (IsBuffActive) SpawnMiniExplosion(data.hand);
                 StartHoldingPose(data.actionDuration, data.lockMovement);
 
                 if (mover != null)
@@ -225,9 +271,9 @@ public class FighterCombat : MonoBehaviour
                 }
                 break;
 
-            case 2: // ★Lv2（フル）：豪快昇竜拳（自然なジャンプ打ち上げ！）
+            case 2: // フル（昇竜拳）
                 anim.Play("Fighter_Punch5", 0, 0f);
-                ApplyHitboxDamage(data.hand, data.damage);
+                ApplyHitboxDamage(data.hand, finalDamage);
                 StartHoldingPose(data.actionDuration, data.lockMovement);
 
                 if (mover != null)
@@ -236,27 +282,47 @@ public class FighterCombat : MonoBehaviour
                     float forward = isGrounded ? groundShoryuForward : airShoryuForward;
                     mover.LaunchShoryuken(up, forward);
                 }
+
+                // ★バフ中なら昇竜拳の左拳にも大爆発を完全アタッチ追従！
+                if (IsBuffActive && explosionPrefab != null && fistLTransform != null)
+                {
+                    GameObject exp = Instantiate(explosionPrefab, fistLTransform.position, Quaternion.identity, fistLTransform);
+                    exp.transform.localPosition = Vector3.zero;
+                }
                 break;
 
-            case 3: // ★Lv3（つよつよ）：【飛ばない！】正拳突き ＋ 目の前で大爆発！
-                anim.Play("Fighter_Punch2", 0, 0f); // ★正拳突きモーション！
-                ApplyHitboxDamage(data.hand, data.damage);
+            case 3: // つよつよ正拳突き
+                anim.Play("Fighter_Punch2", 0, 0f);
+                ApplyHitboxDamage(data.hand, finalDamage);
                 StartHoldingPose(data.actionDuration, data.lockMovement);
 
-                // 少しだけ重厚に前進
-                if (mover != null)
-                {
-                    float speed = isGrounded ? (groundStepSpeed * 0.7f) : airStepSpeed;
-                    mover.DashStep(speed, 0.15f);
-                }
+                Transform punchFist = (data.hand == PunchHand.Right) ? fistRTransform : fistLTransform;
+                if (punchFist == null) punchFist = fistRTransform != null ? fistRTransform : transform;
 
-                // 目の前で大爆発！
-                if (explosionPrefab != null)
+                if (explosionPrefab != null && punchFist != null)
                 {
-                    Vector3 spawnPos = transform.position + new Vector3(dir * 0.8f, 0f, 0f);
-                    Instantiate(explosionPrefab, spawnPos, Quaternion.identity);
+                    GameObject exp = Instantiate(explosionPrefab, punchFist.position, Quaternion.identity, punchFist);
+                    exp.transform.localPosition = Vector3.zero;
+
+                    if (IsBuffActive)
+                    {
+                        exp.transform.localScale *= 1.7f;
+                    }
                 }
                 break;
+        }
+    }
+
+    private void SpawnMiniExplosion(PunchHand hand)
+    {
+        GameObject prefabToSpawn = miniExplosionPrefab != null ? miniExplosionPrefab : explosionPrefab;
+        if (prefabToSpawn == null) return;
+
+        Transform fist = (hand == PunchHand.Right) ? fistRTransform : fistLTransform;
+        if (fist != null)
+        {
+            GameObject mini = Instantiate(prefabToSpawn, fist.position, Quaternion.identity);
+            mini.transform.localScale = Vector3.one * 0.6f;
         }
     }
 
@@ -341,6 +407,15 @@ public class FighterCombat : MonoBehaviour
 
     private void UpdateGlowColor()
     {
+        if (fistRSr == null) return;
+
+        if (IsBuffActive && currentChargeLevel == 0)
+        {
+            float auraBlink = Mathf.PingPong(Time.time * 8f, 1f);
+            fistRSr.color = Color.Lerp(originalFistColor, new Color(0.3f, 0.7f, 1f), auraBlink);
+            return;
+        }
+
         Color targetColor = currentChargeLevel switch
         {
             1 => Color.green,
@@ -352,14 +427,11 @@ public class FighterCombat : MonoBehaviour
         if (currentChargeLevel > 0)
         {
             float blink = Mathf.PingPong(Time.time * 12f, 1f);
-            Color glow = Color.Lerp(originalFistColor, targetColor, blink);
-            if (fistLSr != null) fistLSr.color = glow;
-            if (fistRSr != null) fistRSr.color = glow;
+            fistRSr.color = Color.Lerp(originalFistColor, targetColor, blink);
         }
         else
         {
-            if (fistLSr != null) fistLSr.color = originalFistColor;
-            if (fistRSr != null) fistRSr.color = originalFistColor;
+            fistRSr.color = originalFistColor;
         }
     }
 
@@ -368,7 +440,6 @@ public class FighterCombat : MonoBehaviour
         isCharging = false;
         chargeTimer = 0f;
         currentChargeLevel = 0;
-        if (fistLSr != null) fistLSr.color = originalFistColor;
         if (fistRSr != null) fistRSr.color = originalFistColor;
     }
 }
