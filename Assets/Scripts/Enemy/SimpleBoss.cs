@@ -3,8 +3,15 @@ using UnityEngine;
 using DG.Tweening;
 
 /// <summary>
-/// 仮のボスエネミー
-/// （HP20・大ジャンプ・弾発射・撃破時クリア通知）
+/// =========================================================================================
+/// 【クラスの役割・担当】
+/// 1面ボスの行動・被弾・撃破演出を管理するクラス。
+/// 
+/// 主な担当機能：
+/// 1. プレイヤーへの大ジャンプ踏みつけ ＆ 敵専用弾（EnemyBullet）の発射（自滅ゼロ！）
+/// 2. 白フラッシュと微小振動による被弾リアクション
+/// 3. 撃破時の爆発演出と、ステージクリアイベントの発行
+/// =========================================================================================
 /// </summary>
 [RequireComponent(typeof(Rigidbody2D))]
 [RequireComponent(typeof(Collider2D))]
@@ -13,10 +20,11 @@ public class SimpleBoss : MonoBehaviour
 {
     [Header("ボスステータス")]
     [SerializeField] private int maxHp = 20;
-    [SerializeField] private float actionInterval = 2.5f;   // 行動間隔（秒）
+    [SerializeField] private float actionInterval = 2.5f;
 
     [Header("攻撃用パーツ")]
-    [SerializeField] private GameObject bulletPrefab;        // 撃ってくる弾
+    [Tooltip("★敵専用の弾プレハブ（EnemyBullet付き）")]
+    [SerializeField] private GameObject enemyBulletPrefab;
     [SerializeField] private Transform firePoint;
 
     private int currentHp;
@@ -28,7 +36,6 @@ public class SimpleBoss : MonoBehaviour
     private Color originalColor;
     private Transform playerTransform;
 
-    // ボス撃破イベント
     public static event Action OnBossDefeated;
 
     void Awake()
@@ -38,7 +45,7 @@ public class SimpleBoss : MonoBehaviour
         originalColor = sr.color;
         currentHp = maxHp;
 
-        rb.constraints = RigidbodyConstraints2D.FreezeRotation; // 回転防止
+        rb.constraints = RigidbodyConstraints2D.FreezeRotation;
     }
 
     void Start()
@@ -47,13 +54,10 @@ public class SimpleBoss : MonoBehaviour
         if (player != null) playerTransform = player.transform;
     }
 
-    /// <summary>
-    /// ボス部屋突入時に呼ばれて行動開始
-    /// </summary>
     public void ActivateBoss()
     {
         isActivated = true;
-        actionTimer = 1.0f; // 1秒後に最初の行動
+        actionTimer = 1.0f;
         Debug.Log("【BOSS WARNING!】ボスが戦闘態勢に入りました！");
     }
 
@@ -68,7 +72,6 @@ public class SimpleBoss : MonoBehaviour
             actionTimer = actionInterval;
         }
 
-        // 常にプレイヤーの方向を向く
         if (playerTransform != null)
         {
             float dir = (playerTransform.position.x > transform.position.x) ? 1f : -1f;
@@ -78,7 +81,6 @@ public class SimpleBoss : MonoBehaviour
 
     private void DecideAction()
     {
-        // ランダムで「ジャンプ踏みつけ」か「弾発射」
         if (UnityEngine.Random.value > 0.5f)
         {
             JumpAttack();
@@ -89,28 +91,24 @@ public class SimpleBoss : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// プレイヤーに向かって大ジャンプ！
-    /// </summary>
     private void JumpAttack()
     {
         if (playerTransform == null) return;
-
         float dir = (playerTransform.position.x > transform.position.x) ? 1f : -1f;
         rb.linearVelocity = new Vector2(dir * 5f, 12f);
     }
 
     /// <summary>
-    /// 弾を発射！
+    /// ★敵専用弾（EnemyBullet）を発射！（自滅しません！）
     /// </summary>
     private void ShootAttack()
     {
-        if (bulletPrefab == null) return;
+        if (enemyBulletPrefab == null) return;
 
         Vector3 spawnPos = firePoint != null ? firePoint.position : transform.position;
-        GameObject b = Instantiate(bulletPrefab, spawnPos, Quaternion.identity);
+        GameObject b = Instantiate(enemyBulletPrefab, spawnPos, Quaternion.identity);
 
-        var bullet = b.GetComponent<ArmorBullet>();
+        var bullet = b.GetComponent<EnemyBullet>();
         if (bullet != null && playerTransform != null)
         {
             Vector2 dir = (playerTransform.position - spawnPos).normalized;
@@ -125,12 +123,10 @@ public class SimpleBoss : MonoBehaviour
         currentHp -= damage;
         HitStopManager.Play(hitStop);
 
-        // 白フラッシュ
         sr.DOKill();
         sr.color = Color.white;
         sr.DOColor(originalColor, 0.06f).SetUpdate(true);
 
-        // 微小振動
         transform.DOKill(complete: true);
         transform.DOShakePosition(0.08f, 0.2f, 20).SetUpdate(true);
 
@@ -150,17 +146,10 @@ public class SimpleBoss : MonoBehaviour
         Debug.Log("【ボス撃破！！！】");
         OnBossDefeated?.Invoke();
 
-        // 撃破演出：激しく点滅して縮んで消滅！
         Sequence dieSeq = DOTween.Sequence();
         dieSeq.Append(sr.DOColor(Color.white, 0.1f))
               .Append(sr.DOColor(Color.red, 0.1f))
               .Append(transform.DOScale(Vector3.zero, 0.5f).SetEase(Ease.InBack))
               .OnComplete(() => Destroy(gameObject));
-    }
-
-    // 攻撃の当たり判定を受け取る
-    void OnTriggerEnter2D(Collider2D other)
-    {
-        // プレイヤーの攻撃（SwordHitboxや拳、弾）に当たったらダメージ！
     }
 }

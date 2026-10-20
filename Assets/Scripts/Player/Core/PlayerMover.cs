@@ -2,6 +2,18 @@ using System;
 using UnityEngine;
 using DG.Tweening;
 
+/// <summary>
+/// =========================================================================================
+/// 【クラスの役割・担当】
+/// プレイヤーの物理移動・接地判定・壁アクション・突進物理を担当するモータークラス。
+/// 
+/// 主な担当機能：
+/// 1. 左右移動、可変ジャンプ、地上ダッシュ、ダッシュジャンプ慣性維持
+/// 2. 壁ずり落ち、壁蹴り、ダッシュ壁蹴り
+/// 3. ★突進ステップ（DashStep）：指定時間中、確実に前方にダッシュ速度を維持する
+/// 4. 昇竜拳（LaunchShoryuken）：上昇カットに邪魔されず自然な放物線で上空へ跳び上がる
+/// =========================================================================================
+/// </summary>
 [RequireComponent(typeof(Rigidbody2D))]
 [RequireComponent(typeof(Collider2D))]
 public class PlayerMover : MonoBehaviour
@@ -34,7 +46,11 @@ public class PlayerMover : MonoBehaviour
     private float wallKickTimer;
     private float recoveryTimer;
     private float knockbackTimer;
-    private bool isShoryukenAscending = false; // ★昇竜拳の上昇中フラグ
+    private bool isShoryukenAscending = false;
+
+    // ★突進ステップの維持用変数
+    private float dashStepTimer = 0f;
+    private float dashStepCurrentSpeed = 0f;
 
     public float MoveSpeed => moveSpeed;
     public float DashSpeed => dashSpeed;
@@ -48,7 +64,7 @@ public class PlayerMover : MonoBehaviour
     public bool IsWallKickLocked => wallKickTimer > 0f;
     public int FacingDirection => transform.localScale.x > 0 ? 1 : -1;
     public bool IsPreparingAction { get; private set; }
-    public bool IsInRecovery => recoveryTimer > 0f || knockbackTimer > 0f;
+    public bool IsInRecovery => recoveryTimer > 0f || knockbackTimer > 0f || dashStepTimer > 0f;
 
     void Awake()
     {
@@ -74,7 +90,17 @@ public class PlayerMover : MonoBehaviour
         if (recoveryTimer > 0f) recoveryTimer -= deltaTime;
         if (knockbackTimer > 0f) knockbackTimer -= deltaTime;
 
-        // ★昇竜拳の上昇が終わり、落下に転じたら保護フラグを解除
+        // ★突進タイマーの減算と、突進速度の維持！
+        if (dashStepTimer > 0f)
+        {
+            dashStepTimer -= deltaTime;
+            rb.linearVelocity = new Vector2(FacingDirection * dashStepCurrentSpeed, rb.linearVelocity.y);
+            if (dashStepTimer <= 0f)
+            {
+                dashStepCurrentSpeed = 0f;
+            }
+        }
+
         if (isShoryukenAscending && rb.linearVelocity.y <= 0f)
         {
             isShoryukenAscending = false;
@@ -91,6 +117,7 @@ public class PlayerMover : MonoBehaviour
     {
         recoveryTimer = 0f;
         knockbackTimer = 0f;
+        dashStepTimer = 0f;
         isShoryukenAscending = false;
     }
 
@@ -100,25 +127,26 @@ public class PlayerMover : MonoBehaviour
         rb.linearVelocity = force;
     }
 
+    /// <summary>
+    /// ★セミチャージ用：指定時間中、確実に前方に突進速度を維持する！（元の位置に戻らない）
+    /// </summary>
     public void DashStep(float stepSpeed, float duration)
     {
-        recoveryTimer = duration;
+        dashStepSpeed = stepSpeed;
+        dashStepTimer = duration; // 指定時間中、UpdateTimersで前進し続ける！
         rb.linearVelocity = new Vector2(FacingDirection * stepSpeed, rb.linearVelocity.y);
     }
 
-    /// <summary>
-    /// ★昇竜拳発射（速度カット誤爆から完全に保護！）
-    /// </summary>
     public void LaunchShoryuken(float upwardForce, float forwardForce)
     {
         recoveryTimer = 0f;
-        isShoryukenAscending = true; // ★保護開始！
+        dashStepTimer = 0f;
+        isShoryukenAscending = true;
         rb.linearVelocity = new Vector2(FacingDirection * forwardForce, upwardForce);
     }
 
     public void CutJump()
     {
-        // ★昇竜拳の上昇中は速度カットを絶対に発動させない！
         if (isShoryukenAscending) return;
 
         if (rb.linearVelocity.y > 0)
@@ -258,5 +286,11 @@ public class PlayerMover : MonoBehaviour
 
         Gizmos.color = Color.green;
         Gizmos.DrawWireCube(targetCenter, boxSize);
+    }
+
+    private float dashStepSpeed
+    {
+        get => dashStepCurrentSpeed;
+        set => dashStepCurrentSpeed = value;
     }
 }

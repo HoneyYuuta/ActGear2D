@@ -1,54 +1,75 @@
 using UnityEngine;
 using DG.Tweening;
 
+/// <summary>
+/// 剣の各段ごとのパラメータ設定
+/// </summary>
 [System.Serializable]
 public class AttackActionData
 {
+    [Tooltip("敵に与えるダメージ")]
     public int damage = 1;
-    [Tooltip("★技全体の拘束時間（秒）。この時間までポーズを維持して自動でIdleに戻ります（例: 0.5秒）")]
+
+    [Tooltip("★次の段へ派生可能になるタイミング（秒）。振りが終わる瞬間に合わせます（例: 0.1秒）")]
+    public float comboCancelWindow = 0.1f;
+
+    [Tooltip("★技全体の拘束時間（秒）。次の入力がないままこの時間を過ぎるとIdleに戻ります")]
     public float actionDuration = 0.25f;
-    [Tooltip("足を止める硬直にするか（フィニッシュや大技用）")]
+
+    [Tooltip("足を止める硬直にするか（3段目フィニッシュ等）")]
     public bool lockMovement = false;
 }
 
 /// <summary>
-/// バランスギアの剣アクション
-/// （当たり判定はアニメーション完全連動・後隙はインスペクター管理・スッキリ安定版）
+/// =========================================================================================
+/// 【クラスの役割・担当】
+/// バランスギアのメイン武器「セイバー（剣）」のコンボおよびチャージ技を統括するクラス。
+/// 
+/// 主な担当機能：
+/// 1. ★先行入力＆後隙コンボチェイン：
+///    連打しても振りを中断させず、振りが終わった最速タイミング（後隙）で滑らかに次段へ派生！
+/// 2. 通常3段コンボ（1段目 ➔ 2段目 ➔ 3段目大振りフィニッシュ）
+/// 3. チャージ攻撃（Lv1弾消し斬り上げ、Lv2巨大一閃、Lv3地走り衝撃波）
+/// 4. ギアチェンジ(L2)による後隙の即時強制キャンセル
+/// =========================================================================================
 /// </summary>
 public class SwordCombat : MonoBehaviour
 {
-    [Header("コンボ受付時間")]
-    [SerializeField] private float comboInputWindow = 0.5f;
-    [SerializeField] private float stepForwardForce = 0.15f;
+    [Header("当たり判定パーツ")]
     [SerializeField] private AttackHitbox hitbox;
 
-    [Header("【通常コンボ調整】ダメージ ＆ アクション拘束時間")]
-    [SerializeField] private AttackActionData slash1 = new AttackActionData { damage = 1, actionDuration = 0.25f, lockMovement = false };
-    [SerializeField] private AttackActionData slash2 = new AttackActionData { damage = 1, actionDuration = 0.25f, lockMovement = false };
-    [SerializeField] private AttackActionData slash3 = new AttackActionData { damage = 2, actionDuration = 0.5f, lockMovement = true }; // 3段目フィニッシュ！
+    [Header("【通常3段コンボ調整】ダメージ / 派生可能時間 / 全体拘束時間")]
+    [SerializeField] private AttackActionData slash1 = new AttackActionData { damage = 1, comboCancelWindow = 0.1f, actionDuration = 0.25f, lockMovement = false };
+    [SerializeField] private AttackActionData slash2 = new AttackActionData { damage = 1, comboCancelWindow = 0.1f, actionDuration = 0.25f, lockMovement = false };
+    [SerializeField] private AttackActionData slash3 = new AttackActionData { damage = 2, comboCancelWindow = 0.99f, actionDuration = 0.5f, lockMovement = true }; // 3段目は次がないので長め
 
-    [Header("【チャージ技調整】ダメージ ＆ アクション拘束時間")]
-    [SerializeField] private AttackActionData semiCharge = new AttackActionData { damage = 2, actionDuration = 0.3f, lockMovement = false };
-    [SerializeField] private AttackActionData fullCharge = new AttackActionData { damage = 4, actionDuration = 0.5f, lockMovement = true };
-    [SerializeField] private AttackActionData strongCharge = new AttackActionData { damage = 6, actionDuration = 0.6f, lockMovement = true };
+    [Header("【チャージ技調整】")]
+    [SerializeField] private AttackActionData semiCharge = new AttackActionData { damage = 2, comboCancelWindow = 0.99f, actionDuration = 0.3f, lockMovement = false };
+    [SerializeField] private AttackActionData fullCharge = new AttackActionData { damage = 4, comboCancelWindow = 0.99f, actionDuration = 0.5f, lockMovement = true };
+    [SerializeField] private AttackActionData strongCharge = new AttackActionData { damage = 6, comboCancelWindow = 0.99f, actionDuration = 0.6f, lockMovement = true };
 
-    [Header("チャージ所要時間")]
+    [Header("チャージ所要時間（秒）")]
     [SerializeField] private float semiChargeTime = 0.4f;
     [SerializeField] private float fullChargeTime = 0.9f;
     [SerializeField] private float strongChargeTime = 1.5f;
     [SerializeField] private GameObject groundWavePrefab;
+
+    [Header("演出設定")]
+    [SerializeField] private float stepForwardForce = 0.15f;
 
     private Animator anim;
     private IPlayerInput playerInput;
     private GearManager gearManager;
     private PlayerMover mover;
     private SpriteRenderer swordSr;
-    private Color originalSwordColor;
+    private Color originalSwordColor = Color.white;
 
-    private int comboStep = 0;
-    private float comboTimer = 0f;
-    private float holdTimer = 0f;       // 後隙ポーズ維持タイマー
-    private bool isHoldingPose = false;
+    private int comboStep = 0;              // 現在のコンボ段数 (0:待機, 1〜3:攻撃中)
+    private float actionTimer = 0f;         // 攻撃開始からの経過時間タイマー
+    private float currentActionDuration = 0f; // 現在の技の全体拘束時間
+    private float currentCancelWindow = 0f;   // 次の段へ派生できるタイミング
+    private bool isAttacking = false;       // 攻撃動作中か
+    private bool hasBufferedNextAttack = false; // ★先行入力が予約されているか
 
     private float chargeTimer = 0f;
     private int currentChargeLevel = 0;
@@ -81,30 +102,29 @@ public class SwordCombat : MonoBehaviour
 
     void Update()
     {
-        // ★後隙ポーズ維持タイマーの処理
-        if (isHoldingPose)
+        // 攻撃中のタイマー進行とコンボ派生チェック
+        if (isAttacking)
         {
-            holdTimer -= Time.deltaTime;
-            // 指定時間が来たら自動でIdleへ戻す！
-            if (holdTimer <= 0f)
+            actionTimer += Time.deltaTime;
+
+            // ★振りが終わり、派生受付ウィンドウに入った瞬間：先行入力があれば即座に次の段へ！
+            if (actionTimer >= currentCancelWindow && hasBufferedNextAttack && comboStep < 3)
+            {
+                hasBufferedNextAttack = false;
+                PerformNextComboStep();
+                return;
+            }
+
+            // 技全体の拘束時間を過ぎたら、次の入力がないので待機(Idle)へ戻す
+            if (actionTimer >= currentActionDuration)
             {
                 ReturnToIdle();
             }
         }
 
-        // コンボ受付タイマー
-        if (comboStep > 0 && !isHoldingPose)
-        {
-            comboTimer -= Time.deltaTime;
-            if (comboTimer <= 0f)
-            {
-                comboStep = 0;
-            }
-        }
-
         if (playerInput == null) return;
 
-        // チャージ入力
+        // --- チャージ入力処理 ---
         if (playerInput.AttackHeld)
         {
             isCharging = true;
@@ -117,14 +137,13 @@ public class SwordCombat : MonoBehaviour
             {
                 if (currentChargeLevel > 0)
                 {
+                    // チャージ必殺技を発動！
                     ReleaseChargeAttack();
                 }
                 else
                 {
-                    if (!isHoldingPose || comboStep < 3)
-                    {
-                        PerformComboAttack();
-                    }
+                    // 短押しの場合のコンボ処理
+                    HandleNormalAttackInput();
                 }
 
                 ResetCharge();
@@ -132,12 +151,41 @@ public class SwordCombat : MonoBehaviour
         }
     }
 
-    private void PerformComboAttack()
+    /// <summary>
+    /// 短押し攻撃ボタンが押された時のスマートな先行入力・派生判定
+    /// </summary>
+    private void HandleNormalAttackInput()
+    {
+        if (!isAttacking)
+        {
+            // 待機中なら、1段目を即座に開始！
+            comboStep = 0;
+            PerformNextComboStep();
+        }
+        else
+        {
+            // 攻撃中なら、先行入力を予約する！（連打してもモーションは中断しない）
+            if (comboStep < 3)
+            {
+                hasBufferedNextAttack = true;
+
+                // もしすでに振りが終わって派生可能ウィンドウに入っていれば、その場で即次へ！
+                if (actionTimer >= currentCancelWindow)
+                {
+                    hasBufferedNextAttack = false;
+                    PerformNextComboStep();
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 次の段数の剣攻撃を繰り出す関数
+    /// </summary>
+    private void PerformNextComboStep()
     {
         comboStep++;
         if (comboStep > 3) comboStep = 1;
-
-        comboTimer = comboInputWindow;
 
         AttackActionData data = comboStep switch
         {
@@ -147,9 +195,15 @@ public class SwordCombat : MonoBehaviour
             _ => slash1
         };
 
+        isAttacking = true;
+        actionTimer = 0f;
+        currentActionDuration = data.actionDuration;
+        currentCancelWindow = data.comboCancelWindow;
+        hasBufferedNextAttack = false;
+
         anim.Play($"Sword_Slash{comboStep}", 0, 0f);
 
-        // ダメージと判定スケールをセット（※判定のON/OFFはアニメーションが担当！）
+        // ダメージと当たり判定サイズ設定（判定のON/OFFはアニメーションが担当）
         if (hitbox != null)
         {
             hitbox.transform.localScale = originalHitboxScale;
@@ -157,8 +211,10 @@ public class SwordCombat : MonoBehaviour
             hitbox.SetDamage(data.damage);
         }
 
-        // ポーズ維持（後隙）開始
-        StartHoldingPose(data.actionDuration, data.lockMovement);
+        if (data.lockMovement && mover != null)
+        {
+            mover.ApplyRecovery(data.actionDuration);
+        }
 
         if (mover != null)
         {
@@ -172,6 +228,7 @@ public class SwordCombat : MonoBehaviour
     private void ReleaseChargeAttack()
     {
         comboStep = 0;
+        hasBufferedNextAttack = false;
         float dir = mover != null ? mover.FacingDirection : 1f;
 
         AttackActionData data = currentChargeLevel switch
@@ -181,6 +238,11 @@ public class SwordCombat : MonoBehaviour
             3 => strongCharge,
             _ => semiCharge
         };
+
+        isAttacking = true;
+        actionTimer = 0f;
+        currentActionDuration = data.actionDuration;
+        currentCancelWindow = data.comboCancelWindow;
 
         Vector3 scale = originalHitboxScale;
 
@@ -214,10 +276,13 @@ public class SwordCombat : MonoBehaviour
         {
             hitbox.transform.localScale = scale;
             hitbox.SetDamage(data.damage);
-            hitbox.SetCanCutBullets(true); // チャージ技は弾消し可能！
+            hitbox.SetCanCutBullets(true);
         }
 
-        StartHoldingPose(data.actionDuration, data.lockMovement);
+        if (data.lockMovement && mover != null)
+        {
+            mover.ApplyRecovery(data.actionDuration);
+        }
 
         if (mover != null)
         {
@@ -227,27 +292,18 @@ public class SwordCombat : MonoBehaviour
         }
     }
 
-    private void StartHoldingPose(float duration, bool lockMove)
-    {
-        isHoldingPose = true;
-        holdTimer = duration;
-
-        if (lockMove && mover != null)
-        {
-            mover.ApplyRecovery(duration);
-        }
-    }
-
     private void ReturnToIdle()
     {
-        isHoldingPose = false;
-        holdTimer = 0f;
+        isAttacking = false;
+        comboStep = 0;
+        actionTimer = 0f;
+        hasBufferedNextAttack = false;
 
         if (hitbox != null)
         {
             hitbox.transform.localScale = originalHitboxScale;
             hitbox.SetCanCutBullets(false);
-            hitbox.Deactivate(); // Idleに戻ったら確実に判定OFF
+            hitbox.Deactivate();
         }
 
         if (anim != null) anim.Play("Sword_Idle", 0, 0f);
@@ -255,11 +311,8 @@ public class SwordCombat : MonoBehaviour
 
     public void CancelAttack()
     {
-        comboStep = 0;
-        comboTimer = 0f;
         ReturnToIdle();
         ResetCharge();
-
         if (mover != null) mover.CancelRecovery();
     }
 

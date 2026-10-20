@@ -1,26 +1,44 @@
 using UnityEngine;
 
 /// <summary>
-/// アーマーギアのガトリング砲撃
-/// （前隙構え・連打バッファ・長押し連射・撃ち終わり後隙アニメ・上下滑らかエイム・キャンセル対応完全版）
+/// =========================================================================================
+/// 【クラスの役割・担当】
+/// アーマーギアのメイン武器「実体弾マシンガン」を統括するクラス。
+/// 
+/// 主な担当機能：
+/// 1. チャージ処理を完全撤廃し、「ボタン長押し/連打で等間隔に撃ち続ける」純粋な連射銃に特化
+/// 2. 連射中は足を止めて固定砲台化し、W/Sキーで滑らかに上下へエイム可能
+/// 3. 前隙（Armor_Ready）➔ 反動連射（Armor_Shoot）➔ 撃ち終わり後隙（Armor_Recover）の完全制御
+/// 4. ギアチェンジ(L2)による後隙の即時強制キャンセル対応
+/// =========================================================================================
 /// </summary>
 public class ArmorCombat : MonoBehaviour
 {
     [Header("パーツ参照")]
-    [SerializeField] private Animator gunAnim;           // 子オブジェクト（Gun_Model）のAnimator
-    [SerializeField] private GameObject bulletPrefab;    // 弾プレハブ
-    [SerializeField] private Transform firePoint;        // 銃口
+    [Tooltip("子オブジェクト（Gun_Model）のAnimator")]
+    [SerializeField] private Animator gunAnim;
+    [Tooltip("発射する実体弾のプレハブ")]
+    [SerializeField] private GameObject bulletPrefab;
+    [Tooltip("弾が飛び出す銃口の位置")]
+    [SerializeField] private Transform firePoint;
 
     [Header("発射パラメータ")]
-    [SerializeField] private float readyDuration = 0.12f;       // 前隙タメ（秒）
-    [SerializeField] private float fireRate = 0.1f;             // 連射間隔（秒）
-    [SerializeField] private float tapBufferTime = 0.25f;       // 連打猶予（秒）
-    [SerializeField] private float postFireRecovery = 0.6f;     // 長めの撃ち終わり後隙（秒）
+    [Tooltip("撃ち始めに銃を構える時間（前隙）")]
+    [SerializeField] private float readyDuration = 0.12f;
+    [Tooltip("弾と弾の発射間隔（秒）。小さいほど連射が早くなります")]
+    [SerializeField] private float fireRate = 0.1f;
+    [Tooltip("連打の隙間で射撃が途切れないための入力猶予時間（秒）")]
+    [SerializeField] private float tapBufferTime = 0.25f;
+    [Tooltip("撃ち終わった後の重厚な後隙時間（秒）。L2でキャンセル可能")]
+    [SerializeField] private float postFireRecovery = 0.5f;
 
     [Header("上下エイム設定")]
-    [SerializeField] private float aimSpeed = 120f;         // 角度が変わるスピード
-    [SerializeField] private float maxUpAngle = 60f;        // 上向き最大角
-    [SerializeField] private float maxDownAngle = 45f;      // 下向き最大角
+    [Tooltip("W/Sキーで銃が上下に傾くスピード")]
+    [SerializeField] private float aimSpeed = 120f;
+    [Tooltip("見上げられる最大角度")]
+    [SerializeField] private float maxUpAngle = 60f;
+    [Tooltip("見下ろせる最大角度")]
+    [SerializeField] private float maxDownAngle = 45f;
 
     private IPlayerInput playerInput;
     private GearManager gearManager;
@@ -29,7 +47,7 @@ public class ArmorCombat : MonoBehaviour
     private float fireTimer = 0f;
     private float readyTimer = 0f;
     private float inputBufferTimer = 0f;
-    private float recoveryTimer = 0f; // 後隙タイマー
+    private float recoveryTimer = 0f;
     private bool isReadying = false;
     private bool isFiring = false;
     private float currentAimAngle = 0f;
@@ -57,24 +75,20 @@ public class ArmorCombat : MonoBehaviour
     {
         if (playerInput == null) return;
 
-        // 後隙タイマーの処理
+        // 撃ち終わり後隙タイマーの処理
         if (recoveryTimer > 0f)
         {
             recoveryTimer -= Time.deltaTime;
-            // 後隙が完全に終わったら通常待機（Armor_Idle）へ戻す
             if (recoveryTimer <= 0f)
             {
                 if (gunAnim != null) gunAnim.Play("Armor_Idle", 0, 0f);
             }
         }
 
-        // 後隙が解けている時だけ新しい入力を受け付ける
-        if (recoveryTimer <= 0f)
+        // 後隙中でなければ、攻撃ボタン入力をバッファにチャージ
+        if (recoveryTimer <= 0f && playerInput.AttackPressed)
         {
-            if (playerInput.AttackPressed)
-            {
-                inputBufferTimer = tapBufferTime;
-            }
+            inputBufferTimer = tapBufferTime;
         }
 
         if (inputBufferTimer > 0f)
@@ -82,17 +96,15 @@ public class ArmorCombat : MonoBehaviour
             inputBufferTimer -= Time.deltaTime;
         }
 
+        // ボタン長押し中、または連打バッファが残っていれば射撃継続
         bool isWantsToShoot = (playerInput.AttackHeld || inputBufferTimer > 0f) && recoveryTimer <= 0f;
 
-        // 1. 射撃シーケンス
         if (isWantsToShoot)
         {
-            // 撃ち始め：斜め下から前に構える（Armor_Ready）
             if (!isFiring && !isReadying)
             {
                 StartReadying();
             }
-            // 連射中：等間隔で弾を発射！
             else if (isFiring)
             {
                 fireTimer -= Time.deltaTime;
@@ -105,14 +117,13 @@ public class ArmorCombat : MonoBehaviour
         }
         else
         {
-            // 連打が途切れた、またはボタンを離したら射撃停止！
             if (isFiring || isReadying)
             {
                 StopShooting();
             }
         }
 
-        // 前隙構え
+        // 前隙構えカウントダウン
         if (isReadying)
         {
             readyTimer -= Time.deltaTime;
@@ -121,11 +132,11 @@ public class ArmorCombat : MonoBehaviour
                 isReadying = false;
                 isFiring = true;
                 if (gunAnim != null) gunAnim.Play("Armor_Shoot", 0, 0f);
-                fireTimer = 0f; // 即座に1発目発射！
+                fireTimer = 0f;
             }
         }
 
-        // 2. 上下エイム
+        // 射撃・構え中はW/Sキーでエイム角度を変更
         if (isFiring || isReadying)
         {
             HandleAiming();
@@ -142,7 +153,7 @@ public class ArmorCombat : MonoBehaviour
         isReadying = true;
         readyTimer = readyDuration;
 
-        if (mover != null) mover.ApplyRecovery(999f); // 足を止めて固定砲台化！
+        if (mover != null) mover.ApplyRecovery(999f); // 撃っている間は完全足止め
         if (gunAnim != null) gunAnim.Play("Armor_Ready", 0, 0f);
     }
 
@@ -165,8 +176,6 @@ public class ArmorCombat : MonoBehaviour
     {
         float dir = mover != null ? mover.FacingDirection : 1f;
         float rad = currentAimAngle * Mathf.Deg2Rad;
-
-        // 右向きなら右前、左向きなら左前へ確実に発射！
         return new Vector2(Mathf.Cos(rad) * dir, Mathf.Sin(rad)).normalized;
     }
 
@@ -176,11 +185,9 @@ public class ArmorCombat : MonoBehaviour
         isFiring = false;
         inputBufferTimer = 0f;
 
-        // 後隙をセットして足を止める
         recoveryTimer = postFireRecovery;
         if (mover != null) mover.ApplyRecovery(postFireRecovery);
 
-        // 撃ち終わり後隙モーション（Armor_Recover）を再生！
         if (gunAnim != null) gunAnim.Play("Armor_Recover", 0, 0f);
     }
 
@@ -201,9 +208,6 @@ public class ArmorCombat : MonoBehaviour
         transform.localRotation = Quaternion.Euler(0f, 0f, currentAimAngle);
     }
 
-    /// <summary>
-    /// ギアチェンジ時に呼ばれ、後隙を一瞬でキャンセル！
-    /// </summary>
     public void CancelAttack()
     {
         isReadying = false;

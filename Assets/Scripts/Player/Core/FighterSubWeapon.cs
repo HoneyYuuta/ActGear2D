@@ -7,11 +7,12 @@ using DG.Tweening;
 /// ファイターギアのサブ武器（R1ボタン / 右クリック）を統括するクラス。
 /// 
 /// 主な担当機能：
-/// 1. 左拳突き出しアニメーション（Fighter_SubAttack）をノンチャージ〜フルチャージで共通再生
-/// 2. ノンチャージ掌打：判定のON/OFFはアニメーションに完全委託し、プログラム側の即時判定を撤廃！
-/// 3. セミチャージ（高速小弾）とフルチャージ（低速大弾）の気功弾射撃
-/// 4. 赤チャージ（サブアーマー限定）：闘気覚醒バフの発動
-/// 5. 左拳（Fist_L）のみをチャージ段階に合わせてパルス発光させる視覚制御
+/// 1. 左拳突き出しモーション（Fighter_SubAttack）と気功弾発射の完全同期
+///    ・ボタン離しで手を突き出し、手が伸び切った瞬間（shootDelay後）に気功弾を射出！
+/// 2. ノンチャージ掌打、セミ（高速小弾）、フル（低速大弾）、赤チャージ（闘気バフ）の統括
+/// 3. 全チャージ段階での先行入力（Input Buffer）対応（連打でも綺麗なテンポで最速発射）
+/// 4. 左拳（Fist_L）のみをチャージ段階に合わせてパルス発光させる視覚制御
+/// 5. ギアチェンジ(L2)による即時強制キャンセル対応（未発射の弾予約も即時キル）
 /// =========================================================================================
 /// </summary>
 public class FighterSubWeapon : MonoBehaviour
@@ -22,20 +23,18 @@ public class FighterSubWeapon : MonoBehaviour
     [Tooltip("技後のポーズ維持時間（後隙）。指定時間後に自動でIdleに戻ります")]
     [SerializeField] private float actionDuration = 0.35f;
 
-    [Header("気功弾プレハブ")]
+    [Header("気功弾プレハブ ＆ 発射タイミング")]
     [SerializeField] private GameObject kiBulletPrefab;
     [SerializeField] private Transform firePoint;
+    [Tooltip("★アニメーション開始から弾が飛び出すまでの遅延時間（秒）。手が伸び切った瞬間に合わせます")]
+    [SerializeField] private float shootDelay = 0.08f;
 
     [Header("パーツ参照（左拳）")]
-    [Tooltip("左拳の当たり判定コンポーネント（アニメーションでON/OFFされるもの）")]
     [SerializeField] private AttackHitbox hitboxL;
-    [Tooltip("サブチャージで光らせる左拳（Fist_L）のスプライト")]
     [SerializeField] private SpriteRenderer fistLSr;
 
     [Header("ノンチャージ掌打の設定")]
-    [Tooltip("ノンチャージ掌打のダメージ（判定はアニメーション側が担当）")]
     [SerializeField] private int palmDamage = 3;
-    [Tooltip("掌打で前方に踏み込む手応え距離")]
     [SerializeField] private float palmStepForce = 0.2f;
 
     [Header("チャージ時間設定（秒）")]
@@ -46,6 +45,10 @@ public class FighterSubWeapon : MonoBehaviour
     [Header("赤チャージ：闘気覚醒バフ設定")]
     [SerializeField] private float buffDuration = 12f;
 
+    [Header("先行入力設定")]
+    [Tooltip("技の終わり際にボタン入力を予約しておく猶予時間（秒）")]
+    [SerializeField] private float inputBufferWindow = 0.2f;
+
     private IPlayerInput playerInput;
     private PlayerMover mover;
     private GearManager gearManager;
@@ -55,8 +58,12 @@ public class FighterSubWeapon : MonoBehaviour
     private float chargeTimer = 0f;
     private int currentChargeLevel = 0;
     private bool isCharging = false;
+
+    // 後隙・先行入力タイマー
     private float holdTimer = 0f;
     private bool isHoldingPose = false;
+    private float bufferTimer = 0f;
+    private Tween shootDelayTween; // 弾の発射遅延用Tween
     private Color originalFistLColor = Color.white;
 
     void Awake()
@@ -67,7 +74,6 @@ public class FighterSubWeapon : MonoBehaviour
         fighterCombat = GetComponent<FighterCombat>();
         anim = GetComponent<Animator>();
 
-        // 左拳パーツの自動取得と初期色メモ
         if (hitboxL == null)
         {
             var fistL = transform.Find("Fist_L");
@@ -92,19 +98,42 @@ public class FighterSubWeapon : MonoBehaviour
 
     void Update()
     {
-        // 後隙ポーズ維持タイマー：指定時間が来たら自動で待機(Idle)へ戻す
+        // 先行入力タイマーの減算
+        if (bufferTimer > 0f)
+        {
+            bufferTimer -= Time.deltaTime;
+        }
+
+        // 後隙ポーズ維持タイマーの処理
         if (isHoldingPose)
         {
             holdTimer -= Time.deltaTime;
             if (holdTimer <= 0f)
             {
                 ReturnToIdle();
+
+                // 後隙が明けた瞬間に先行入力があれば、即座に次のサブ攻撃を発動！
+                if (bufferTimer > 0f)
+                {
+                    bufferTimer = 0f;
+                    ExecuteSubAttack();
+                }
             }
         }
 
         if (playerInput == null) return;
 
-        // サブ攻撃ボタン（R1 / 右クリック）の入力検知
+        // 後隙中のボタン入力は「先行入力」として予約！
+        if (isHoldingPose)
+        {
+            if (playerInput.SubAttackPressed)
+            {
+                bufferTimer = inputBufferWindow;
+            }
+            return;
+        }
+
+        // 通常のチャージ入力処理
         if (playerInput.SubAttackHeld)
         {
             isCharging = true;
@@ -170,45 +199,53 @@ public class FighterSubWeapon : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// サブ技の実行関数（モーション再生 ＆ タイミングを合わせて弾を発射！）
+    /// </summary>
     private void ExecuteSubAttack()
     {
         float dir = mover != null ? mover.FacingDirection : 1f;
 
-        // 左拳突き出しモーションを共通再生
+        // 左拳突き出しモーションを再生
         if (currentChargeLevel < 3 && anim != null)
         {
             anim.Play(subAttackAnimName, 0, 0f);
         }
 
+        // 後隙ポーズ維持を開始（この間は先行入力モードへ）
         StartHoldingPose(actionDuration);
+
+        // 前回の発射予約があれば一旦キル
+        shootDelayTween?.Kill();
 
         switch (currentChargeLevel)
         {
-            case 0: // ノンチャージ掌打
+            case 0: // ノンチャージ掌打（コライダーで直接当てる）
                 ExecutePalmStrike(dir);
                 break;
 
-            case 1: // セミチャージ気功弾
-                ShootKiBullet(isFullCharge: false);
+            case 1: // ★セミチャージ気功弾：手が伸び切った瞬間（shootDelay後）に発射！
+                shootDelayTween = DOVirtual.DelayedCall(shootDelay, () =>
+                {
+                    ShootKiBullet(isFullCharge: false);
+                });
                 break;
 
-            case 2: // フルチャージ気功弾
-                ShootKiBullet(isFullCharge: true);
+            case 2: // ★フルチャージ気功弾：手が伸び切った瞬間（shootDelay後）に発射！
+                shootDelayTween = DOVirtual.DelayedCall(shootDelay, () =>
+                {
+                    ShootKiBullet(isFullCharge: true);
+                });
                 break;
 
-            case 3: // 赤チャージ闘気覚醒バフ
+            case 3: // 赤チャージ闘気覚醒バフ発動！
                 ActivateFightingAuraBuff();
                 break;
         }
     }
 
-    /// <summary>
-    /// ノンチャージ掌打：威力を設定し踏み込む（判定のON/OFFはアニメーションが100%担当！）
-    /// </summary>
     private void ExecutePalmStrike(float dir)
     {
-        // ★修正：コード側の勝手なダメージ判定（OverlapCircleAll）を完全に撤廃！
-        // 左拳のHitboxに掌打ダメージを設定するだけにし、ヒットタイミングはアニメーションのコライダーに委ねる
         if (hitboxL != null)
         {
             hitboxL.SetDamage(palmDamage);
@@ -216,7 +253,7 @@ public class FighterSubWeapon : MonoBehaviour
 
         if (mover != null)
         {
-            mover.ApplyRecovery(actionDuration); // 後隙中は足を止める
+            mover.ApplyRecovery(actionDuration);
             Transform playerRoot = mover.transform;
             playerRoot.DOKill(complete: true);
             playerRoot.DOPunchPosition(new Vector3(dir * palmStepForce, 0f, 0f), 0.12f, vibrato: 1);
@@ -237,6 +274,7 @@ public class FighterSubWeapon : MonoBehaviour
             ki.Launch(new Vector2(dir, 0f), isFullCharge);
         }
 
+        // 弾発射時の反動
         if (mover != null)
         {
             mover.transform.DOPunchPosition(Vector3.left * (0.08f * dir), 0.08f, vibrato: 1);
@@ -276,9 +314,14 @@ public class FighterSubWeapon : MonoBehaviour
 
     public void CancelSubAttack()
     {
+        // ギアチェンジ時は、発射前の弾予約も即座に消滅させる！
+        shootDelayTween?.Kill();
+
         isHoldingPose = false;
         holdTimer = 0f;
+        bufferTimer = 0f;
         ResetCharge();
+
         if (mover != null) mover.CancelRecovery();
         if (anim != null && gameObject.activeInHierarchy)
         {
