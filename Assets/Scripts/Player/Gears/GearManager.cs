@@ -4,7 +4,16 @@ using UnityEngine;
 using DG.Tweening;
 
 /// <summary>
-/// メインギアとサブギアを独立して管理・切り替えするマネージャー
+/// =========================================================================================
+/// 【クラスの役割・担当】
+/// メインギアとサブギアの独立管理・スワップ・パッシブ能力の提供を統括するクラス。
+/// 
+/// 主な担当機能：
+/// 1. メインギア(L2/Q/Z)とサブギア(R2/E/C)の独立ローテーション切り替え
+/// 2. 見た目・HUD・物理パラメータ(Mover)へのギア情報伝達
+/// 3. ★サブギア・バランスの共通パッシブ：
+///    サブにバランスを装備している時、全武器のチャージ速度を一括で1.25倍（20%短縮）にする！
+/// =========================================================================================
 /// </summary>
 [RequireComponent(typeof(PlayerController))]
 [RequireComponent(typeof(PlayerMover))]
@@ -13,23 +22,40 @@ public class GearManager : MonoBehaviour
     [Header("ギアリスト（バランス、ファイター、アーマーを登録）")]
     [SerializeField] private List<GearData> gearList = new List<GearData>();
 
+    [Header("サブギア・バランスのパッシブ設定")]
+    [Tooltip("★サブギアがバランスの時のチャージ速度倍率（1.25 = 20%短縮）")]
+    [SerializeField] private float balanceSubChargeSpeed = 1.25f;
+
     private int mainGearIndex = 0;
-    private int subGearIndex = 0; // ★サブギアのインデックス
+    private int subGearIndex = 0;
 
     private PlayerMover mover;
     private GhostTrail ghostTrail;
     private IPlayerInput playerInput;
 
-    // 現在のギア公開
     public GearData CurrentMainGear => (gearList.Count > 0) ? gearList[mainGearIndex] : null;
     public GearData CurrentSubGear => (gearList.Count > 0) ? gearList[subGearIndex] : null;
-
-    // 後方互換性用
     public GearData CurrentGear => CurrentMainGear;
 
-    // 切り替えイベント
-    public event Action<GearType> OnGearChanged;       // メイン用（見た目連動）
-    public event Action<GearType> OnSubGearChanged;    // ★サブ用（HUD連動）
+    // イベント
+    public event Action<GearType> OnGearChanged;
+    public event Action<GearType> OnSubGearChanged;
+
+    /// <summary>
+    /// ★全武器共通：現在のサブギアに応じたチャージ速度倍率を返すプロパティ
+    /// サブギアがバランスなら 1.25倍、それ以外なら通常（1.0倍）
+    /// </summary>
+    public float ChargeSpeedMultiplier
+    {
+        get
+        {
+            if (CurrentSubGear != null && CurrentSubGear.gearType == GearType.Balance)
+            {
+                return balanceSubChargeSpeed;
+            }
+            return 1.0f;
+        }
+    }
 
     void Awake()
     {
@@ -55,7 +81,7 @@ public class GearManager : MonoBehaviour
         if (playerInput.SwapGearPressed) RotateMainGear(1);
         else if (playerInput.SwapMainPrevPressed) RotateMainGear(-1);
 
-        // ★サブギア切り替え (R2 / E: 順送り, C: 逆送り)
+        // サブギア切り替え (R2 / E: 順送り, C: 逆送り)
         if (playerInput.SwapSubGearPressed) RotateSubGear(1);
         else if (playerInput.SwapSubPrevPressed) RotateSubGear(-1);
     }
@@ -101,7 +127,6 @@ public class GearManager : MonoBehaviour
         GearData sub = CurrentSubGear;
         if (sub == null) return;
 
-        // サブギア切り替え通知（HUDへ）
         OnSubGearChanged?.Invoke(sub.gearType);
     }
 }

@@ -27,10 +27,9 @@ public class FighterActionData
 /// 
 /// 主な担当機能：
 /// 1. 通常5連パンチコンボの先行入力＆後隙制御
-/// 2. ★Lv1セミチャージ：前方にシュッと突進しながらストレート ＆ 【突進中完全無敵！】
-/// 3. Lv2フルチャージ：自機が上空へ豪快に打ち上がる対空昇竜拳
-/// 4. Lv3つよつよチャージ：完全その場での右正拳突き ＋ 前方の拳(Fist_R)に爆発アタッチ
-/// 5. 闘気覚醒バフ連携 ＆ ギアチェンジ(L2)キャンセル対応
+/// 2. チャージ攻撃（Lv1前進ストレート、Lv2打ち上げ昇竜拳、Lv3その場正拳突き爆発）
+/// 3. ★サブバランスパッシブ連携：サブがバランスならチャージ時間が20%短縮！
+/// 4. 闘気覚醒バフ連携 ＆ ギアチェンジ(L2)キャンセル対応
 /// =========================================================================================
 /// </summary>
 [RequireComponent(typeof(Animator))]
@@ -53,7 +52,6 @@ public class FighterCombat : MonoBehaviour
     [SerializeField] private FighterActionData strongCharge = new FighterActionData { hand = PunchHand.Right, damage = 6, comboCancelWindow = 0.99f, actionDuration = 0.5f, lockMovement = true };
 
     [Header("地上での移動・跳躍力")]
-    [Tooltip("★地上セミチャージで前方に突進する速度（確実に前進！）")]
     [SerializeField] private float groundStepSpeed = 16f;
     [SerializeField] private float groundShoryuUp = 16f;
     [SerializeField] private float groundShoryuForward = 4f;
@@ -79,7 +77,7 @@ public class FighterCombat : MonoBehaviour
     private IPlayerInput playerInput;
     private GearManager gearManager;
     private PlayerMover mover;
-    private PlayerHealth playerHealth; // ★無敵付与用
+    private PlayerHealth playerHealth;
 
     private int comboStep = 0;
     private float actionTimer = 0f;
@@ -108,7 +106,7 @@ public class FighterCombat : MonoBehaviour
         playerInput = GetComponentInParent<IPlayerInput>();
         gearManager = GetComponentInParent<GearManager>();
         mover = GetComponentInParent<PlayerMover>();
-        playerHealth = GetComponentInParent<PlayerHealth>(); // 体力コンポーネント取得
+        playerHealth = GetComponentInParent<PlayerHealth>();
 
         if (hitboxL != null)
         {
@@ -165,10 +163,15 @@ public class FighterCombat : MonoBehaviour
 
         if (playerInput == null) return;
 
+        // メイン攻撃チャージ処理
         if (playerInput.AttackHeld)
         {
             isCharging = true;
-            chargeTimer += Time.deltaTime;
+
+            // ★重要：GearManagerからチャージ倍率を取得（サブがバランスなら1.25倍速で溜まる！）
+            float chargeMultiplier = (gearManager != null) ? gearManager.ChargeSpeedMultiplier : 1.0f;
+            chargeTimer += Time.deltaTime * chargeMultiplier;
+
             UpdateChargeLevel();
         }
         else
@@ -267,9 +270,6 @@ public class FighterCombat : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// チャージ解放攻撃（セミチャージは突進 ＆ 完全無敵！）
-    /// </summary>
     private void ReleaseChargeAttack()
     {
         comboStep = 0;
@@ -293,26 +293,24 @@ public class FighterCombat : MonoBehaviour
 
         switch (currentChargeLevel)
         {
-            case 1: // ★Lv1（セミ）：突進ダッシュストレート ＆ 【突進中完全無敵！】
+            case 1: // セミ
                 anim.Play("Fighter_Punch2", 0, 0f);
                 ApplyHitboxDamage(data.hand, finalDamage);
                 if (IsBuffActive) SpawnMiniExplosion(data.hand);
 
-                // ★前方に確実にシュッと滑り込む（インスペクターで0になっていても16fで動くセーフティ付き）
                 float speed = isGrounded ? (groundStepSpeed > 0 ? groundStepSpeed : 16f) : (airStepSpeed > 0 ? airStepSpeed : 10f);
                 if (mover != null)
                 {
                     mover.DashStep(speed, data.actionDuration);
                 }
 
-                // ★突進時間中、完全無敵にする！（敵の弾や体当たりをすり抜けて殴る！）
                 if (playerHealth != null)
                 {
                     playerHealth.TriggerInvincible(data.actionDuration);
                 }
                 break;
 
-            case 2: // ★Lv2（フル）：豪快昇竜拳
+            case 2: // フル（昇竜拳）
                 anim.Play("Fighter_Punch5", 0, 0f);
                 ApplyHitboxDamage(data.hand, finalDamage);
 
@@ -330,7 +328,7 @@ public class FighterCombat : MonoBehaviour
                 }
                 break;
 
-            case 3: // ★Lv3（つよつよ）：その場正拳突き ＆ Fist_Rに爆発アタッチ
+            case 3: // つよつよ正拳突き
                 anim.Play("Fighter_Punch2", 0, 0f);
                 ApplyHitboxDamage(data.hand, finalDamage);
 

@@ -7,22 +7,17 @@ using DG.Tweening;
 /// アーマーギアのサブ武器（R1ボタン / 右クリック）の換装ウェポンシステムを統括するクラス。
 /// 
 /// 主な担当機能：
-/// 1. 短押し（Lv0）：大口径ロケットランチャーを発射（着弾爆発）
-/// 2. セミチャージ（Lv1・緑）：足元にグレネードを投擲 ➔ 敵の実弾を完全遮断する「火柱」を展開！
-/// 3. フルチャージ（Lv2・青）：至近距離で敵を粉砕する「撃発式パイルバンカー」！
-/// 4. つよつよチャージ（Lv3・赤 / サブアーマー限定）：画面端まで焼き尽くす「大口径ギガ粒子ビーム」！
+/// 1. 短押し（Lv0ロケラン）、セミ（Lv1弾消し火柱）、フル（Lv2パイル）、つよつよ（Lv3ビーム）
+/// 2. ★サブバランスパッシブ連携：サブがバランスならチャージ時間が20%短縮！
+/// 3. L2キャンセル対応
 /// =========================================================================================
 /// </summary>
 public class ArmorSubWeapon : MonoBehaviour
 {
     [Header("兵装プレハブ")]
-    [Tooltip("短押しロケラン弾のプレハブ")]
     [SerializeField] private GameObject rocketPrefab;
-    [Tooltip("セミチャージで足元に立つ火柱のプレハブ")]
     [SerializeField] private GameObject firePillarPrefab;
-    [Tooltip("フルチャージ用パイルバンカーの爆発プレハブ")]
     [SerializeField] private GameObject pileExplosionPrefab;
-    [Tooltip("弾やロケランが出る位置")]
     [SerializeField] private Transform firePoint;
 
     [Header("チャージ時間設定（秒）")]
@@ -31,7 +26,6 @@ public class ArmorSubWeapon : MonoBehaviour
     [SerializeField] private float strongChargeTime = 1.5f;
 
     [Header("後隙設定")]
-    [Tooltip("サブ兵器を撃った後の後隙拘束時間（秒）")]
     [SerializeField] private float subActionDuration = 0.35f;
 
     private IPlayerInput playerInput;
@@ -66,11 +60,15 @@ public class ArmorSubWeapon : MonoBehaviour
 
         if (playerInput == null || recoveryTimer > 0f) return;
 
-        // ★サブ武器ボタン（R1 / 右クリック）の入力検知
+        // サブ武器チャージ処理
         if (playerInput.SubAttackHeld)
         {
             isCharging = true;
-            chargeTimer += Time.deltaTime;
+
+            // ★重要：GearManagerからチャージ倍率を取得（サブがバランスなら1.25倍速で溜まる！）
+            float chargeMultiplier = (gearManager != null) ? gearManager.ChargeSpeedMultiplier : 1.0f;
+            chargeTimer += Time.deltaTime * chargeMultiplier;
+
             UpdateChargeLevel();
         }
         else
@@ -93,7 +91,6 @@ public class ArmorSubWeapon : MonoBehaviour
         else if (chargeTimer >= semiChargeTime) currentChargeLevel = 1;
         else currentChargeLevel = 0;
 
-        // レベルアップ時に小さくパルス
         if (currentChargeLevel > prevLevel)
         {
             transform.DOKill(complete: true);
@@ -107,11 +104,11 @@ public class ArmorSubWeapon : MonoBehaviour
         Vector3 spawnPos = firePoint != null ? firePoint.position : transform.position;
 
         recoveryTimer = subActionDuration;
-        if (mover != null) mover.ApplyRecovery(subActionDuration); // 足を止める
+        if (mover != null) mover.ApplyRecovery(subActionDuration);
 
         switch (currentChargeLevel)
         {
-            case 0: // ★短押し：大口径ロケットランチャー！
+            case 0: // 短押しロケラン
                 if (rocketPrefab != null)
                 {
                     GameObject rocket = Instantiate(rocketPrefab, spawnPos, Quaternion.identity);
@@ -120,36 +117,33 @@ public class ArmorSubWeapon : MonoBehaviour
                 }
                 break;
 
-            case 1: // ★セミチャージ：足元にグレネード ➔ 弾消し火柱を展開！
+            case 1: // セミ火柱グレネード
                 if (firePillarPrefab != null)
                 {
-                    // プレイヤーの足元前方に火柱をドカンと立てる！
                     Vector3 pillarPos = transform.position + new Vector3(dir * 0.8f, -0.4f, 0f);
                     Instantiate(firePillarPrefab, pillarPos, Quaternion.identity);
                 }
                 break;
 
-            case 2: // ★フルチャージ：撃発式パイルバンカー！
+            case 2: // フルパイルバンカー
                 if (pileExplosionPrefab != null)
                 {
                     Vector3 pilePos = transform.position + new Vector3(dir * 1.0f, 0f, 0f);
                     GameObject exp = Instantiate(pileExplosionPrefab, pilePos, Quaternion.identity);
-                    exp.transform.localScale = Vector3.one * 1.8f; // 特大打撃
+                    exp.transform.localScale = Vector3.one * 1.8f;
                 }
                 break;
 
-            case 3: // ★つよつよチャージ：大口径ギガ粒子ビーム砲！
+            case 3: // つよつよビーム
                 if (pileExplosionPrefab != null)
                 {
-                    // 一旦大爆発を連続発生（後でビーム演出を乗せられます！）
                     Vector3 beamPos = transform.position + new Vector3(dir * 2.0f, 0f, 0f);
                     GameObject exp = Instantiate(pileExplosionPrefab, beamPos, Quaternion.identity);
-                    exp.transform.localScale = new Vector3(3.5f * dir, 1.2f, 1f); // 前方に極太に広がる
+                    exp.transform.localScale = new Vector3(3.5f * dir, 1.2f, 1f);
                 }
                 break;
         }
 
-        // 発射反動
         if (mover != null)
         {
             mover.transform.DOPunchPosition(Vector3.left * (0.15f * dir), 0.12f, vibrato: 1);

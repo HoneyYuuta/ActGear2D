@@ -15,10 +15,10 @@ MonoBehaviour:
   gearType: 1
   gearName: "\u30D5\u30A1\u30A4\u30BF\u30FC\u30AE\u30A2"
   trailColor: {r: 1, g: 0, b: 0, a: 1}
-  moveSpeed: 10
-  jumpForce: 16
-  gravityScale: 4.5
-  dashSpeed: 20
+  moveSpeed: 9
+  jumpForce: 18
+  gravityScale: 6
+  dashSpeed: 15
   dashDuration: 0.2
   jumpStartupDelay: 0
   dashStartupDelay: 0

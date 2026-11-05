@@ -2,19 +2,26 @@ using UnityEngine;
 using DG.Tweening;
 
 /// <summary>
-/// バランスギアのサブ武器：水鉄砲チャージバスター
-/// （長押しチャージ・Lv3サブアーマー限定解放・発光演出完全対応版）
+/// =========================================================================================
+/// 【クラスの役割・担当】
+/// バランスギアのサブ武器：水鉄砲チャージバスターを統括するクラス。
+/// 
+/// 主な担当機能：
+/// 1. 長押しによるチャージバスター射撃（短押しLv0、セミLv1、フルLv2、赤つよつよLv3）
+/// 2. ★サブバランスパッシブ連携：サブギアがバランスならチャージ時間が20%短縮！
+/// 3. サブアーマー時のLv3赤貫通弾の封印解除
+/// =========================================================================================
 /// </summary>
 public class BalanceSubWeapon : MonoBehaviour
 {
     [Header("弾の設定")]
-    [SerializeField] private GameObject chargeBulletPrefab; // ChargeBulletを付けたプレハブ
+    [SerializeField] private GameObject chargeBulletPrefab;
     [SerializeField] private Transform firePoint;
 
-    [Header("チャージ時間設定")]
-    [SerializeField] private float semiChargeTime = 0.4f;    // Lv1（緑）までの時間
-    [SerializeField] private float fullChargeTime = 0.9f;    // Lv2（青）までの時間
-    [SerializeField] private float strongChargeTime = 1.5f;  // ★Lv3（赤・つよつよ）までの時間
+    [Header("チャージ時間設定（秒）")]
+    [SerializeField] private float semiChargeTime = 0.4f;    // Lv1（緑）
+    [SerializeField] private float fullChargeTime = 0.9f;    // Lv2（青）
+    [SerializeField] private float strongChargeTime = 1.5f;  // Lv3（赤）
 
     private IPlayerInput playerInput;
     private PlayerMover mover;
@@ -23,7 +30,7 @@ public class BalanceSubWeapon : MonoBehaviour
     private Color originalGunColor;
 
     private float chargeTimer = 0f;
-    private int currentChargeLevel = 0; // 0, 1, 2, 3
+    private int currentChargeLevel = 0;
     private bool isCharging = false;
 
     void Awake()
@@ -45,16 +52,19 @@ public class BalanceSubWeapon : MonoBehaviour
     {
         if (playerInput == null) return;
 
-        // ★サブ武器ボタン（R1 / 右クリック）が押されている間チャージ！
+        // サブ武器ボタン（R1 / 右クリック）の入力検知
         if (playerInput.SubAttackHeld)
         {
             isCharging = true;
-            chargeTimer += Time.deltaTime;
+
+            // ★重要：GearManagerからチャージ倍率を取得（サブがバランスなら1.25倍速で溜まる！）
+            float chargeMultiplier = (gearManager != null) ? gearManager.ChargeSpeedMultiplier : 1.0f;
+            chargeTimer += Time.deltaTime * chargeMultiplier;
+
             UpdateChargeLevel();
         }
         else
         {
-            // ボタンを離した瞬間に発射！
             if (isCharging)
             {
                 FireBuster();
@@ -63,41 +73,22 @@ public class BalanceSubWeapon : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// チャージ段階の更新 ＆ 発光演出
-    /// </summary>
     private void UpdateChargeLevel()
     {
-        // ★サブギアがアーマーなら、Lv3（つよつよチャージ）の封印が解ける！
         bool canUseStrongCharge = (gearManager != null && gearManager.CurrentSubGear != null && gearManager.CurrentSubGear.gearType == GearType.Armor);
-
         int prevLevel = currentChargeLevel;
 
-        if (canUseStrongCharge && chargeTimer >= strongChargeTime)
-        {
-            currentChargeLevel = 3; // ★Lv3：つよつよチャージ（赤）！
-        }
-        else if (chargeTimer >= fullChargeTime)
-        {
-            currentChargeLevel = 2; // Lv2：フルチャージ（青）
-        }
-        else if (chargeTimer >= semiChargeTime)
-        {
-            currentChargeLevel = 1; // Lv1：セミチャージ（緑）
-        }
-        else
-        {
-            currentChargeLevel = 0;
-        }
+        if (canUseStrongCharge && chargeTimer >= strongChargeTime) currentChargeLevel = 3;
+        else if (chargeTimer >= fullChargeTime) currentChargeLevel = 2;
+        else if (chargeTimer >= semiChargeTime) currentChargeLevel = 1;
+        else currentChargeLevel = 0;
 
-        // チャージ段階が上がった瞬間に、銃がピクッと弾む！
         if (currentChargeLevel > prevLevel)
         {
             transform.DOKill(complete: true);
             transform.DOPunchScale(Vector3.one * 0.2f, 0.12f, vibrato: 1);
         }
 
-        // チャージ中のパルス発光演出（武器が激しく光る！）
         UpdateGlowColor();
     }
 
@@ -108,12 +99,11 @@ public class BalanceSubWeapon : MonoBehaviour
         Color targetColor = currentChargeLevel switch
         {
             1 => Color.green,
-            2 => new Color(0.2f, 0.8f, 1f), // シアン/青
-            3 => Color.red,                  // ★危険色：赤！
+            2 => new Color(0.2f, 0.8f, 1f),
+            3 => Color.red,
             _ => originalGunColor
         };
 
-        // ピカピカ点滅
         if (currentChargeLevel > 0)
         {
             float blink = Mathf.PingPong(Time.time * 12f, 1f);
@@ -139,7 +129,6 @@ public class BalanceSubWeapon : MonoBehaviour
             bullet.Launch(new Vector2(dir, 0f), currentChargeLevel);
         }
 
-        // チャージレベルが高いほど大きな発射反動！
         float kick = (currentChargeLevel + 1) * 0.06f;
         transform.DOKill(complete: true);
         transform.DOPunchPosition(Vector3.left * (kick * dir), 0.1f, vibrato: 1);

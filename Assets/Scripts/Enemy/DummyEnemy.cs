@@ -1,13 +1,21 @@
 using UnityEngine;
 using DG.Tweening;
 
+/// <summary>
+/// =========================================================================================
+/// 【クラスの役割・担当】
+/// テスト用のサンドバッグ敵。
+/// プレイヤーとの接触ダメージ判定において「isContactDamage: true」を通知し、
+/// ホバー中の接触無敵が正常に機能するようにする。
+/// =========================================================================================
+/// </summary>
 [RequireComponent(typeof(SpriteRenderer))]
 [RequireComponent(typeof(Collider2D))]
 public class DummyEnemy : MonoBehaviour
 {
     [Header("ステータス")]
     [SerializeField] private int maxHp = 3;
-    [SerializeField] private int contactDamage = 2;            // ★触れた時のダメージ量
+    [SerializeField] private int contactDamage = 2;
     [SerializeField] private float invincibleDuration = 0.05f;
 
     [Header("手応え演出設定")]
@@ -67,16 +75,13 @@ public class DummyEnemy : MonoBehaviour
 
     private void Die()
     {
-        GameSessionData.EnemiesDefeated++; // 撃破数カウント！
+        GameSessionData.EnemiesDefeated++;
         transform.DOScale(Vector3.zero, 0.15f).SetUpdate(true).OnComplete(() =>
         {
             Destroy(gameObject);
         });
     }
 
-    /// <summary>
-    /// ★プレイヤーが触れたらダメージを与える接触判定！
-    /// </summary>
     void OnCollisionStay2D(Collision2D collision)
     {
         CheckPlayerContact(collision.gameObject);
@@ -87,13 +92,16 @@ public class DummyEnemy : MonoBehaviour
         CheckPlayerContact(other.gameObject);
     }
 
+    /// <summary>
+    /// ★プレイヤーとの接触時に「isContactDamage: true」を渡してダメージ判定！
+    /// </summary>
     private void CheckPlayerContact(GameObject target)
     {
         var playerHealth = target.GetComponent<PlayerHealth>();
         if (playerHealth != null)
         {
-            // 接触ダメージを与える！
-            playerHealth.TakeDamage(contactDamage, transform.position);
+            // 第3引数に true を渡すことで、ホバー中は無敵でスルーされる！
+            playerHealth.TakeDamage(contactDamage, transform.position, isContactDamage: true);
         }
     }
 }

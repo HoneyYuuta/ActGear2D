@@ -6,21 +6,20 @@ using DG.Tweening;
 /// <summary>
 /// =========================================================================================
 /// 【クラスの役割・担当】
-/// プレイヤーのHP管理・被弾リアクション・無敵時間・リスポーンを統括するクラス。
+/// プレイヤーのHP管理・被弾無敵・リスポーン・接触ダメージ無効を統括するクラス。
 /// 
 /// 主な担当機能：
-/// 1. HPの増減と死亡判定、HUDへの通知イベント発行
-/// 2. 被弾時のノックバック・ヒットストップ・点滅無敵時間
-/// 3. ★技による一時無敵付与（TriggerInvincible）：突進技や回避技で無敵状態にする
-/// 4. 落下やHPゼロ時のリスポーン（初期位置復帰）処理
+/// 1. HPの増減と死亡判定、HUDへの通知
+/// 2. 被弾時のノックバックと点滅無敵時間
+/// 3. ★ホバー中専用：敵との接触ダメージを完全無効化するプロパティ（IsContactDamageImmune）
 /// =========================================================================================
 /// </summary>
 public class PlayerHealth : MonoBehaviour
 {
     [Header("HP設定")]
     [SerializeField] private int maxHp = 10;
-    [SerializeField] private float invincibleDuration = 1.5f; // 被弾後の無敵時間（秒）
-    [SerializeField] private Vector2 knockbackForce = new Vector2(5f, 6f); // のけぞり力
+    [SerializeField] private float invincibleDuration = 1.5f;
+    [SerializeField] private Vector2 knockbackForce = new Vector2(5f, 6f);
 
     private int currentHp;
     private bool isInvincible = false;
@@ -37,6 +36,9 @@ public class PlayerHealth : MonoBehaviour
     public int MaxHp => maxHp;
     public bool IsInvincible => isInvincible;
 
+    // ★ホバー中など、敵との接触ダメージを完全無効化するフラグ！
+    public bool IsContactDamageImmune { get; set; } = false;
+
     void Awake()
     {
         mover = GetComponent<PlayerMover>();
@@ -50,20 +52,17 @@ public class PlayerHealth : MonoBehaviour
         OnHpChanged?.Invoke(currentHp, maxHp);
     }
 
-    /// <summary>
-    /// ダメージを受ける処理（無敵時間中は完全にガードする）
-    /// </summary>
-    public void TakeDamage(int damage, Vector2 hitSourcePos)
+    public void TakeDamage(int damage, Vector2 hitSourcePos, bool isContactDamage = false)
     {
+        // ★ホバー中なら、敵との接触ダメージを完全無効化！
+        if (isContactDamage && IsContactDamageImmune) return;
+
         if (isInvincible || currentHp <= 0) return;
 
         currentHp -= damage;
         currentHp = Mathf.Max(0, currentHp);
 
-        // リザルト集計用
         GameSessionData.DamageTaken += damage;
-
-        Debug.Log($"【プレイヤー被弾！】残りHP: {currentHp}/{maxHp}");
         OnHpChanged?.Invoke(currentHp, maxHp);
 
         HitStopManager.Play(0.06f);
@@ -74,7 +73,6 @@ public class PlayerHealth : MonoBehaviour
             return;
         }
 
-        // ノックバック
         if (mover != null)
         {
             float knockDir = (transform.position.x > hitSourcePos.x) ? 1f : -1f;
@@ -82,13 +80,12 @@ public class PlayerHealth : MonoBehaviour
             mover.ApplyKnockback(force, 0.2f);
         }
 
-        // 被弾後の点滅無敵
         TriggerInvincible(invincibleDuration);
     }
 
-    /// <summary>
-    /// ★突進技や回避技から呼ばれ、指定秒数だけ完全無敵状態にする関数
-    /// </summary>
+    // 既存のオーバーロード（後方互換）
+    public void TakeDamage(int damage, Vector2 hitSourcePos) => TakeDamage(damage, hitSourcePos, false);
+
     public void TriggerInvincible(float duration)
     {
         if (invincibilityCoroutine != null) StopCoroutine(invincibilityCoroutine);
@@ -106,7 +103,7 @@ public class PlayerHealth : MonoBehaviour
         while (timer < duration)
         {
             isVisible = !isVisible;
-            SetRenderersAlpha(isVisible ? 1f : 0.3f); // 半透明点滅
+            SetRenderersAlpha(isVisible ? 1f : 0.3f);
             yield return new WaitForSeconds(blinkInterval);
             timer += blinkInterval;
         }
@@ -131,7 +128,6 @@ public class PlayerHealth : MonoBehaviour
 
     private void Die()
     {
-        Debug.Log("【プレイヤー死亡！】リスポーンします。");
         OnDied?.Invoke();
 
         transform.DOScale(Vector3.zero, 0.2f).OnComplete(() =>
