@@ -11,8 +11,9 @@ using DG.Tweening;
 /// 主な担当機能：
 /// 1. メインギア(L2/Q/Z)とサブギア(R2/E/C)の独立ローテーション切り替え
 /// 2. 見た目・HUD・物理パラメータ(Mover)へのギア情報伝達
-/// 3. ★サブギア・バランスの共通パッシブ：
-///    サブにバランスを装備している時、全武器のチャージ速度を一括で1.25倍（20%短縮）にする！
+/// 3. サブギア・バランスのパッシブ（チャージ時間短縮）
+/// 4. ★サブギア・ファイターの判定提供（IsSubFighter）：ダッシュ硬直キャンセルの判定に使用
+/// 5. シナジー判定ヘルパー（IsSynergy）
 /// =========================================================================================
 /// </summary>
 [RequireComponent(typeof(PlayerController))]
@@ -23,7 +24,7 @@ public class GearManager : MonoBehaviour
     [SerializeField] private List<GearData> gearList = new List<GearData>();
 
     [Header("サブギア・バランスのパッシブ設定")]
-    [Tooltip("★サブギアがバランスの時のチャージ速度倍率（1.25 = 20%短縮）")]
+    [Tooltip("サブギアがバランスの時のチャージ速度倍率（1.25 = 20%短縮）")]
     [SerializeField] private float balanceSubChargeSpeed = 1.25f;
 
     private int mainGearIndex = 0;
@@ -37,13 +38,11 @@ public class GearManager : MonoBehaviour
     public GearData CurrentSubGear => (gearList.Count > 0) ? gearList[subGearIndex] : null;
     public GearData CurrentGear => CurrentMainGear;
 
-    // イベント
     public event Action<GearType> OnGearChanged;
     public event Action<GearType> OnSubGearChanged;
 
     /// <summary>
-    /// ★全武器共通：現在のサブギアに応じたチャージ速度倍率を返すプロパティ
-    /// サブギアがバランスなら 1.25倍、それ以外なら通常（1.0倍）
+    /// 全武器共通：サブギアがバランスならチャージ速度を倍率アップ
     /// </summary>
     public float ChargeSpeedMultiplier
     {
@@ -55,6 +54,20 @@ public class GearManager : MonoBehaviour
             }
             return 1.0f;
         }
+    }
+
+    /// <summary>
+    /// ★サブギアがファイターかどうかを判定するプロパティ（ダッシュ硬直キャンセル用）
+    /// </summary>
+    public bool IsSubFighter => CurrentSubGear != null && CurrentSubGear.gearType == GearType.Fighter;
+
+    /// <summary>
+    /// 特定のメイン×サブの組み合わせ（シナジー）になっているかを判定する関数
+    /// </summary>
+    public bool IsSynergy(GearType main, GearType sub)
+    {
+        if (CurrentMainGear == null || CurrentSubGear == null) return false;
+        return CurrentMainGear.gearType == main && CurrentSubGear.gearType == sub;
     }
 
     void Awake()
@@ -77,11 +90,11 @@ public class GearManager : MonoBehaviour
     {
         if (playerInput == null || gearList.Count <= 1) return;
 
-        // メインギア切り替え (L2 / Q: 順送り, Z: 逆送り)
+        // メインギア切り替え
         if (playerInput.SwapGearPressed) RotateMainGear(1);
         else if (playerInput.SwapMainPrevPressed) RotateMainGear(-1);
 
-        // サブギア切り替え (R2 / E: 順送り, C: 逆送り)
+        // サブギア切り替え
         if (playerInput.SwapSubGearPressed) RotateSubGear(1);
         else if (playerInput.SwapSubPrevPressed) RotateSubGear(-1);
     }

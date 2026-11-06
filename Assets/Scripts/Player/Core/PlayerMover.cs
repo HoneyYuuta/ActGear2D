@@ -9,8 +9,10 @@ using DG.Tweening;
 /// 
 /// 主な担当機能：
 /// 1. 通常移動、ジャンプ、ダッシュ、壁アクション
-/// 2. 地上突進の超加速（Acceleration）：最高速度（ChargeDashMaxSpeed）まで加速
+/// 2. 地上突進の超加速（最高速度26fまで加速）
 /// 3. 空中8方向ブースト、空中真横ダッシュ
+/// 4. ★後隙ダッシュキャンセル受付フラグ（CanDashCancel）：
+///    振りの最中はfalse、振りが終わった純粋な後隙中だけtrueにしてダッシュキャンセルを可能にする！
 /// =========================================================================================
 /// </summary>
 [RequireComponent(typeof(Rigidbody2D))]
@@ -27,7 +29,7 @@ public class PlayerMover : MonoBehaviour
 
     [Header("アーマー×バランス：地上突進超加速設定")]
     [SerializeField] private float chargeDashStartSpeed = 12f;
-    [SerializeField] private float chargeDashMaxSpeed = 26f;    // ★最高速度
+    [SerializeField] private float chargeDashMaxSpeed = 26f;
     [SerializeField] private float chargeDashAccelRate = 14f;
 
     [Header("アーマー×バランス：空中ブースト設定")]
@@ -64,7 +66,7 @@ public class PlayerMover : MonoBehaviour
     private float dashStepCurrentSpeed = 0f;
 
     public float CurrentChargeDashSpeed { get; set; }
-    public float ChargeDashMaxSpeed => chargeDashMaxSpeed; // ★最高速度を外部公開！
+    public float ChargeDashMaxSpeed => chargeDashMaxSpeed;
 
     public float MoveSpeed => moveSpeed;
     public float DashSpeed => dashSpeed;
@@ -85,6 +87,9 @@ public class PlayerMover : MonoBehaviour
     public int FacingDirection => transform.localScale.x > 0 ? 1 : -1;
     public bool IsPreparingAction { get; private set; }
     public bool IsInRecovery => recoveryTimer > 0f || knockbackTimer > 0f || dashStepTimer > 0f;
+
+    // ★純粋な後隙中（ダッシュキャンセル可能）かどうかのフラグ
+    public bool CanDashCancel { get; private set; } = false;
 
     void Awake()
     {
@@ -176,11 +181,20 @@ public class PlayerMover : MonoBehaviour
         SetVelocityX(0f);
     }
 
+    /// <summary>
+    /// ★攻撃スクリプトから呼ばれ、後隙ダッシュキャンセルの可否を切り替える関数
+    /// </summary>
+    public void SetCanDashCancel(bool enable)
+    {
+        CanDashCancel = enable;
+    }
+
     public void CancelRecovery()
     {
         recoveryTimer = 0f;
         knockbackTimer = 0f;
         dashStepTimer = 0f;
+        CanDashCancel = false;
         isShoryukenAscending = false;
     }
 

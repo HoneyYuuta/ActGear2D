@@ -7,8 +7,9 @@ using UnityEngine;
 /// 
 /// 主な担当機能：
 /// 1. プレイヤーを狙って指定方向に直進する
-/// 2. プレイヤー（PlayerHealth）に当たった時だけダメージを与える（ボスや敵には絶対当たらない＝自滅ゼロ！）
-/// 3. 火柱（FirePillar）に触れると消滅させられる
+/// 2. ★撃ち主（ShooterTransform）の記憶：
+///    弾をジャスト回避した時に、遠くの撃ち主の背後へワープカウンターできるように親をメモする！
+/// 3. プレイヤーへのダメージ付与と、火柱（FirePillar）による消滅
 /// =========================================================================================
 /// </summary>
 [RequireComponent(typeof(Collider2D))]
@@ -21,6 +22,11 @@ public class EnemyBullet : MonoBehaviour
 
     private Vector2 moveDirection;
 
+    /// <summary>
+    /// ★この弾を発射した敵本体のTransform（逆探知ワープ用）
+    /// </summary>
+    public Transform ShooterTransform { get; private set; }
+
     void Awake()
     {
         var col = GetComponent<Collider2D>();
@@ -31,9 +37,14 @@ public class EnemyBullet : MonoBehaviour
         rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
     }
 
-    public void Launch(Vector2 direction)
+    /// <summary>
+    /// 弾の発射初期化（撃ち主のTransformを受け取って記憶する）
+    /// </summary>
+    public void Launch(Vector2 direction, Transform shooter = null)
     {
         moveDirection = direction.normalized;
+        ShooterTransform = shooter; // 撃ち主をメモ！
+
         float angle = Mathf.Atan2(moveDirection.y, moveDirection.x) * Mathf.Rad2Deg;
         transform.rotation = Quaternion.Euler(0, 0, angle);
 
@@ -47,16 +58,14 @@ public class EnemyBullet : MonoBehaviour
 
     void OnTriggerEnter2D(Collider2D other)
     {
-        // ★プレイヤーに当たった時だけダメージを与える！
         var playerHealth = other.GetComponent<PlayerHealth>();
         if (playerHealth != null)
         {
-            playerHealth.TakeDamage(damage, transform.position);
-            Destroy(gameObject);
+            // ★プレイヤー側に「この弾自身（EnemyBullet）」を渡して判定！
+            playerHealth.HandleIncomingBullet(this, damage, transform.position);
             return;
         }
 
-        // 床や壁に当たったら消滅（※ボスや敵には反応しないので自滅しません！）
         if (other.gameObject.layer == LayerMask.NameToLayer("Ground"))
         {
             Destroy(gameObject);

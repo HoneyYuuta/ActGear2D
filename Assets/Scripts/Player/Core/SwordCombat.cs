@@ -4,10 +4,11 @@ using DG.Tweening;
 [System.Serializable]
 public class AttackActionData
 {
+    [Tooltip("敵に与えるダメージ")]
     public int damage = 1;
-    [Tooltip("次の段へ派生可能になるタイミング（秒）")]
-    public float comboCancelWindow = 0.1f;
-    [Tooltip("技全体の拘束時間（秒）")]
+    [Tooltip("振りが終わる時間（秒）。この時間を過ぎてから後隙ダッシュキャンセルが可能になります")]
+    public float comboCancelWindow = 0.12f;
+    [Tooltip("技全体の拘束時間（秒）。次の入力がないままこの時間を過ぎるとIdleに戻ります")]
     public float actionDuration = 0.25f;
     [Tooltip("足を止める硬直にするか")]
     public bool lockMovement = false;
@@ -16,13 +17,13 @@ public class AttackActionData
 /// <summary>
 /// =========================================================================================
 /// 【クラスの役割・担当】
-/// バランスギアのメイン武器「セイバー（剣）」のコンボおよびチャージ技を統括するクラス。
+/// バランスギアのメイン武器「セイバー（剣）」のコンボ・チャージ技・ダッシュ攻撃を統括。
 /// 
 /// 主な担当機能：
-/// 1. 先行入力＆後隙コンボチェイン（通常3段コンボ）
+/// 1. 通常3段コンボの先行入力＆後隙制御
 /// 2. チャージ攻撃（Lv1弾消し斬り上げ、Lv2巨大一閃、Lv3地走り衝撃波）
-/// 3. ★サブバランスパッシブ連携：サブがバランスならチャージ時間が20%短縮！
-/// 4. ギアチェンジ(L2)による後隙の即時強制キャンセル
+/// 3. ★バランス×ファイター専用ダッシュ攻撃『ミラージュ・スラッシュ』：
+///    ダッシュ速度を維持して敵を一刀両断し、後隙時間(mirageSlashDuration)経過で自動的にSword_Idleへ復帰！
 /// =========================================================================================
 /// </summary>
 public class SwordCombat : MonoBehaviour
@@ -30,15 +31,21 @@ public class SwordCombat : MonoBehaviour
     [Header("当たり判定パーツ")]
     [SerializeField] private AttackHitbox hitbox;
 
-    [Header("【通常3段コンボ調整】ダメージ / 派生可能時間 / 全体拘束時間")]
-    [SerializeField] private AttackActionData slash1 = new AttackActionData { damage = 1, comboCancelWindow = 0.1f, actionDuration = 0.25f, lockMovement = false };
-    [SerializeField] private AttackActionData slash2 = new AttackActionData { damage = 1, comboCancelWindow = 0.1f, actionDuration = 0.25f, lockMovement = false };
-    [SerializeField] private AttackActionData slash3 = new AttackActionData { damage = 2, comboCancelWindow = 0.99f, actionDuration = 0.5f, lockMovement = true };
+    [Header("【通常3段コンボ調整】ダメージ / 振りの時間 / 全体拘束時間")]
+    [SerializeField] private AttackActionData slash1 = new AttackActionData { damage = 1, comboCancelWindow = 0.12f, actionDuration = 0.25f, lockMovement = false };
+    [SerializeField] private AttackActionData slash2 = new AttackActionData { damage = 1, comboCancelWindow = 0.12f, actionDuration = 0.25f, lockMovement = false };
+    [SerializeField] private AttackActionData slash3 = new AttackActionData { damage = 2, comboCancelWindow = 0.15f, actionDuration = 0.5f, lockMovement = true };
 
     [Header("【チャージ技調整】")]
-    [SerializeField] private AttackActionData semiCharge = new AttackActionData { damage = 2, comboCancelWindow = 0.99f, actionDuration = 0.3f, lockMovement = false };
-    [SerializeField] private AttackActionData fullCharge = new AttackActionData { damage = 4, comboCancelWindow = 0.99f, actionDuration = 0.5f, lockMovement = true };
-    [SerializeField] private AttackActionData strongCharge = new AttackActionData { damage = 6, comboCancelWindow = 0.99f, actionDuration = 0.6f, lockMovement = true };
+    [SerializeField] private AttackActionData semiCharge = new AttackActionData { damage = 2, comboCancelWindow = 0.15f, actionDuration = 0.3f, lockMovement = false };
+    [SerializeField] private AttackActionData fullCharge = new AttackActionData { damage = 4, comboCancelWindow = 0.18f, actionDuration = 0.5f, lockMovement = true };
+    [SerializeField] private AttackActionData strongCharge = new AttackActionData { damage = 6, comboCancelWindow = 0.2f, actionDuration = 0.6f, lockMovement = true };
+
+    [Header("【バランス×ファイター】ミラージュ・スラッシュ（ダッシュ斬り）設定")]
+    [Tooltip("ミラージュ・スラッシュのダメージ")]
+    [SerializeField] private int mirageSlashDamage = 3;
+    [Tooltip("★ダッシュ斬りの振りが終わって待機(Sword_Idle)に戻るまでの時間（秒）")]
+    [SerializeField] private float mirageSlashDuration = 0.25f;
 
     [Header("チャージ所要時間（秒）")]
     [SerializeField] private float semiChargeTime = 0.4f;
@@ -63,10 +70,16 @@ public class SwordCombat : MonoBehaviour
     private bool isAttacking = false;
     private bool hasBufferedNextAttack = false;
 
+    // ★ミラージュスラッシュ復帰用変数
+    private bool isMirageSlashing = false;
+    private float mirageSlashTimer = 0f;
+
     private float chargeTimer = 0f;
     private int currentChargeLevel = 0;
     private bool isCharging = false;
     private Vector3 originalHitboxScale = Vector3.one;
+
+    public bool IsRecoveryCancelable => isAttacking && (actionTimer >= currentCancelWindow);
 
     void Awake()
     {
@@ -94,9 +107,25 @@ public class SwordCombat : MonoBehaviour
 
     void Update()
     {
+        // ★ミラージュスラッシュ（ダッシュ斬り）の持続タイマー処理
+        if (isMirageSlashing)
+        {
+            mirageSlashTimer -= Time.deltaTime;
+            // 指定時間（0.25秒）が過ぎたら、自動的に待機(Sword_Idle)へスッと戻す！
+            if (mirageSlashTimer <= 0f)
+            {
+                FinishMirageSlash();
+            }
+        }
+
         if (isAttacking)
         {
             actionTimer += Time.deltaTime;
+
+            if (actionTimer >= currentCancelWindow && mover != null)
+            {
+                mover.SetCanDashCancel(true);
+            }
 
             if (actionTimer >= currentCancelWindow && hasBufferedNextAttack && comboStep < 3)
             {
@@ -113,15 +142,14 @@ public class SwordCombat : MonoBehaviour
 
         if (playerInput == null) return;
 
-        // メイン攻撃チャージ処理
+        // ダッシュ中は通常攻撃入力を無視
+        if (mover != null && mover.IsDashing) return;
+
         if (playerInput.AttackHeld)
         {
             isCharging = true;
-
-            // ★重要：GearManagerからチャージ倍率を取得（サブがバランスなら1.25倍速で溜まる！）
             float chargeMultiplier = (gearManager != null) ? gearManager.ChargeSpeedMultiplier : 1.0f;
             chargeTimer += Time.deltaTime * chargeMultiplier;
-
             UpdateChargeLevel();
         }
         else
@@ -140,6 +168,44 @@ public class SwordCombat : MonoBehaviour
                 ResetCharge();
             }
         }
+    }
+
+    /// <summary>
+    /// バランス×ファイター専用：ダッシュ速度を維持したまま前方を一閃する
+    /// </summary>
+    public void PerformMirageSlash()
+    {
+        CancelAttack();
+
+        isMirageSlashing = true;
+        mirageSlashTimer = mirageSlashDuration; // ★復帰タイマー開始！
+
+        if (anim != null) anim.Play("Sword_Slash1", 0, 0f);
+
+        if (hitbox != null)
+        {
+            hitbox.transform.localScale = originalHitboxScale * 1.3f;
+            hitbox.SetDamage(mirageSlashDamage);
+            hitbox.SetCanCutBullets(true);
+        }
+    }
+
+    /// <summary>
+    /// ★ダッシュ斬りが終わった瞬間に待機姿勢へ戻す関数
+    /// </summary>
+    public void FinishMirageSlash()
+    {
+        isMirageSlashing = false;
+        mirageSlashTimer = 0f;
+
+        if (hitbox != null)
+        {
+            hitbox.transform.localScale = originalHitboxScale;
+            hitbox.SetCanCutBullets(false);
+            hitbox.Deactivate();
+        }
+
+        if (anim != null) anim.Play("Sword_Idle", 0, 0f);
     }
 
     private void HandleNormalAttackInput()
@@ -183,6 +249,8 @@ public class SwordCombat : MonoBehaviour
         currentCancelWindow = data.comboCancelWindow;
         hasBufferedNextAttack = false;
 
+        if (mover != null) mover.SetCanDashCancel(false);
+
         anim.Play($"Sword_Slash{comboStep}", 0, 0f);
 
         if (hitbox != null)
@@ -225,21 +293,23 @@ public class SwordCombat : MonoBehaviour
         currentActionDuration = data.actionDuration;
         currentCancelWindow = data.comboCancelWindow;
 
+        if (mover != null) mover.SetCanDashCancel(false);
+
         Vector3 scale = originalHitboxScale;
 
         switch (currentChargeLevel)
         {
-            case 1: // セミ
+            case 1:
                 anim.Play("Sword_Slash2", 0, 0f);
                 scale = originalHitboxScale;
                 break;
 
-            case 2: // フル
+            case 2:
                 anim.Play("Sword_Slash3", 0, 0f);
                 scale = originalHitboxScale * 1.8f;
                 break;
 
-            case 3: // つよつよ
+            case 3:
                 anim.Play("Sword_Slash3", 0, 0f);
                 scale = originalHitboxScale * 2.2f;
 
@@ -280,6 +350,8 @@ public class SwordCombat : MonoBehaviour
         actionTimer = 0f;
         hasBufferedNextAttack = false;
 
+        if (mover != null) mover.SetCanDashCancel(false);
+
         if (hitbox != null)
         {
             hitbox.transform.localScale = originalHitboxScale;
@@ -292,6 +364,7 @@ public class SwordCombat : MonoBehaviour
 
     public void CancelAttack()
     {
+        FinishMirageSlash();
         ReturnToIdle();
         ResetCharge();
         if (mover != null) mover.CancelRecovery();

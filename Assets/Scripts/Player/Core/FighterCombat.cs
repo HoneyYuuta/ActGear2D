@@ -1,19 +1,25 @@
 using UnityEngine;
 using DG.Tweening;
 
+/// <summary>
+/// 攻撃時にどちらの拳を使うかを指定する列挙型
+/// </summary>
 public enum PunchHand
 {
-    Left,
-    Right,
-    Both
+    Left,   // 左手
+    Right,  // 右手
+    Both    // 両手
 }
 
+/// <summary>
+/// パンチ1段ごとの設定データを保持するクラス
+/// </summary>
 [System.Serializable]
 public class FighterActionData
 {
     public PunchHand hand = PunchHand.Right;
     public int damage = 1;
-    [Tooltip("次のパンチへ派生可能になるタイミング（秒）")]
+    [Tooltip("振りが終わる時間（秒）")]
     public float comboCancelWindow = 0.08f;
     [Tooltip("技全体の拘束時間（秒）")]
     public float actionDuration = 0.2f;
@@ -27,9 +33,11 @@ public class FighterActionData
 /// 
 /// 主な担当機能：
 /// 1. 通常5連パンチコンボの先行入力＆後隙制御
-/// 2. チャージ攻撃（Lv1前進ストレート、Lv2打ち上げ昇竜拳、Lv3その場正拳突き爆発）
-/// 3. ★サブバランスパッシブ連携：サブがバランスならチャージ時間が20%短縮！
-/// 4. 闘気覚醒バフ連携 ＆ ギアチェンジ(L2)キャンセル対応
+/// 2. ファイター専用ダッシュ攻撃（PerformFighterDashAttack）：足を止めずに前進打撃
+/// 3. ★同名特化『瞬動カウンター』：
+///    ・ジャスト回避成立 ➔ 画面赤オーバーレイ ＆ スローモーション（0.35秒）
+///    ・攻撃ボタン入力 ➔ 上下に幕が「にゅっ」と開くスリット演出 ➔ 残像超高速接近 ➔ 敵背後から特大カウンター一閃！
+/// 4. チャージ攻撃（Lv1前進ストレート、Lv2打ち上げ昇竜拳、Lv3その場正拳突き爆発）
 /// =========================================================================================
 /// </summary>
 [RequireComponent(typeof(Animator))]
@@ -39,17 +47,27 @@ public class FighterCombat : MonoBehaviour
     [SerializeField] private AttackHitbox hitboxL;
     [SerializeField] private AttackHitbox hitboxR;
 
-    [Header("【通常5連撃調整】手 / ダメージ / 派生可能時間 / 全体拘束時間")]
+    [Header("【通常5連撃調整】手 / ダメージ / 振りの時間 / 全体拘束時間")]
     [SerializeField] private FighterActionData punch1 = new FighterActionData { hand = PunchHand.Right, damage = 1, comboCancelWindow = 0.08f, actionDuration = 0.2f, lockMovement = false };
     [SerializeField] private FighterActionData punch2 = new FighterActionData { hand = PunchHand.Left, damage = 1, comboCancelWindow = 0.08f, actionDuration = 0.2f, lockMovement = false };
     [SerializeField] private FighterActionData punch3 = new FighterActionData { hand = PunchHand.Right, damage = 1, comboCancelWindow = 0.08f, actionDuration = 0.2f, lockMovement = false };
     [SerializeField] private FighterActionData punch4 = new FighterActionData { hand = PunchHand.Left, damage = 1, comboCancelWindow = 0.08f, actionDuration = 0.2f, lockMovement = false };
-    [SerializeField] private FighterActionData punch5 = new FighterActionData { hand = PunchHand.Left, damage = 2, comboCancelWindow = 0.99f, actionDuration = 0.45f, lockMovement = true };
+    [SerializeField] private FighterActionData punch5 = new FighterActionData { hand = PunchHand.Left, damage = 2, comboCancelWindow = 0.15f, actionDuration = 0.45f, lockMovement = true };
 
     [Header("【チャージ技調整】")]
-    [SerializeField] private FighterActionData semiCharge = new FighterActionData { hand = PunchHand.Right, damage = 2, comboCancelWindow = 0.99f, actionDuration = 0.22f, lockMovement = false };
-    [SerializeField] private FighterActionData fullCharge = new FighterActionData { hand = PunchHand.Left, damage = 4, comboCancelWindow = 0.99f, actionDuration = 0.45f, lockMovement = false };
-    [SerializeField] private FighterActionData strongCharge = new FighterActionData { hand = PunchHand.Right, damage = 6, comboCancelWindow = 0.99f, actionDuration = 0.5f, lockMovement = true };
+    [SerializeField] private FighterActionData semiCharge = new FighterActionData { hand = PunchHand.Right, damage = 2, comboCancelWindow = 0.12f, actionDuration = 0.22f, lockMovement = false };
+    [SerializeField] private FighterActionData fullCharge = new FighterActionData { hand = PunchHand.Left, damage = 4, comboCancelWindow = 0.15f, actionDuration = 0.45f, lockMovement = false };
+    [SerializeField] private FighterActionData strongCharge = new FighterActionData { hand = PunchHand.Right, damage = 6, comboCancelWindow = 0.2f, actionDuration = 0.5f, lockMovement = true };
+
+    [Header("★瞬動カウンター設定（ファイター×ファイター同名特化）")]
+    [Tooltip("カウンター攻撃の特大ダメージ")]
+    [SerializeField] private int counterDamage = 7;
+    [Tooltip("ジャスト回避成功時のスロー時間（実時間秒）")]
+    [SerializeField] private float slowMotionDuration = 0.35f;
+
+    [Header("【ファイター×ファイター】ダッシュ攻撃設定")]
+    [Tooltip("ダッシュ攻撃のダメージ")]
+    [SerializeField] private int dashAttackDamage = 3;
 
     [Header("地上での移動・跳躍力")]
     [SerializeField] private float groundStepSpeed = 16f;
@@ -90,6 +108,11 @@ public class FighterCombat : MonoBehaviour
     private int currentChargeLevel = 0;
     private bool isCharging = false;
 
+    // カウンター管理変数
+    private bool isInCounterWindow = false;
+    private float counterTimer = 0f;
+    private Transform counterTarget;
+
     private float buffTimer = 0f;
     public bool IsBuffActive => buffTimer > 0f;
 
@@ -99,6 +122,8 @@ public class FighterCombat : MonoBehaviour
     private Quaternion defaultRotL, defaultRotR;
     private SpriteRenderer fistRSr;
     private Color originalFistColor = Color.white;
+
+    public bool IsRecoveryCancelable => isAttacking && (actionTimer >= currentCancelWindow);
 
     void Awake()
     {
@@ -144,9 +169,32 @@ public class FighterCombat : MonoBehaviour
     {
         if (buffTimer > 0f) buffTimer -= Time.deltaTime;
 
+        // スローモーションカウンター待機中の処理（実時間計測）
+        if (isInCounterWindow)
+        {
+            counterTimer -= Time.unscaledDeltaTime;
+
+            if (playerInput != null && playerInput.AttackPressed)
+            {
+                ExecuteShundoCounter();
+                return;
+            }
+
+            if (counterTimer <= 0f)
+            {
+                EndCounterWindow();
+            }
+            return;
+        }
+
         if (isAttacking)
         {
             actionTimer += Time.deltaTime;
+
+            if (actionTimer >= currentCancelWindow && mover != null)
+            {
+                mover.SetCanDashCancel(true);
+            }
 
             if (actionTimer >= currentCancelWindow && hasBufferedNextAttack && comboStep < 5)
             {
@@ -163,15 +211,13 @@ public class FighterCombat : MonoBehaviour
 
         if (playerInput == null) return;
 
-        // メイン攻撃チャージ処理
+        if (mover != null && mover.IsDashing) return;
+
         if (playerInput.AttackHeld)
         {
             isCharging = true;
-
-            // ★重要：GearManagerからチャージ倍率を取得（サブがバランスなら1.25倍速で溜まる！）
             float chargeMultiplier = (gearManager != null) ? gearManager.ChargeSpeedMultiplier : 1.0f;
             chargeTimer += Time.deltaTime * chargeMultiplier;
-
             UpdateChargeLevel();
         }
         else
@@ -190,6 +236,96 @@ public class FighterCombat : MonoBehaviour
                 ResetCharge();
             }
         }
+    }
+
+    /// <summary>
+    /// PlayerHealthから呼ばれ、ジャスト回避成功時のスロー＆赤画面を開始する関数
+    /// </summary>
+    public void TriggerJustEvadeSuccess(Transform target)
+    {
+        isInCounterWindow = true;
+        counterTimer = slowMotionDuration;
+        counterTarget = target;
+
+        Time.timeScale = 0.15f;
+
+        if (JustEvadeOverlayUI.Instance != null)
+        {
+            JustEvadeOverlayUI.Instance.ShowJustEvadeOverlay();
+        }
+
+        HitStopManager.Play(0.04f);
+    }
+
+    /// <summary>
+    /// カウンター入力時：スリット展開 ➔ 残像超高速接近 ➔ 背後から特大カウンター一閃！
+    /// </summary>
+    private void ExecuteShundoCounter()
+    {
+        isInCounterWindow = false;
+
+        if (JustEvadeOverlayUI.Instance != null)
+        {
+            JustEvadeOverlayUI.Instance.OpenSlitAndDisappear(0.25f);
+        }
+
+        Time.timeScale = 1f;
+
+        if (counterTarget == null)
+        {
+            EndCounterWindow();
+            return;
+        }
+
+        Transform playerRoot = mover.transform;
+        float targetDir = Mathf.Sign(counterTarget.position.x - playerRoot.position.x);
+        if (targetDir == 0) targetDir = mover.FacingDirection;
+
+        Vector3 behindPos = counterTarget.position + new Vector3(targetDir * 1.0f, 0f, 0f);
+        mover.FaceDirection(-targetDir);
+
+        // 残像を出しながら一瞬で背後へ移動
+        playerRoot.DOKill();
+        playerRoot.DOMove(behindPos, 0.06f).SetEase(Ease.OutQuad).OnComplete(() =>
+        {
+            anim.Play("Fighter_Punch5", 0, 0f);
+            ApplyHitboxDamage(PunchHand.Left, counterDamage);
+
+            var enemy = counterTarget.GetComponent<DummyEnemy>();
+            if (enemy != null) enemy.TakeDamage(counterDamage, hitStop: 0.18f);
+
+            var boss = counterTarget.GetComponent<SimpleBoss>();
+            if (boss != null) boss.TakeDamage(counterDamage, hitStop: 0.2f);
+
+            if (explosionPrefab != null)
+            {
+                Instantiate(explosionPrefab, counterTarget.position, Quaternion.identity);
+            }
+
+            // 後隙の維持を開始
+            StartHoldingPose(0.4f, true);
+        });
+    }
+
+    private void EndCounterWindow()
+    {
+        isInCounterWindow = false;
+        counterTimer = 0f;
+        Time.timeScale = 1f;
+        if (JustEvadeOverlayUI.Instance != null)
+        {
+            JustEvadeOverlayUI.Instance.HideOverlay();
+        }
+    }
+
+    public void PerformFighterDashAttack()
+    {
+        CancelAttack();
+        EndCounterWindow();
+
+        anim.Play("Fighter_Punch2", 0, 0f);
+        ApplyHitboxDamage(PunchHand.Right, dashAttackDamage);
+        StartHoldingPose(0.2f, false);
     }
 
     private void HandleNormalAttackInput()
@@ -234,6 +370,8 @@ public class FighterCombat : MonoBehaviour
         currentActionDuration = data.actionDuration;
         currentCancelWindow = data.comboCancelWindow;
         hasBufferedNextAttack = false;
+
+        if (mover != null) mover.SetCanDashCancel(false);
 
         anim.Play($"Fighter_Punch{comboStep}", 0, 0f);
 
@@ -289,11 +427,13 @@ public class FighterCombat : MonoBehaviour
         currentActionDuration = data.actionDuration;
         currentCancelWindow = data.comboCancelWindow;
 
+        if (mover != null) mover.SetCanDashCancel(false);
+
         int finalDamage = data.damage + (IsBuffActive ? 2 : 0);
 
         switch (currentChargeLevel)
         {
-            case 1: // セミ
+            case 1:
                 anim.Play("Fighter_Punch2", 0, 0f);
                 ApplyHitboxDamage(data.hand, finalDamage);
                 if (IsBuffActive) SpawnMiniExplosion(data.hand);
@@ -310,7 +450,7 @@ public class FighterCombat : MonoBehaviour
                 }
                 break;
 
-            case 2: // フル（昇竜拳）
+            case 2:
                 anim.Play("Fighter_Punch5", 0, 0f);
                 ApplyHitboxDamage(data.hand, finalDamage);
 
@@ -328,7 +468,7 @@ public class FighterCombat : MonoBehaviour
                 }
                 break;
 
-            case 3: // つよつよ正拳突き
+            case 3:
                 anim.Play("Fighter_Punch2", 0, 0f);
                 ApplyHitboxDamage(data.hand, finalDamage);
 
@@ -379,17 +519,37 @@ public class FighterCombat : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// ★修正：古い変数を使わず、現行のactionTimer/currentActionDurationで安全に後隙ポーズ維持を開始する
+    /// </summary>
+    private void StartHoldingPose(float duration, bool lockMove)
+    {
+        isAttacking = true;
+        actionTimer = 0f;
+        currentActionDuration = duration;
+        currentCancelWindow = duration; // カウンター技やダッシュ技の後は即座にキャンセルさせない
+
+        if (lockMove && mover != null)
+        {
+            mover.ApplyRecovery(duration);
+        }
+    }
+
     private void ReturnToIdle()
     {
         isAttacking = false;
         comboStep = 0;
         actionTimer = 0f;
         hasBufferedNextAttack = false;
+
+        if (mover != null) mover.SetCanDashCancel(false);
+
         ForceResetToIdle();
     }
 
     public void CancelAttack()
     {
+        EndCounterWindow();
         ReturnToIdle();
         ResetCharge();
         if (mover != null) mover.CancelRecovery();

@@ -8,9 +8,9 @@ using DG.Tweening;
 /// 1面ボスの行動・被弾・撃破演出を管理するクラス。
 /// 
 /// 主な担当機能：
-/// 1. プレイヤーへの大ジャンプ踏みつけ ＆ 敵専用弾（EnemyBullet）の発射（自滅ゼロ！）
-/// 2. 白フラッシュと微小振動による被弾リアクション
-/// 3. 撃破時の爆発演出と、ステージクリアイベントの発行
+/// 1. プレイヤーへの大ジャンプ踏みつけ ＆ 敵専用弾（EnemyBullet）の発射
+/// 2. ★撃ち主情報の付与：弾を発射する際、自分自身（transform）を弾に渡す
+/// 3. ★攻撃行動フラグ（IsAttackingAction）：空中にいる時や弾発射時は攻撃中とみなし、ジャスト回避の対象にする
 /// =========================================================================================
 /// </summary>
 [RequireComponent(typeof(Rigidbody2D))]
@@ -23,7 +23,6 @@ public class SimpleBoss : MonoBehaviour
     [SerializeField] private float actionInterval = 2.5f;
 
     [Header("攻撃用パーツ")]
-    [Tooltip("★敵専用の弾プレハブ（EnemyBullet付き）")]
     [SerializeField] private GameObject enemyBulletPrefab;
     [SerializeField] private Transform firePoint;
 
@@ -37,6 +36,11 @@ public class SimpleBoss : MonoBehaviour
     private Transform playerTransform;
 
     public static event Action OnBossDefeated;
+
+    /// <summary>
+    /// ★ボスが現在攻撃行動中かどうか（ジャスト回避の対象判定用：空中にいる時は踏みつけ攻撃中とみなす）
+    /// </summary>
+    public bool IsAttackingAction => Mathf.Abs(rb.linearVelocity.y) > 0.5f;
 
     void Awake()
     {
@@ -98,9 +102,6 @@ public class SimpleBoss : MonoBehaviour
         rb.linearVelocity = new Vector2(dir * 5f, 12f);
     }
 
-    /// <summary>
-    /// ★敵専用弾（EnemyBullet）を発射！（自滅しません！）
-    /// </summary>
     private void ShootAttack()
     {
         if (enemyBulletPrefab == null) return;
@@ -112,7 +113,8 @@ public class SimpleBoss : MonoBehaviour
         if (bullet != null && playerTransform != null)
         {
             Vector2 dir = (playerTransform.position - spawnPos).normalized;
-            bullet.Launch(dir);
+            // ★弾に自分自身（transform）を渡す！
+            bullet.Launch(dir, this.transform);
         }
     }
 
