@@ -9305,8 +9305,7 @@ RectTransform:
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
-  - {fileID: 1035626782}
-  - {fileID: 1116191889}
+  - {fileID: 1996385293}
   m_Father: {fileID: 904946806}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
@@ -9326,9 +9325,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 9af778d03afa8bb40adf7c797bf1f18e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::JustEvadeOverlayUI
+  rotator: {fileID: 1996385293}
   topCurtain: {fileID: 1035626782}
   bottomCurtain: {fileID: 1116191889}
   overlayColor: {r: 1, g: 0.22, b: 0.1, a: 0.45}
+  slitGapHeight: 220
 --- !u!1 &577331489
 GameObject:
   m_ObjectHideFlags: 0
@@ -10650,17 +10651,17 @@ RectTransform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1035626781}
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 526946607}
+  m_Father: {fileID: 1996385293}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 1}
   m_AnchorMax: {x: 0.5, y: 1}
-  m_AnchoredPosition: {x: 0, y: -270}
-  m_SizeDelta: {x: 1920, y: 540}
+  m_AnchoredPosition: {x: 0, y: 270}
+  m_SizeDelta: {x: 3500, y: 2000}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1035626783
 MonoBehaviour:
@@ -10759,17 +10760,17 @@ RectTransform:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1116191888}
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalRotation: {x: -0, y: -0, z: -0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 526946607}
+  m_Father: {fileID: 1996385293}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0}
   m_AnchorMax: {x: 0.5, y: 0}
-  m_AnchoredPosition: {x: 0, y: 270}
-  m_SizeDelta: {x: 1920, y: 540}
+  m_AnchoredPosition: {x: 0, y: -270}
+  m_SizeDelta: {x: 3500, y: 2000}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1116191890
 MonoBehaviour:
@@ -11572,7 +11573,12 @@ MonoBehaviour:
     actionDuration: 0.5
     lockMovement: 1
   counterDamage: 7
-  slowMotionDuration: 0.35
+  slowMotionDuration: 1
+  counterRushSpeed: 22
+  counterAttackDistance: 1
+  groundLayer:
+    serializedVersion: 2
+    m_Bits: 0
   dashAttackDamage: 3
   groundStepSpeed: 15
   groundShoryuUp: 16
@@ -12504,6 +12510,43 @@ MonoBehaviour:
   maxHp: 10
   invincibleDuration: 1.5
   knockbackForce: {x: 5, y: 6}
+--- !u!1 &1996385292
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1996385293}
+  m_Layer: 5
+  m_Name: Rotator
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!224 &1996385293
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1996385292}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children:
+  - {fileID: 1035626782}
+  - {fileID: 1116191889}
+  m_Father: {fileID: 526946607}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0.5, y: 0.5}
+  m_AnchorMax: {x: 0.5, y: 0.5}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
+  m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1 &2016611159
 GameObject:
   m_ObjectHideFlags: 0

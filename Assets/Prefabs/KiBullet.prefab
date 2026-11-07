@@ -175,9 +175,9 @@ MonoBehaviour:
   semiLifeTime: 0.5
   semiScale: {x: 0.4, y: 0.4, z: 1}
   semiColor: {r: 0.4, g: 0.9, b: 1, a: 1}
-  fullSpeed: 8
+  fullSpeed: 6
   fullDamage: 4
-  fullLifeTime: 0.5
+  fullLifeTime: 1
   fullScale: {x: 0.9, y: 0.9, z: 1}
   fullColor: {r: 0.2, g: 0.6, b: 1, a: 1}
   groundIgnoreDuration: 0.08

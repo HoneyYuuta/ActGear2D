@@ -1,19 +1,13 @@
 using UnityEngine;
 using DG.Tweening;
 
-/// <summary>
-/// 攻撃時にどちらの拳を使うかを指定する列挙型
-/// </summary>
 public enum PunchHand
 {
-    Left,   // 左手
-    Right,  // 右手
-    Both    // 両手
+    Left,
+    Right,
+    Both
 }
 
-/// <summary>
-/// パンチ1段ごとの設定データを保持するクラス
-/// </summary>
 [System.Serializable]
 public class FighterActionData
 {
@@ -33,11 +27,11 @@ public class FighterActionData
 /// 
 /// 主な担当機能：
 /// 1. 通常5連パンチコンボの先行入力＆後隙制御
-/// 2. ファイター専用ダッシュ攻撃（PerformFighterDashAttack）：足を止めずに前進打撃
-/// 3. ★同名特化『瞬動カウンター』：
-///    ・ジャスト回避成立 ➔ 画面赤オーバーレイ ＆ スローモーション（0.35秒）
-///    ・攻撃ボタン入力 ➔ 上下に幕が「にゅっ」と開くスリット演出 ➔ 残像超高速接近 ➔ 敵背後から特大カウンター一閃！
-/// 4. チャージ攻撃（Lv1前進ストレート、Lv2打ち上げ昇竜拳、Lv3その場正拳突き爆発）
+/// 2. ★瞬動カウンター（表裏選択 ＆ 壁埋まり完全自動防止版）：
+///    ・デフォルトは敵の前方（正面）へ突進
+///    ・左右キー入力で「任意の方向（背後/正面）」を選択可能
+///    ・壁に密着している場合は、Raycastで壁を検知し【空いている側へ自動補正】して壁埋まりを根絶！
+/// 3. チャージ攻撃（Lv1前進ストレート、Lv2打ち上げ昇竜拳、Lv3その場正拳突き爆発）
 /// =========================================================================================
 /// </summary>
 [RequireComponent(typeof(Animator))]
@@ -59,14 +53,19 @@ public class FighterCombat : MonoBehaviour
     [SerializeField] private FighterActionData fullCharge = new FighterActionData { hand = PunchHand.Left, damage = 4, comboCancelWindow = 0.15f, actionDuration = 0.45f, lockMovement = false };
     [SerializeField] private FighterActionData strongCharge = new FighterActionData { hand = PunchHand.Right, damage = 6, comboCancelWindow = 0.2f, actionDuration = 0.5f, lockMovement = true };
 
-    [Header("★瞬動カウンター設定（ファイター×ファイター同名特化）")]
+    [Header("★瞬動カウンター設定")]
     [Tooltip("カウンター攻撃の特大ダメージ")]
     [SerializeField] private int counterDamage = 7;
-    [Tooltip("ジャスト回避成功時のスロー時間（実時間秒）")]
-    [SerializeField] private float slowMotionDuration = 0.35f;
+    [Tooltip("見切り成功時のスロー時間（実時間秒）")]
+    [SerializeField] private float slowMotionDuration = 0.45f;
+    [Tooltip("カウンター時の残像突進スピード")]
+    [SerializeField] private float counterRushSpeed = 22f;
+    [Tooltip("敵と密着して殴る間合い距離")]
+    [SerializeField] private float counterAttackDistance = 1.0f;
+    [Tooltip("壁埋まりを検知する地形レイヤー")]
+    [SerializeField] private LayerMask groundLayer;
 
     [Header("【ファイター×ファイター】ダッシュ攻撃設定")]
-    [Tooltip("ダッシュ攻撃のダメージ")]
     [SerializeField] private int dashAttackDamage = 3;
 
     [Header("地上での移動・跳躍力")]
@@ -112,6 +111,7 @@ public class FighterCombat : MonoBehaviour
     private bool isInCounterWindow = false;
     private float counterTimer = 0f;
     private Transform counterTarget;
+    private bool isExecutingCounter = false;
 
     private float buffTimer = 0f;
     public bool IsBuffActive => buffTimer > 0f;
@@ -132,6 +132,8 @@ public class FighterCombat : MonoBehaviour
         gearManager = GetComponentInParent<GearManager>();
         mover = GetComponentInParent<PlayerMover>();
         playerHealth = GetComponentInParent<PlayerHealth>();
+
+        if (groundLayer == 0) groundLayer = LayerMask.GetMask("Ground");
 
         if (hitboxL != null)
         {
@@ -169,7 +171,7 @@ public class FighterCombat : MonoBehaviour
     {
         if (buffTimer > 0f) buffTimer -= Time.deltaTime;
 
-        // スローモーションカウンター待機中の処理（実時間計測）
+        // スロー中（カウンター待機中）の処理
         if (isInCounterWindow)
         {
             counterTimer -= Time.unscaledDeltaTime;
@@ -238,9 +240,6 @@ public class FighterCombat : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// PlayerHealthから呼ばれ、ジャスト回避成功時のスロー＆赤画面を開始する関数
-    /// </summary>
     public void TriggerJustEvadeSuccess(Transform target)
     {
         isInCounterWindow = true;
@@ -253,58 +252,114 @@ public class FighterCombat : MonoBehaviour
         {
             JustEvadeOverlayUI.Instance.ShowJustEvadeOverlay();
         }
-
-        HitStopManager.Play(0.04f);
     }
 
     /// <summary>
-    /// カウンター入力時：スリット展開 ➔ 残像超高速接近 ➔ 背後から特大カウンター一閃！
+    /// ★カウンター入力時：プレイヤー入力（左右選択）と壁判定を考慮して出現位置を決定し突進！
     /// </summary>
     private void ExecuteShundoCounter()
     {
         isInCounterWindow = false;
-
-        if (JustEvadeOverlayUI.Instance != null)
-        {
-            JustEvadeOverlayUI.Instance.OpenSlitAndDisappear(0.25f);
-        }
-
-        Time.timeScale = 1f;
-
-        if (counterTarget == null)
-        {
-            EndCounterWindow();
-            return;
-        }
+        isExecutingCounter = true;
 
         Transform playerRoot = mover.transform;
-        float targetDir = Mathf.Sign(counterTarget.position.x - playerRoot.position.x);
-        if (targetDir == 0) targetDir = mover.FacingDirection;
+        Vector3 targetPos = (counterTarget != null) ? counterTarget.position : (playerRoot.position + Vector3.right * mover.FacingDirection * 2f);
 
-        Vector3 behindPos = counterTarget.position + new Vector3(targetDir * 1.0f, 0f, 0f);
-        mover.FaceDirection(-targetDir);
-
-        // 残像を出しながら一瞬で背後へ移動
-        playerRoot.DOKill();
-        playerRoot.DOMove(behindPos, 0.06f).SetEase(Ease.OutQuad).OnComplete(() =>
+        // 斜めスリット展開
+        if (JustEvadeOverlayUI.Instance != null)
         {
+            JustEvadeOverlayUI.Instance.OpenSlitTowardsTarget(playerRoot.position, targetPos, 0.2f);
+        }
+
+        // スロー解除
+        Time.timeScale = 1f;
+
+        // ★★★ スマート出現位置決定ロジック（表裏選択 ＆ 壁埋まり自動回避） ★★★
+        Vector3 chosenPos = CalculateSafeCounterPosition(playerRoot.position, targetPos, out float facingDirAfterWarp);
+
+        // 敵までの距離と突進時間を計算
+        float distance = Vector3.Distance(playerRoot.position, chosenPos);
+        float rushDuration = Mathf.Max(0.08f, distance / counterRushSpeed);
+
+        if (playerHealth != null) playerHealth.IsContactDamageImmune = true;
+
+        // 突進開始
+        playerRoot.DOKill();
+        playerRoot.DOMove(chosenPos, rushDuration).SetEase(Ease.OutQuad).OnComplete(() =>
+        {
+            // 敵の方を確実に向く
+            mover.FaceDirection(facingDirAfterWarp);
+
+            // カウンターアッパー炸裂！
             anim.Play("Fighter_Punch5", 0, 0f);
             ApplyHitboxDamage(PunchHand.Left, counterDamage);
 
-            var enemy = counterTarget.GetComponent<DummyEnemy>();
-            if (enemy != null) enemy.TakeDamage(counterDamage, hitStop: 0.18f);
-
-            var boss = counterTarget.GetComponent<SimpleBoss>();
-            if (boss != null) boss.TakeDamage(counterDamage, hitStop: 0.2f);
-
-            if (explosionPrefab != null)
+            if (counterTarget != null)
             {
-                Instantiate(explosionPrefab, counterTarget.position, Quaternion.identity);
+                var targetRb = counterTarget.GetComponent<Rigidbody2D>();
+                if (targetRb != null) targetRb.linearVelocity = Vector2.zero;
+
+                var enemy = counterTarget.GetComponent<DummyEnemy>();
+                if (enemy != null) enemy.TakeDamage(counterDamage, hitStop: 0.18f);
+
+                var boss = counterTarget.GetComponent<SimpleBoss>();
+                if (boss != null) boss.TakeDamage(counterDamage, hitStop: 0.2f);
+
+                if (explosionPrefab != null)
+                {
+                    Instantiate(explosionPrefab, counterTarget.position, Quaternion.identity);
+                }
             }
 
-            // 後隙の維持を開始
             StartHoldingPose(0.4f, true);
         });
+    }
+
+    /// <summary>
+    /// ★プレイヤーの入力と壁の有無を判定し、最も安全で意図通りの着地座標を計算する関数
+    /// </summary>
+    private Vector3 CalculateSafeCounterPosition(Vector3 myPos, Vector3 targetPos, out float facingDir)
+    {
+        float inputX = playerInput != null ? playerInput.MoveInput : 0f;
+        float desiredSide = 0f; // -1: 敵の左側, +1: 敵の右側
+
+        // 1. 希望の方向を決定（左右入力があれば入力側、ニュートラルなら手前/正面）
+        if (Mathf.Abs(inputX) > 0.1f)
+        {
+            // 入力された側（左キーなら敵の左、右キーなら敵の右）へ行く！
+            desiredSide = Mathf.Sign(inputX);
+        }
+        else
+        {
+            // 【デフォルト】：もともと自分がいた側（正面）に出現！
+            desiredSide = (myPos.x < targetPos.x) ? -1f : 1f;
+        }
+
+        // 2. ★壁めり込みチェック（Raycastで壁があるか調べる）
+        float checkDist = counterAttackDistance + 0.3f;
+        RaycastHit2D hitLeft = Physics2D.Raycast(targetPos, Vector2.left, checkDist, groundLayer);
+        RaycastHit2D hitRight = Physics2D.Raycast(targetPos, Vector2.right, checkDist, groundLayer);
+
+        bool isLeftBlocked = hitLeft.collider != null;
+        bool isRightBlocked = hitRight.collider != null;
+
+        // 希望した側が壁で埋まっていたら、自動的に空いている反対側へ切り替える！
+        if (desiredSide < 0 && isLeftBlocked && !isRightBlocked)
+        {
+            desiredSide = 1f; // 左が壁なので右（空いている側）へ！
+        }
+        else if (desiredSide > 0 && isRightBlocked && !isLeftBlocked)
+        {
+            desiredSide = -1f; // 右が壁なので左（空いている側）へ！
+        }
+
+        // 3. 最終出現座標の決定（敵から指定距離だけ離れた位置）
+        Vector3 finalPos = targetPos + new Vector3(desiredSide * counterAttackDistance, 0f, 0f);
+
+        // 敵を見る向き（敵の左に出たなら右向き[+1]、右に出たなら左向き[-1]）
+        facingDir = -desiredSide;
+
+        return finalPos;
     }
 
     private void EndCounterWindow()
@@ -519,15 +574,12 @@ public class FighterCombat : MonoBehaviour
         }
     }
 
-    /// <summary>
-    /// ★修正：古い変数を使わず、現行のactionTimer/currentActionDurationで安全に後隙ポーズ維持を開始する
-    /// </summary>
     private void StartHoldingPose(float duration, bool lockMove)
     {
         isAttacking = true;
         actionTimer = 0f;
         currentActionDuration = duration;
-        currentCancelWindow = duration; // カウンター技やダッシュ技の後は即座にキャンセルさせない
+        currentCancelWindow = duration;
 
         if (lockMove && mover != null)
         {
@@ -541,6 +593,16 @@ public class FighterCombat : MonoBehaviour
         comboStep = 0;
         actionTimer = 0f;
         hasBufferedNextAttack = false;
+
+        if (isExecutingCounter)
+        {
+            isExecutingCounter = false;
+            if (JustEvadeOverlayUI.Instance != null)
+            {
+                JustEvadeOverlayUI.Instance.FadeOutAndHide(0.15f);
+            }
+            if (playerHealth != null) playerHealth.IsContactDamageImmune = false;
+        }
 
         if (mover != null) mover.SetCanDashCancel(false);
 

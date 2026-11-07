@@ -6,15 +6,17 @@ using UnityEngine;
 /// 地上ダッシュ状態を管理するステートクラス。
 /// 
 /// 主な担当機能：
-/// 1. 通常ダッシュの持続時間管理とボタン離しでの即ブレーキ
-/// 2. ★ファイター×ファイター同名特化『ジャストステップ』：
-///    ステップ開始から【0.10秒間のみ】ジャスト回避受付フラグ(IsJustEvadeWindowActive)をONにする！
-/// 3. ★ダッシュ攻撃時：ダッシュ攻撃を入力したまさにその瞬間に、ジャスト回避判定を即時消滅！
-/// 4. 各ギアのダッシュ攻撃分岐（バランス：ミラージュスラッシュ、ファイター：ダッシュブロー）
+/// 1. 通常ダッシュの持続時間管理
+/// 2. ★ファイター×ファイター同名特化：
+///    ステップ開始時にシンプルに0.18秒の見切りウィンドウ(TriggerJustEvadeWindow)を開始！
+/// 3. ダッシュ中の攻撃分岐（サブファイターならダッシュ攻撃、他ギアなら立ち止まり通常攻撃）
 /// =========================================================================================
 /// </summary>
 public class PlayerDashState : PlayerState
 {
+    [Header("★ジャスト回避の受付時間（秒）")]
+    [SerializeField] private float justEvadeWindow = 0.18f; // 人間の反射神経に噛み合う絶妙な設定！
+
     private float dashTimer;
     private float dashDir;
     private bool isLaunched;
@@ -22,10 +24,6 @@ public class PlayerDashState : PlayerState
     private PlayerHealth playerHealth;
     private SwordCombat swordCombat;
     private FighterCombat fighterCombat;
-
-    // ★ジャスト回避のシビアな受付時間（秒）
-    private float justEvadeWindow = 0.10f;
-    private float stepElapsedTime = 0f;
 
     private int ramDamage = 4;
     private float ramHitCooldown = 0.25f;
@@ -37,8 +35,6 @@ public class PlayerDashState : PlayerState
     {
         gearManager = player.GetComponent<GearManager>();
         playerHealth = player.GetComponent<PlayerHealth>();
-        swordCombat = player.GetComponentInChildren<SwordCombat>();
-        fighterCombat = player.GetComponentInChildren<FighterCombat>();
     }
 
     public override void Enter()
@@ -49,15 +45,14 @@ public class PlayerDashState : PlayerState
         isLaunched = false;
         hitTimer = 0f;
         hasExecutedDashAttack = false;
-        stepElapsedTime = 0f;
 
         if (swordCombat == null) swordCombat = player.GetComponentInChildren<SwordCombat>();
         if (fighterCombat == null) fighterCombat = player.GetComponentInChildren<FighterCombat>();
 
-        // ★ファイター×ファイター同名特化なら、ステップ開始時に「ジャスト回避受付」をON！
+        // ★ファイター×ファイターなら、ステップ開始時に超シンプルに見切りウィンドウを開始！
         if (IsFighterFighter() && playerHealth != null)
         {
-            playerHealth.IsJustEvadeWindowActive = true;
+            playerHealth.TriggerJustEvadeWindow(justEvadeWindow);
         }
 
         if (IsArmorBalance())
@@ -78,11 +73,9 @@ public class PlayerDashState : PlayerState
         base.Exit();
         mover.SetIsDashing(false);
 
-        // ダッシュ終了時は確実に無敵とジャスト受付をOFF
         if (playerHealth != null)
         {
             playerHealth.IsContactDamageImmune = false;
-            playerHealth.IsJustEvadeWindowActive = false;
         }
 
         if (swordCombat != null)
@@ -97,26 +90,11 @@ public class PlayerDashState : PlayerState
 
         if (!isLaunched) return;
 
-        // ★ステップ開始からの時間を計測し、0.10秒を過ぎたらジャスト回避受付を消去！
-        stepElapsedTime += Time.deltaTime;
-        if (stepElapsedTime >= justEvadeWindow && playerHealth != null)
-        {
-            playerHealth.IsJustEvadeWindowActive = false;
-        }
-
         if (hitTimer > 0f) hitTimer -= Time.deltaTime;
 
-        // =============================================================================
-        // ★ダッシュ中の攻撃入力処理
-        // =============================================================================
+        // ダッシュ中の攻撃入力処理
         if (input.AttackPressed)
         {
-            // ★超重要仕様：ダッシュ攻撃を入力した瞬間、ジャスト回避判定は即座に消滅！！
-            if (playerHealth != null)
-            {
-                playerHealth.IsJustEvadeWindowActive = false;
-            }
-
             bool isSubFighter = gearManager != null && gearManager.IsSubFighter;
 
             if (isSubFighter)
@@ -125,14 +103,14 @@ public class PlayerDashState : PlayerState
                 {
                     hasExecutedDashAttack = true;
 
-                    // ① バランス×ファイター：すり抜け無敵ダッシュ斬り！
+                    // バランス×ファイター：ミラージュスラッシュ
                     if (gearManager.CurrentMainGear.gearType == GearType.Balance)
                     {
                         if (swordCombat == null) swordCombat = player.GetComponentInChildren<SwordCombat>();
                         if (playerHealth != null) playerHealth.IsContactDamageImmune = true;
                         if (swordCombat != null) swordCombat.PerformMirageSlash();
                     }
-                    // ② ファイター×ファイター：ファイター専用ダッシュブロー！
+                    // ファイター×ファイター：ダッシュブロー
                     else if (gearManager.CurrentMainGear.gearType == GearType.Fighter)
                     {
                         if (fighterCombat == null) fighterCombat = player.GetComponentInChildren<FighterCombat>();
@@ -142,6 +120,7 @@ public class PlayerDashState : PlayerState
             }
             else
             {
+                // サブ他ギアなら立ち止まり
                 stateMachine.ChangeState(player.GroundedState);
                 return;
             }
