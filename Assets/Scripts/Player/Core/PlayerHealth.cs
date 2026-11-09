@@ -4,16 +4,7 @@ using UnityEngine;
 using DG.Tweening;
 
 /// <summary>
-/// =========================================================================================
-/// 【クラスの役割・担当】
-/// プレイヤーのHP管理・被弾無敵・リスポーン・ジャスト見切り判定を統括。
-/// 
-/// 主な担当機能：
-/// 1. HPの増減と死亡判定、HUDへの通知
-/// 2. 被弾時のノックバックと点滅無敵時間
-/// 3. ★最寄り敵サーチ（FindNearestEnemy）：
-///    ボスを無条件優先するのではなく、距離計算で一番近い敵を特定してカウンター対象にする！
-/// =========================================================================================
+/// プレイヤーのHP管理・被弾リアクション・無敵時間・リスポーンおよびジャスト見切り判定を統括するクラス。
 /// </summary>
 public class PlayerHealth : MonoBehaviour
 {
@@ -32,6 +23,8 @@ public class PlayerHealth : MonoBehaviour
     private Coroutine invincibilityCoroutine;
 
     private float justEvadeTimer = 0f;
+
+    // 現在ジャスト回避受付中かどうかを返すプロパティ
     public bool IsJustEvadeActive => justEvadeTimer > 0f;
 
     public event Action<int, int> OnHpChanged;
@@ -41,7 +34,9 @@ public class PlayerHealth : MonoBehaviour
     public int MaxHp => maxHp;
     public bool IsInvincible => isInvincible;
     public bool IsContactDamageImmune { get; set; } = false;
+    public bool IsSuperArmor { get; set; } = false;
 
+    // コンポーネントの初期化とHPの初期値設定
     void Awake()
     {
         mover = GetComponent<PlayerMover>();
@@ -50,12 +45,14 @@ public class PlayerHealth : MonoBehaviour
         currentHp = maxHp;
     }
 
+    // 開始位置の記録と初期HPの通知
     void Start()
     {
         spawnPosition = transform.position;
         OnHpChanged?.Invoke(currentHp, maxHp);
     }
 
+    // 見切りタイマーの毎フレーム減算
     void Update()
     {
         if (justEvadeTimer > 0f)
@@ -64,16 +61,23 @@ public class PlayerHealth : MonoBehaviour
         }
     }
 
+    // ステップ開始時に指定時間だけ見切り受付を開始する
     public void TriggerJustEvadeWindow(float duration = 0.18f)
     {
         justEvadeTimer = duration;
     }
 
+    // ダッシュ攻撃やステップ終了時に見切り受付を終了する
+    public void CancelJustEvadeWindow()
+    {
+        justEvadeTimer = 0f;
+    }
+
+    // 敵の弾に当たった際に見切り成否を判定して処理する
     public void HandleIncomingBullet(EnemyBullet bullet, int damage, Vector2 hitPos)
     {
         if (IsJustEvadeActive)
         {
-            Debug.Log("【見切り成功！】敵の弾をジャスト回避した！");
             Transform target = bullet.ShooterTransform != null ? bullet.ShooterTransform : bullet.transform;
             Destroy(bullet.gameObject);
 
@@ -88,15 +92,13 @@ public class PlayerHealth : MonoBehaviour
         Destroy(bullet.gameObject);
     }
 
+    // 被弾ダメージの計算、見切り判定、無敵時間および死亡処理を行う
     public void TakeDamage(int damage, Vector2 hitSourcePos, bool isContactDamage = false)
     {
         if (isContactDamage && IsContactDamageImmune) return;
 
-        // ステップ出始めならジャスト見切り成功！
         if (IsJustEvadeActive)
         {
-            Debug.Log("【見切り成功！】敵の体当たりをジャスト回避した！");
-            // ★超重要修正：目の前の一番近い敵を正確に取得！
             Transform target = FindNearestEnemy();
 
             if (fighterCombat == null) fighterCombat = GetComponentInChildren<FighterCombat>();
@@ -121,7 +123,7 @@ public class PlayerHealth : MonoBehaviour
             return;
         }
 
-        if (mover != null)
+        if (mover != null && !IsSuperArmor)
         {
             float knockDir = (transform.position.x > hitSourcePos.x) ? 1f : -1f;
             Vector2 force = new Vector2(knockDir * knockbackForce.x, knockbackForce.y);
@@ -131,18 +133,16 @@ public class PlayerHealth : MonoBehaviour
         TriggerInvincible(invincibleDuration);
     }
 
+    // 通常被弾用の呼び出しオーバーロード
     public void TakeDamage(int damage, Vector2 hitSourcePos) => TakeDamage(damage, hitSourcePos, false);
 
-    /// <summary>
-    /// ★距離計算で一番近い敵（サンドバッグ敵やボス）を正確に探す関数
-    /// </summary>
+    // 距離計算により現在地から最も近い敵オブジェクトを特定する
     private Transform FindNearestEnemy()
     {
         Transform nearest = null;
         float minDistance = float.MaxValue;
         Vector3 myPos = transform.position;
 
-        // 全ての敵（DummyEnemy）をチェック
         var enemies = FindObjectsByType<DummyEnemy>(FindObjectsSortMode.None);
         foreach (var e in enemies)
         {
@@ -154,7 +154,6 @@ public class PlayerHealth : MonoBehaviour
             }
         }
 
-        // ボスもチェック
         var boss = FindFirstObjectByType<SimpleBoss>();
         if (boss != null)
         {
@@ -169,15 +168,18 @@ public class PlayerHealth : MonoBehaviour
         return nearest;
     }
 
+    // 指定時間だけ被弾無敵の点滅を開始する
     public void TriggerInvincible(float duration)
     {
         if (invincibilityCoroutine != null) StopCoroutine(invincibilityCoroutine);
         invincibilityCoroutine = StartCoroutine(InvincibilityRoutine(duration));
     }
 
+    // スプライトを一定間隔で半透明点滅させる無敵コルーチン
     private IEnumerator InvincibilityRoutine(float duration)
     {
         isInvincible = true;
+
         float timer = 0f;
         float blinkInterval = 0.08f;
         bool isVisible = true;
@@ -195,6 +197,7 @@ public class PlayerHealth : MonoBehaviour
         invincibilityCoroutine = null;
     }
 
+    // 全てのスプライトレンダラーの透明度を一括変更する
     private void SetRenderersAlpha(float alpha)
     {
         if (allRenderers == null) return;
@@ -208,6 +211,7 @@ public class PlayerHealth : MonoBehaviour
         }
     }
 
+    // 死亡演出を実行し初期位置へ全回復リスポーンする
     private void Die()
     {
         OnDied?.Invoke();

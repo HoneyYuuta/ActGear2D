@@ -11312,6 +11312,7 @@ MonoBehaviour:
   fireRate: 0.1
   tapBufferTime: 0.25
   postFireRecovery: 0.6
+  tackleAnimName: Armor_Tackle
   aimSpeed: 120
   maxUpAngle: 45
   maxDownAngle: 30

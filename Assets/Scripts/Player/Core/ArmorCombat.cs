@@ -3,13 +3,14 @@ using UnityEngine;
 /// <summary>
 /// =========================================================================================
 /// 【クラスの役割・担当】
-/// アーマーギアのメイン武器「実体弾マシンガン」を統括するクラス。
+/// アーマーギアのメイン武器「実体弾マシンガン」およびタックル連携を統括するクラス。
 /// 
 /// 主な担当機能：
-/// 1. チャージ処理を完全撤廃し、「ボタン長押し/連打で等間隔に撃ち続ける」純粋な連射銃に特化
-/// 2. 連射中は足を止めて固定砲台化し、W/Sキーで滑らかに上下へエイム可能
-/// 3. 前隙（Armor_Ready）➔ 反動連射（Armor_Shoot）➔ 撃ち終わり後隙（Armor_Recover）の完全制御
-/// 4. ギアチェンジ(L2)による後隙の即時強制キャンセル対応
+/// 1. 実体弾マシンガンの長押し掃射・連射制御
+/// 2. 射撃中の固定砲台化（足止め）と、W/Sキーによる上下滑らかエイム
+/// 3. 前隙構え(Ready) ➔ 反動連射(Shoot) ➔ 撃ち終わり後隙(Recover)のシーケンス管理
+/// 4. ギアチェンジ(L2)による後隙の即時強制キャンセル
+/// 5. ダッシュ中・タックル中の射撃誤爆防止と、将来のダッシュ攻撃モーション再生枠
 /// =========================================================================================
 /// </summary>
 public class ArmorCombat : MonoBehaviour
@@ -25,12 +26,16 @@ public class ArmorCombat : MonoBehaviour
     [Header("発射パラメータ")]
     [Tooltip("撃ち始めに銃を構える時間（前隙）")]
     [SerializeField] private float readyDuration = 0.12f;
-    [Tooltip("弾と弾の発射間隔（秒）。小さいほど連射が早くなります")]
+    [Tooltip("弾と弾の発射間隔（秒）")]
     [SerializeField] private float fireRate = 0.1f;
     [Tooltip("連打の隙間で射撃が途切れないための入力猶予時間（秒）")]
     [SerializeField] private float tapBufferTime = 0.25f;
-    [Tooltip("撃ち終わった後の重厚な後隙時間（秒）。L2でキャンセル可能")]
+    [Tooltip("撃ち終わった後の重厚な後隙時間（秒）")]
     [SerializeField] private float postFireRecovery = 0.5f;
+
+    [Header("ダッシュ攻撃専用モーション設定")]
+    [Tooltip("後で作成するシールドタックル用のアニメーション名")]
+    [SerializeField] private string tackleAnimName = "Armor_Tackle";
 
     [Header("上下エイム設定")]
     [Tooltip("W/Sキーで銃が上下に傾くスピード")]
@@ -52,6 +57,7 @@ public class ArmorCombat : MonoBehaviour
     private bool isFiring = false;
     private float currentAimAngle = 0f;
 
+    // 各種コンポーネントの参照取得とギアチェンジイベントの登録
     void Awake()
     {
         playerInput = GetComponentInParent<IPlayerInput>();
@@ -66,14 +72,19 @@ public class ArmorCombat : MonoBehaviour
         }
     }
 
+    // オブジェクト有効化時に状態をクリーンな待機姿勢へ戻す
     void OnEnable()
     {
         CancelAttack();
     }
 
+    // 毎フレームの入力検知、エイム計算、射撃ループの実行
     void Update()
     {
         if (playerInput == null) return;
+
+        // ダッシュ中およびタックル中はマシンガンの入力を遮断して誤爆を防ぐ
+        if (mover != null && mover.IsDashing) return;
 
         // 撃ち終わり後隙タイマーの処理
         if (recoveryTimer > 0f)
@@ -85,7 +96,7 @@ public class ArmorCombat : MonoBehaviour
             }
         }
 
-        // 後隙中でなければ、攻撃ボタン入力をバッファにチャージ
+        // 後隙中でなければ攻撃ボタン入力をバッファにチャージ
         if (recoveryTimer <= 0f && playerInput.AttackPressed)
         {
             inputBufferTimer = tapBufferTime;
@@ -96,7 +107,7 @@ public class ArmorCombat : MonoBehaviour
             inputBufferTimer -= Time.deltaTime;
         }
 
-        // ボタン長押し中、または連打バッファが残っていれば射撃継続
+        // 長押し中または連打バッファが残っていれば射撃継続
         bool isWantsToShoot = (playerInput.AttackHeld || inputBufferTimer > 0f) && recoveryTimer <= 0f;
 
         if (isWantsToShoot)
@@ -136,7 +147,7 @@ public class ArmorCombat : MonoBehaviour
             }
         }
 
-        // 射撃・構え中はW/Sキーでエイム角度を変更
+        // 射撃中は上下エイム、非射撃時はゆっくり水平へ戻す
         if (isFiring || isReadying)
         {
             HandleAiming();
@@ -148,15 +159,33 @@ public class ArmorCombat : MonoBehaviour
         }
     }
 
+    // ダッシュ攻撃時に呼び出され専用タックルモーションを再生する（後で作った時に自動再生）
+    public void PlayTackleAnimation()
+    {
+        CancelAttack();
+        if (gunAnim != null && HasParameter(gunAnim, tackleAnimName))
+        {
+            gunAnim.Play(tackleAnimName, 0, 0f);
+        }
+    }
+
+    // アニメーターに指定ステートが存在するか安全確認するヘルパー関数
+    private bool HasParameter(Animator animator, string stateName)
+    {
+        return animator.HasState(0, Animator.StringToHash(stateName));
+    }
+
+    // 前隙タメを開始し足を止めて固定砲台化する
     private void StartReadying()
     {
         isReadying = true;
         readyTimer = readyDuration;
 
-        if (mover != null) mover.ApplyRecovery(999f); // 撃っている間は完全足止め
+        if (mover != null) mover.ApplyRecovery(999f);
         if (gunAnim != null) gunAnim.Play("Armor_Ready", 0, 0f);
     }
 
+    // 実体弾を生成して向いている方向へ発射する
     private void Shoot()
     {
         if (bulletPrefab == null) return;
@@ -172,6 +201,7 @@ public class ArmorCombat : MonoBehaviour
         }
     }
 
+    // プレイヤーの向きとエイム角度から弾の進行方向ベクトルを正確に算出する
     private Vector2 GetCalculatedShootDirection()
     {
         float dir = mover != null ? mover.FacingDirection : 1f;
@@ -179,6 +209,7 @@ public class ArmorCombat : MonoBehaviour
         return new Vector2(Mathf.Cos(rad) * dir, Mathf.Sin(rad)).normalized;
     }
 
+    // 射撃を停止し後隙時間をセットして銃を下ろすモーションへ移行する
     private void StopShooting()
     {
         isReadying = false;
@@ -191,6 +222,7 @@ public class ArmorCombat : MonoBehaviour
         if (gunAnim != null) gunAnim.Play("Armor_Recover", 0, 0f);
     }
 
+    // W/Sキーの入力に応じて照準角度を滑らかに回転させる
     private void HandleAiming()
     {
         float targetAngle = 0f;
@@ -203,11 +235,13 @@ public class ArmorCombat : MonoBehaviour
         ApplyAimRotation();
     }
 
+    // 計算したエイム角度をTransformの回転に反映する
     private void ApplyAimRotation()
     {
         transform.localRotation = Quaternion.Euler(0f, 0f, currentAimAngle);
     }
 
+    // ギアチェンジ時や被弾時に射撃を即座に中断して待機姿勢へ戻す
     public void CancelAttack()
     {
         isReadying = false;

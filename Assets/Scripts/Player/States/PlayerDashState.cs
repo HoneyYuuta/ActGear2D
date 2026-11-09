@@ -1,4 +1,5 @@
 using UnityEngine;
+using DG.Tweening;
 
 /// <summary>
 /// =========================================================================================
@@ -6,16 +7,24 @@ using UnityEngine;
 /// 地上ダッシュ状態を管理するステートクラス。
 /// 
 /// 主な担当機能：
-/// 1. 通常ダッシュの持続時間管理
-/// 2. ★ファイター×ファイター同名特化：
-///    ステップ開始時にシンプルに0.18秒の見切りウィンドウ(TriggerJustEvadeWindow)を開始！
-/// 3. ダッシュ中の攻撃分岐（サブファイターならダッシュ攻撃、他ギアなら立ち止まり通常攻撃）
+/// 1. 通常ダッシュの持続時間管理とボタン離しでの即ブレーキ
+/// 2. 各ギアのダッシュ攻撃分岐（バランス：ミラージュスラッシュ、ファイター：ダッシュブロー）
+/// 3. アーマー×ファイター専用ロケットシールドタックルの制御
+///    ・ダッシュ前タメを消滅させて即座にステップ発進
+///    ・攻撃ボタン入力で一瞬の沈み込みタメ(0.08秒)からスーパーアーマー突進(22f)へ移行
+///    ・突進中の敵弾消滅と敵のカチ上げ吹き飛ばし
 /// =========================================================================================
 /// </summary>
 public class PlayerDashState : PlayerState
 {
-    [Header("★ジャスト回避の受付時間（秒）")]
-    [SerializeField] private float justEvadeWindow = 0.18f; // 人間の反射神経に噛み合う絶妙な設定！
+    [Header("ジャスト回避の受付時間（秒）")]
+    [SerializeField] private float justEvadeWindow = 0.18f;
+
+    [Header("アーマー×ファイター：シールドタックル調整")]
+    [SerializeField] private float tackleStartupDelay = 0.08f;
+    [SerializeField] private float tackleDuration = 0.22f;
+    [SerializeField] private float tackleSpeed = 22f;
+    [SerializeField] private int tackleDamage = 5;
 
     private float dashTimer;
     private float dashDir;
@@ -24,12 +33,18 @@ public class PlayerDashState : PlayerState
     private PlayerHealth playerHealth;
     private SwordCombat swordCombat;
     private FighterCombat fighterCombat;
+    private ArmorCombat armorCombat;
+
+    private bool hasExecutedDashAttack = false;
+    private bool isTackling = false;
+    private bool isTackleStartup = false;
+    private float tackleTimer = 0f;
 
     private int ramDamage = 4;
     private float ramHitCooldown = 0.25f;
     private float hitTimer = 0f;
-    private bool hasExecutedDashAttack = false;
 
+    // コンストラクタによる依存コンポーネントの初期化
     public PlayerDashState(PlayerController player, PlayerStateMachine stateMachine, PlayerMover mover, IPlayerInput input)
         : base(player, stateMachine, mover, input)
     {
@@ -37,6 +52,7 @@ public class PlayerDashState : PlayerState
         playerHealth = player.GetComponent<PlayerHealth>();
     }
 
+    // ダッシュ開始時のパラメータ初期化と発進判定
     public override void Enter()
     {
         base.Enter();
@@ -45,11 +61,13 @@ public class PlayerDashState : PlayerState
         isLaunched = false;
         hitTimer = 0f;
         hasExecutedDashAttack = false;
+        isTackling = false;
+        isTackleStartup = false;
 
         if (swordCombat == null) swordCombat = player.GetComponentInChildren<SwordCombat>();
         if (fighterCombat == null) fighterCombat = player.GetComponentInChildren<FighterCombat>();
+        if (armorCombat == null) armorCombat = player.GetComponentInChildren<ArmorCombat>();
 
-        // ★ファイター×ファイターなら、ステップ開始時に超シンプルに見切りウィンドウを開始！
         if (IsFighterFighter() && playerHealth != null)
         {
             playerHealth.TriggerJustEvadeWindow(justEvadeWindow);
@@ -61,21 +79,33 @@ public class PlayerDashState : PlayerState
             if (playerHealth != null) playerHealth.IsContactDamageImmune = false;
         }
 
-        mover.PrepareDash(onDashLaunched: () =>
+        if (IsArmorFighter())
         {
             isLaunched = true;
             mover.SetIsDashing(true);
-        });
+        }
+        else
+        {
+            mover.PrepareDash(onDashLaunched: () =>
+            {
+                isLaunched = true;
+                mover.SetIsDashing(true);
+            });
+        }
     }
 
+    // ダッシュ終了時のフラグ解除と後始末
     public override void Exit()
     {
         base.Exit();
         mover.SetIsDashing(false);
+        EndTackle();
 
         if (playerHealth != null)
         {
             playerHealth.IsContactDamageImmune = false;
+            playerHealth.CancelJustEvadeWindow();
+            playerHealth.IsSuperArmor = false;
         }
 
         if (swordCombat != null)
@@ -84,17 +114,42 @@ public class PlayerDashState : PlayerState
         }
     }
 
+    // ダッシュ中の入力検知、攻撃派生、時間管理を行う更新ループ
     public override void LogicUpdate()
     {
         base.LogicUpdate();
 
         if (!isLaunched) return;
 
+        if (isTackling)
+        {
+            tackleTimer -= Time.deltaTime;
+
+            if (isTackleStartup && tackleTimer <= 0f)
+            {
+                isTackleStartup = false;
+                tackleTimer = tackleDuration;
+                mover.transform.localScale = new Vector3(dashDir, 1f, 1f);
+            }
+            else if (!isTackleStartup && tackleTimer <= 0f)
+            {
+                EndTackle();
+                stateMachine.ChangeState(player.GroundedState);
+                return;
+            }
+
+            return;
+        }
+
         if (hitTimer > 0f) hitTimer -= Time.deltaTime;
 
-        // ダッシュ中の攻撃入力処理
         if (input.AttackPressed)
         {
+            if (playerHealth != null)
+            {
+                playerHealth.CancelJustEvadeWindow();
+            }
+
             bool isSubFighter = gearManager != null && gearManager.IsSubFighter;
 
             if (isSubFighter)
@@ -103,30 +158,31 @@ public class PlayerDashState : PlayerState
                 {
                     hasExecutedDashAttack = true;
 
-                    // バランス×ファイター：ミラージュスラッシュ
                     if (gearManager.CurrentMainGear.gearType == GearType.Balance)
                     {
                         if (swordCombat == null) swordCombat = player.GetComponentInChildren<SwordCombat>();
                         if (playerHealth != null) playerHealth.IsContactDamageImmune = true;
                         if (swordCombat != null) swordCombat.PerformMirageSlash();
                     }
-                    // ファイター×ファイター：ダッシュブロー
                     else if (gearManager.CurrentMainGear.gearType == GearType.Fighter)
                     {
                         if (fighterCombat == null) fighterCombat = player.GetComponentInChildren<FighterCombat>();
                         if (fighterCombat != null) fighterCombat.PerformFighterDashAttack();
                     }
+                    else if (gearManager.CurrentMainGear.gearType == GearType.Armor)
+                    {
+                        StartShieldTackle();
+                        return;
+                    }
                 }
             }
             else
             {
-                // サブ他ギアなら立ち止まり
                 stateMachine.ChangeState(player.GroundedState);
                 return;
             }
         }
 
-        // 1. ダッシュジャンプ
         if (input.JumpPressed)
         {
             float jumpSpeed = IsArmorBalance() ? mover.CurrentChargeDashSpeed : mover.DashSpeed;
@@ -140,14 +196,12 @@ public class PlayerDashState : PlayerState
             return;
         }
 
-        // 2. ボタン離し、または地面から離れたら終了
         if (!input.DashHeld || !mover.IsGrounded)
         {
             stateMachine.ChangeState(player.GroundedState);
             return;
         }
 
-        // 3. 通常ダッシュの時間切れ
         if (!IsArmorBalance())
         {
             dashTimer -= Time.deltaTime;
@@ -158,7 +212,6 @@ public class PlayerDashState : PlayerState
             }
         }
 
-        // 向きの反転
         if (input.MoveInput != 0 && Mathf.Sign(input.MoveInput) != dashDir)
         {
             dashDir = Mathf.Sign(input.MoveInput);
@@ -166,11 +219,26 @@ public class PlayerDashState : PlayerState
         }
     }
 
+    // ダッシュおよびタックル突進中の物理速度計算と衝突判定
     public override void PhysicsUpdate()
     {
         base.PhysicsUpdate();
 
         if (!isLaunched) return;
+
+        if (isTackling)
+        {
+            if (isTackleStartup)
+            {
+                mover.SetVelocityX(0f);
+            }
+            else
+            {
+                mover.SetVelocityX(dashDir * tackleSpeed);
+                CheckTackleCollisions(dashDir);
+            }
+            return;
+        }
 
         if (IsArmorBalance())
         {
@@ -187,6 +255,81 @@ public class PlayerDashState : PlayerState
         }
     }
 
+    // シールドタックルの予備動作とスーパーアーマーを開始する
+    private void StartShieldTackle()
+    {
+        isTackling = true;
+        isTackleStartup = true;
+        tackleTimer = tackleStartupDelay;
+
+        // ガトリングの射撃を確実に停止させる
+        if (armorCombat != null)
+        {
+            armorCombat.PlayTackleAnimation();
+        }
+
+        if (playerHealth != null)
+        {
+            playerHealth.IsSuperArmor = true;
+        }
+
+        Transform root = mover.transform;
+        root.DOKill(complete: true);
+        root.DOScale(new Vector3(1.25f * dashDir, 0.75f, 1f), tackleStartupDelay).SetEase(Ease.OutQuad);
+    }
+
+    // タックル突進中の敵弾消滅および敵への大ダメージノックバック判定
+    private void CheckTackleCollisions(float dir)
+    {
+        Vector3 checkPos = mover.transform.position + new Vector3(dir * 0.7f, 0f, 0f);
+        Collider2D[] hits = Physics2D.OverlapCircleAll(checkPos, 0.8f);
+
+        foreach (var col in hits)
+        {
+            var enemyBullet = col.GetComponent<EnemyBullet>();
+            if (enemyBullet != null)
+            {
+                Debug.Log("【弾幕粉砕！】シールドタックルが敵の弾を吹き飛ばした！");
+                Object.Destroy(enemyBullet.gameObject);
+                continue;
+            }
+
+            var enemy = col.GetComponent<DummyEnemy>();
+            if (enemy != null)
+            {
+                enemy.TakeDamage(tackleDamage, hitStop: 0.1f);
+                var enemyRb = enemy.GetComponent<Rigidbody2D>();
+                if (enemyRb != null)
+                {
+                    enemyRb.linearVelocity = new Vector2(dir * 18f, 6f);
+                }
+                return;
+            }
+
+            var boss = col.GetComponent<SimpleBoss>();
+            if (boss != null)
+            {
+                boss.TakeDamage(tackleDamage, hitStop: 0.12f);
+            }
+        }
+    }
+
+    // タックル終了時のパラメータ初期化
+    private void EndTackle()
+    {
+        isTackling = false;
+        isTackleStartup = false;
+        tackleTimer = 0f;
+
+        if (playerHealth != null)
+        {
+            playerHealth.IsSuperArmor = false;
+        }
+
+        mover.transform.localScale = new Vector3(dashDir, 1f, 1f);
+    }
+
+    // 最高速突進時の敵への体当たり衝突判定
     private void CheckRamCollision(float dir)
     {
         if (hitTimer > 0f) return;
@@ -223,5 +366,11 @@ public class PlayerDashState : PlayerState
     {
         if (gearManager == null || gearManager.CurrentMainGear == null || gearManager.CurrentSubGear == null) return false;
         return gearManager.CurrentMainGear.gearType == GearType.Fighter && gearManager.CurrentSubGear.gearType == GearType.Fighter;
+    }
+
+    private bool IsArmorFighter()
+    {
+        if (gearManager == null || gearManager.CurrentMainGear == null || gearManager.CurrentSubGear == null) return false;
+        return gearManager.CurrentMainGear.gearType == GearType.Armor && gearManager.CurrentSubGear.gearType == GearType.Fighter;
     }
 }
