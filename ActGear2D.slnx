@@ -1,5 +1,7 @@
 ﻿<Solution>
   <Project Path="Assembly-CSharp.csproj" />
   <Project Path="Assembly-CSharp-firstpass.csproj" />
+  <Project Path="UnityTechnologies.ParticlePack.csproj" />
+  <Project Path="UnityTechnologies.ParticlePack.Editor.csproj" />
   <Project Path="Unity.2D.Welcome.csproj" />
 </Solution>
