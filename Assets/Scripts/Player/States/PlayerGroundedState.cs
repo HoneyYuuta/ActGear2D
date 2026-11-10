@@ -8,57 +8,56 @@ using UnityEngine;
 /// 主な担当機能：
 /// 1. 左右の通常移動物理の適用
 /// 2. 地面から離れた際の空中ステート(Airborne)への遷移
-/// 3. ★サブファイター限定・後隙ダッシュキャンセル：
-///    mover.CanDashCancelを直接監視し、振りの最中はガード、後隙に入った瞬間だけ確実にダッシュキャンセル！
+/// 3. ★サブファイター特権「完全自由ダッシュキャンセル」：
+///    攻撃モーション中・後隙中を問わず、サブがファイターならダッシュボタンで即座に攻撃を中断してステップへ突入！
+/// 4. サブが他ギアの場合は、硬直が解けるまでダッシュをガードする
 /// =========================================================================================
 /// </summary>
 public class PlayerGroundedState : PlayerState
 {
     private GearManager gearManager;
 
+    // 依存コンポーネントの参照を取得するコンストラクタ
     public PlayerGroundedState(PlayerController player, PlayerStateMachine stateMachine, PlayerMover mover, IPlayerInput input)
         : base(player, stateMachine, mover, input)
     {
         gearManager = player.GetComponent<GearManager>();
     }
 
+    // 毎フレームの入力検知とステート遷移判定
     public override void LogicUpdate()
     {
         base.LogicUpdate();
 
         if (mover.IsPreparingAction) return;
 
-        // --- 攻撃の後隙（硬直中）の判定 ---
-        if (mover.IsInRecovery)
+        // サブがファイターなら、攻撃中・後隙中問わず「完全自由ダッシュキャンセル」が可能
+        if (gearManager != null && gearManager.IsSubFighter && input.DashPressed)
         {
-            // ★超シンプル＆確実な判定：
-            // 「振りが終わって後隙に入っている（mover.CanDashCancel）」かつ「サブがファイター」ならダッシュでキャンセル！
-            if (mover.CanDashCancel && gearManager != null && gearManager.IsSubFighter && input.DashPressed)
-            {
-                CancelCurrentAttacks();
-                stateMachine.ChangeState(player.DashState);
-                return;
-            }
-
-            // 振りの最中や、サブがファイターでない時はキャンセルさせない
+            CancelCurrentAttacks();
+            stateMachine.ChangeState(player.DashState);
             return;
         }
 
-        // 1. 地面から離れたら空中ステートへ
+        // サブがファイター以外の場合、硬直中はダッシュもジャンプも不可
+        if (mover.IsInRecovery) return;
+
+        // 地面から離れたら空中ステートへ移行
         if (!mover.IsGrounded)
         {
             stateMachine.ChangeState(player.AirborneState);
             return;
         }
 
-        // 2. 通常のダッシュ入力
+        // 通常のダッシュ入力
         if (input.DashPressed)
         {
+            CancelCurrentAttacks();
             stateMachine.ChangeState(player.DashState);
             return;
         }
 
-        // 3. 通常のジャンプ入力
+        // 通常のジャンプ入力
         if (input.JumpPressed)
         {
             mover.Jump(onJumpLaunched: () =>
@@ -69,12 +68,14 @@ public class PlayerGroundedState : PlayerState
         }
     }
 
+    // 地上での移動物理更新
     public override void PhysicsUpdate()
     {
         base.PhysicsUpdate();
         mover.Move(input.MoveInput);
     }
 
+    // 攻撃状態を即座にリセットして硬直を解除する
     private void CancelCurrentAttacks()
     {
         mover.CancelRecovery();

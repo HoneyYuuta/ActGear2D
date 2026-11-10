@@ -4,13 +4,25 @@ using UnityEngine;
 using DG.Tweening;
 
 /// <summary>
-/// プレイヤーのHP管理・被弾リアクション・無敵時間・リスポーンおよびジャスト見切り判定を統括するクラス。
+/// =========================================================================================
+/// 【クラスの役割・担当】
+/// プレイヤーのHP管理・被弾リアクション・無敵時間・リスポーン・ジャスト見切りを統括。
+/// 
+/// 主な担当機能：
+/// 1. HPの増減と死亡判定、HUDへの通知
+/// 2. 被弾時のノックバックと点滅無敵時間
+/// 3. アーマー×アーマー同名特化シナジー：
+///    ・常時スーパーアーマー（どんな被弾でも一切ノックバックしない！）
+///    ・被ダメージ25%軽減（切り捨て計算で確実に小ダメージも軽減！）
+/// 4. ジャスト見切り判定（justEvadeTimer）
+/// =========================================================================================
 /// </summary>
 public class PlayerHealth : MonoBehaviour
 {
     [Header("HP設定")]
     [SerializeField] private int maxHp = 10;
     [SerializeField] private float invincibleDuration = 1.5f;
+    [SerializeField] private float damageReduction = 0.5f;
     [SerializeField] private Vector2 knockbackForce = new Vector2(5f, 6f);
 
     private int currentHp;
@@ -19,14 +31,13 @@ public class PlayerHealth : MonoBehaviour
 
     private PlayerMover mover;
     private FighterCombat fighterCombat;
+    private GearManager gearManager;
     private SpriteRenderer[] allRenderers;
     private Coroutine invincibilityCoroutine;
 
     private float justEvadeTimer = 0f;
 
-    // 現在ジャスト回避受付中かどうかを返すプロパティ
     public bool IsJustEvadeActive => justEvadeTimer > 0f;
-
     public event Action<int, int> OnHpChanged;
     public event Action OnDied;
 
@@ -41,6 +52,7 @@ public class PlayerHealth : MonoBehaviour
     {
         mover = GetComponent<PlayerMover>();
         fighterCombat = GetComponentInChildren<FighterCombat>();
+        gearManager = GetComponent<GearManager>();
         allRenderers = GetComponentsInChildren<SpriteRenderer>();
         currentHp = maxHp;
     }
@@ -92,7 +104,7 @@ public class PlayerHealth : MonoBehaviour
         Destroy(bullet.gameObject);
     }
 
-    // 被弾ダメージの計算、見切り判定、無敵時間および死亡処理を行う
+    // 被弾ダメージの計算、アーマー軽減、無敵時間および死亡処理を行う
     public void TakeDamage(int damage, Vector2 hitSourcePos, bool isContactDamage = false)
     {
         if (isContactDamage && IsContactDamageImmune) return;
@@ -110,6 +122,12 @@ public class PlayerHealth : MonoBehaviour
 
         if (isInvincible || currentHp <= 0) return;
 
+        // アーマー×アーマー同名特化なら、被ダメージを25%軽減（切り捨てで確実にカット、最低1ダメージ）
+        if (gearManager != null && gearManager.IsSynergy(GearType.Armor, GearType.Armor))
+        {
+            damage = Mathf.Max(1, Mathf.FloorToInt(damage * damageReduction));
+        }
+
         currentHp -= damage;
         currentHp = Mathf.Max(0, currentHp);
         GameSessionData.DamageTaken += damage;
@@ -123,7 +141,10 @@ public class PlayerHealth : MonoBehaviour
             return;
         }
 
-        if (mover != null && !IsSuperArmor)
+        // アーマー×アーマー時は常時スーパーアーマー
+        bool hasSuperArmor = IsSuperArmor || (gearManager != null && gearManager.IsSynergy(GearType.Armor, GearType.Armor));
+
+        if (mover != null && !hasSuperArmor)
         {
             float knockDir = (transform.position.x > hitSourcePos.x) ? 1f : -1f;
             Vector2 force = new Vector2(knockDir * knockbackForce.x, knockbackForce.y);
@@ -133,7 +154,6 @@ public class PlayerHealth : MonoBehaviour
         TriggerInvincible(invincibleDuration);
     }
 
-    // 通常被弾用の呼び出しオーバーロード
     public void TakeDamage(int damage, Vector2 hitSourcePos) => TakeDamage(damage, hitSourcePos, false);
 
     // 距離計算により現在地から最も近い敵オブジェクトを特定する
