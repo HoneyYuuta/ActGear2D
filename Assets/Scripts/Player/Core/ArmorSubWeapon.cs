@@ -8,22 +8,31 @@ using DG.Tweening;
 /// 
 /// 主な担当機能：
 /// 1. 短押し（Lv0）：大口径ロケットランチャー（着弾爆破）
-/// 2. セミチャージ（Lv1・緑）：目の前の地面へ叩き込むナパーム弾（即時火柱展開）
-/// 3. フルチャージ（Lv2・青）：対空フラックキャノン（頭上へ扇状に3発一斉射撃）
-/// 4. つよつよチャージ（Lv3・赤 / サブアーマー限定）：巨大ギガ粒子ビーム砲
-/// 5. 背中砲台（cannonFirePoint）からの発射制御
+/// 2. セミチャージ（Lv1）：目の前の地面へ叩き込むナパーム弾（即時火柱展開）
+/// 3. フルチャージ（Lv2）：背負い砲台のDOTween角度制御（-20度 ➔ 70度） ＆ 対空フラック弾発射
+///    ・ガトリングのエイムと干渉しないよう、Decorationsの砲台を直接DOTweenで上へ向かせて撃ち戻す！
+/// 4. つよつよチャージ（Lv3）：巨大ギガ粒子ビーム砲
+/// 5. 背中砲台（SubFirePoint）からの発射制御とチャージ短縮パッシブ連動
 /// =========================================================================================
 /// </summary>
 public class ArmorSubWeapon : MonoBehaviour
 {
+    [Header("砲台（バックパック）DOTween回転設定")]
+    [Tooltip("回転させる背中の砲台オブジェクト（ArmorBackpack_0）")]
+    [SerializeField] private Transform backpackTransform;
+    [Tooltip("普段の砲台の角度（Z軸）")]
+    [SerializeField] private float defaultCannonAngle = -20f;
+    [Tooltip("対空散弾を発射する時の上向き角度（Z軸）")]
+    [SerializeField] private float aimUpCannonAngle = 70f;
+    [Tooltip("上を向くまでの素早い時間（秒）")]
+    [SerializeField] private float rotateUpDuration = 0.1f;
+    [Tooltip("撃ち終わった後に元の角度へ戻る時間（秒）")]
+    [SerializeField] private float rotateBackDuration = 0.15f;
+
     [Header("兵装プレハブ")]
-    [Tooltip("短押しロケラン弾のプレハブ")]
     [SerializeField] private GameObject rocketPrefab;
-    [Tooltip("セミチャージのナパーム弾プレハブ")]
     [SerializeField] private GameObject napalmPrefab;
-    [Tooltip("フルチャージの対空フラック弾プレハブ")]
     [SerializeField] private GameObject flakPrefab;
-    [Tooltip("つよつよチャージの巨大ビーム爆発プレハブ")]
     [SerializeField] private GameObject beamExplosionPrefab;
 
     [Header("砲台・銃口の位置")]
@@ -36,7 +45,7 @@ public class ArmorSubWeapon : MonoBehaviour
     [SerializeField] private float strongChargeTime = 1.5f;
 
     [Header("後隙設定")]
-    [SerializeField] private float subActionDuration = 0.35f;
+    [SerializeField] private float subActionDuration = 0.4f;
 
     private IPlayerInput playerInput;
     private PlayerMover mover;
@@ -46,6 +55,7 @@ public class ArmorSubWeapon : MonoBehaviour
     private int currentChargeLevel = 0;
     private bool isCharging = false;
     private float recoveryTimer = 0f;
+    private Sequence flakSequence;
 
     // コンポーネント参照取得とギア切り替えイベント登録
     void Awake()
@@ -58,6 +68,13 @@ public class ArmorSubWeapon : MonoBehaviour
         {
             gearManager.OnGearChanged += (gear) => CancelSubAttack();
         }
+    }
+
+    // オブジェクト有効化時に砲台をデフォルト角度にする
+    void OnEnable()
+    {
+        ResetCannonRotation();
+        ResetCharge();
     }
 
     // オブジェクト無効化時にチャージをリセット
@@ -117,6 +134,7 @@ public class ArmorSubWeapon : MonoBehaviour
 
         recoveryTimer = subActionDuration;
         if (mover != null) mover.ApplyRecovery(subActionDuration);
+        flakSequence?.Kill();
 
         switch (currentChargeLevel)
         {
@@ -129,33 +147,20 @@ public class ArmorSubWeapon : MonoBehaviour
                 }
                 break;
 
-            case 1: // セミチャージ：目の前の地面へ叩き込むナパーム弾（即座に火柱展開！）
+            case 1: // セミチャージ：目の前の地面へ叩き込むナパーム弾
                 if (napalmPrefab != null)
                 {
                     GameObject napalm = Instantiate(napalmPrefab, spawnPos, Quaternion.identity);
                     var nb = napalm.GetComponent<NapalmBullet>();
                     if (nb != null)
                     {
-                        // 目の前の地面（前方やや下向き）へシュッと射出し、即座に着弾させる
                         nb.Launch(new Vector2(dir * 10f, -4f));
                     }
                 }
                 break;
 
-            case 2: // フルチャージ：対空フラックキャノン（頭上へ扇状に3発一斉射撃）
-                if (flakPrefab != null)
-                {
-                    float[] angles = new float[] { 60f, 90f, 120f };
-                    foreach (float ang in angles)
-                    {
-                        float rad = ang * Mathf.Deg2Rad;
-                        Vector2 flakDir = new Vector2(Mathf.Cos(rad) * dir, Mathf.Sin(rad));
-
-                        GameObject flak = Instantiate(flakPrefab, spawnPos, Quaternion.identity);
-                        var fb = flak.GetComponent<FlakBullet>();
-                        if (fb != null) fb.Launch(flakDir);
-                    }
-                }
+            case 2: // フルチャージ：DOTweenで砲台を70度へ跳ね上げて対空散弾を発射！
+                ExecuteFlakCannonWithDOTween(dir, spawnPos);
                 break;
 
             case 3: // つよつよチャージ：巨大ギガ粒子ビーム砲
@@ -175,9 +180,62 @@ public class ArmorSubWeapon : MonoBehaviour
         }
     }
 
+    // DOTweenで背中の砲台を70度に跳ね上げて弾を撃ち元の角度へ戻す一連のシーケンス
+    private void ExecuteFlakCannonWithDOTween(float dir, Vector3 spawnPos)
+    {
+        if (backpackTransform != null)
+        {
+            backpackTransform.DOKill();
+
+            flakSequence = DOTween.Sequence();
+            // 1. ガシャッ！と 70度（上向き）へ回転
+            flakSequence.Append(backpackTransform.DOLocalRotate(new Vector3(0f, 0f, aimUpCannonAngle), rotateUpDuration).SetEase(Ease.OutQuad))
+                        // 2. 上を向き切った瞬間に頭上へ対空散弾を発射！
+                        .AppendCallback(() => ShootFlakSpread(dir, cannonFirePoint != null ? cannonFirePoint.position : spawnPos))
+                        // 3. 発射の余韻（0.06秒）
+                        .AppendInterval(0.06f)
+                        // 4. スッと元の -20度 へ戻す！
+                        .Append(backpackTransform.DOLocalRotate(new Vector3(0f, 0f, defaultCannonAngle), rotateBackDuration).SetEase(Ease.OutQuad));
+        }
+        else
+        {
+            // バックパックが未設定でも安全に弾だけ発射
+            ShootFlakSpread(dir, spawnPos);
+        }
+    }
+
+    // 頭上へ向けて扇状に対空散弾を3発一斉射撃する
+    private void ShootFlakSpread(float dir, Vector3 spawnPos)
+    {
+        if (flakPrefab == null) return;
+
+        float[] angles = new float[] { 60f, 90f, 120f };
+        foreach (float ang in angles)
+        {
+            float rad = ang * Mathf.Deg2Rad;
+            Vector2 flakDir = new Vector2(Mathf.Cos(rad) * dir, Mathf.Sin(rad));
+
+            GameObject flak = Instantiate(flakPrefab, spawnPos, Quaternion.identity);
+            var fb = flak.GetComponent<FlakBullet>();
+            if (fb != null) fb.Launch(flakDir);
+        }
+    }
+
+    // 砲台の角度をデフォルト（-20度）にリセットする
+    private void ResetCannonRotation()
+    {
+        if (backpackTransform != null)
+        {
+            backpackTransform.DOKill();
+            backpackTransform.localRotation = Quaternion.Euler(0f, 0f, defaultCannonAngle);
+        }
+    }
+
     // 攻撃を中断して硬直とチャージを解除する
     public void CancelSubAttack()
     {
+        flakSequence?.Kill();
+        ResetCannonRotation();
         recoveryTimer = 0f;
         ResetCharge();
         if (mover != null) mover.CancelRecovery();

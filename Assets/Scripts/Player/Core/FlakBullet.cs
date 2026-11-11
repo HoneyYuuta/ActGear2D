@@ -6,9 +6,8 @@ using UnityEngine;
 /// アーマーギアのサブ武器（フルチャージ）で発射される対空フラック弾（拡散高射砲）。
 /// 
 /// 主な担当機能：
-/// 1. 頭上・斜め上に向けて高速直進する対空散弾
-/// 2. 上空の敵に直撃してダメージを与える
-/// 3. 一定時間（0.4秒）で空中で破裂して小爆発を起こし、頭上の空間を制圧する
+/// 1. 頭上・斜め上に向けて高速直進する
+/// 2. 敵や天井に触れた瞬間、または一定時間経過で空中で破裂し、爆発プレハブで頭上を爆砕する！
 /// =========================================================================================
 /// </summary>
 [RequireComponent(typeof(Collider2D))]
@@ -17,8 +16,7 @@ public class FlakBullet : MonoBehaviour
 {
     [Header("対空弾設定")]
     [SerializeField] private float speed = 25f;
-    [SerializeField] private int damage = 3;
-    [SerializeField] private float airBurstTime = 0.45f; // 空中破裂までの時間
+    [SerializeField] private float airBurstTime = 0.45f;
     [SerializeField] private GameObject explosionPrefab;
 
     private Vector2 moveDir;
@@ -54,32 +52,16 @@ public class FlakBullet : MonoBehaviour
         }
     }
 
-    // 敵または天井に当たった瞬間に起爆
+    // 敵または天井に当たった瞬間に起爆（直撃ダメージは与えず爆風に一任）
     void OnTriggerEnter2D(Collider2D other)
     {
-        var enemy = other.GetComponent<DummyEnemy>();
-        if (enemy != null)
-        {
-            enemy.TakeDamage(damage, hitStop: 0.06f);
-            Burst();
-            return;
-        }
-
-        var boss = other.GetComponent<SimpleBoss>();
-        if (boss != null)
-        {
-            boss.TakeDamage(damage, hitStop: 0.08f);
-            Burst();
-            return;
-        }
-
-        if (other.gameObject.layer == LayerMask.NameToLayer("Ground"))
+        if (other.GetComponent<DummyEnemy>() != null || other.GetComponent<SimpleBoss>() != null || other.gameObject.layer == LayerMask.NameToLayer("Ground"))
         {
             Burst();
         }
     }
 
-    // 空中で破裂して小爆風を残して消滅する
+    // 空中で破裂して爆風エフェクトを生成して消滅する
     private void Burst()
     {
         if (explosionPrefab != null)

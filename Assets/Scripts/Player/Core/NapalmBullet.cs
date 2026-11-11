@@ -6,9 +6,11 @@ using UnityEngine;
 /// アーマーギアのサブ武器（セミチャージ）で発射される着弾起爆式ナパーム弾。
 /// 
 /// 主な担当機能：
-/// 1. 背中の砲台から目の前の地面（前傾斜め下）に向けて高速射出される
-/// 2. 目の前の地面や敵に着弾した瞬間、即座に「弾消し火柱（FirePillar）」を展開する
-/// 3. 接近してくる敵や弾幕に対する即席ファイアウォールとして機能する
+/// 1. 目の前の地面に向けて射出され、接触した瞬間に火柱を展開する
+/// 2. 地面めり込み防止（ClosestPoint）：
+///    トリガー判定で地中にめり込んでも、衝突した地面の表面座標を自動計算して
+///    地表のピッタリの高さに火柱を展開する！
+/// 3. 敵への直撃時も確実に火柱を展開して消滅する
 /// =========================================================================================
 /// </summary>
 [RequireComponent(typeof(Collider2D))]
@@ -23,7 +25,7 @@ public class NapalmBullet : MonoBehaviour
 
     private Rigidbody2D rb;
 
-    // コンポーネントの初期化
+    // コンポーネントの初期化と重力設定
     void Awake()
     {
         var col = GetComponent<Collider2D>();
@@ -31,10 +33,10 @@ public class NapalmBullet : MonoBehaviour
 
         rb = GetComponent<Rigidbody2D>();
         rb.bodyType = RigidbodyType2D.Dynamic;
-        rb.gravityScale = 2.5f; // 素早く地面に接地する重力
+        rb.gravityScale = 2.0f;
     }
 
-    // ナパーム弾を目の前の地面に向けて斜め下に射出する
+    // 目の前の地面に向けてナパーム弾を発射する
     public void Launch(Vector2 initialVelocity)
     {
         rb.linearVelocity = initialVelocity;
@@ -51,22 +53,33 @@ public class NapalmBullet : MonoBehaviour
         }
     }
 
-    // 地面または敵に着弾した瞬間に火柱を展開する
+    // 地面または敵に着弾した瞬間に地表を計算して火柱を展開する
     void OnTriggerEnter2D(Collider2D other)
     {
+        // 敵への直撃または地面への接触を検知
         if (other.GetComponent<DummyEnemy>() != null || other.GetComponent<SimpleBoss>() != null || other.gameObject.layer == LayerMask.NameToLayer("Ground"))
         {
-            DeployFirePillar();
+            DeployFirePillar(other);
         }
     }
 
-    // 着弾位置に火柱を生成して自身を消滅させる
-    private void DeployFirePillar()
+    // 衝突相手の表面座標を特定して火柱を正確な高さに設置する
+    private void DeployFirePillar(Collider2D hitCollider)
     {
         if (firePillarPrefab != null)
         {
-            Instantiate(firePillarPrefab, transform.position, Quaternion.identity);
+            Vector3 spawnPos = transform.position;
+
+            // 地面コライダーの表面の一番近いポイントを計算し、地中に埋まらないよう高さを補正する
+            if (hitCollider != null)
+            {
+                Vector2 surfacePoint = hitCollider.ClosestPoint(transform.position);
+                spawnPos = new Vector3(surfacePoint.x, surfacePoint.y, transform.position.z);
+            }
+
+            Instantiate(firePillarPrefab, spawnPos, Quaternion.identity);
         }
+
         Destroy(gameObject);
     }
 }

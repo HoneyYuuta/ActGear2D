@@ -24,9 +24,11 @@ public class FighterActionData
 /// ファイターギアのメイン格闘アクション全般を統括するクラス。
 /// 
 /// 主な担当機能：
-/// 1. 通常5連パンチコンボの先行入力＆後隙制御（まどろっこしいタイマーを撤廃）
-/// 2. 瞬動カウンター（表裏選択 ＆ 壁埋まり自動防止）
-/// 3. チャージ攻撃（Lv1前進ストレート、Lv2打ち上げ昇竜拳、Lv3その場正拳突き爆発）
+/// 1. 通常5連パンチコンボの先行入力＆後隙制御
+/// 2. ★つよつよチャージのモーション指定（strongChargeAnimName）：
+///    インスペクターで再生する必殺アニメーション名を自由に差し替え可能！
+/// 3. 瞬動カウンター（表裏選択 ＆ 壁埋まり自動防止）
+/// 4. チャージ攻撃（Lv1前進ストレート、Lv2打ち上げ昇竜拳、Lv3自由差し替え必殺撃）
 /// =========================================================================================
 /// </summary>
 [RequireComponent(typeof(Animator))]
@@ -47,6 +49,10 @@ public class FighterCombat : MonoBehaviour
     [SerializeField] private FighterActionData semiCharge = new FighterActionData { hand = PunchHand.Right, damage = 2, actionDuration = 0.22f, lockMovement = false };
     [SerializeField] private FighterActionData fullCharge = new FighterActionData { hand = PunchHand.Left, damage = 4, actionDuration = 0.45f, lockMovement = false };
     [SerializeField] private FighterActionData strongCharge = new FighterActionData { hand = PunchHand.Right, damage = 6, actionDuration = 0.5f, lockMovement = true };
+
+    [Header("★つよつよチャージ専用モーション設定")]
+    [Tooltip("つよつよチャージ時に再生するアニメーションステート名（後で自作したモーション名に差し替え可能！）")]
+    [SerializeField] private string strongChargeAnimName = "Fighter_Punch2";
 
     [Header("瞬動カウンター設定")]
     [SerializeField] private int counterDamage = 7;
@@ -111,6 +117,7 @@ public class FighterCombat : MonoBehaviour
     private SpriteRenderer fistRSr;
     private Color originalFistColor = Color.white;
 
+    // 各種コンポーネントの初期化と初期姿勢の記憶
     void Awake()
     {
         anim = GetComponent<Animator>();
@@ -142,17 +149,20 @@ public class FighterCombat : MonoBehaviour
         }
     }
 
+    // オブジェクト有効化時に状態をリセットする
     void OnEnable()
     {
         ForceResetToIdle();
         ResetCharge();
     }
 
+    // 闘気覚醒バフのタイマーを開始する
     public void ActivateAuraBuff(float duration)
     {
         buffTimer = duration;
     }
 
+    // 毎フレームの入力検知、コンボ管理、カウンター処理
     void Update()
     {
         if (buffTimer > 0f) buffTimer -= Time.deltaTime;
@@ -220,6 +230,7 @@ public class FighterCombat : MonoBehaviour
         }
     }
 
+    // 見切り成功時にスローと赤画面を開始する
     public void TriggerJustEvadeSuccess(Transform target)
     {
         isInCounterWindow = true;
@@ -234,6 +245,7 @@ public class FighterCombat : MonoBehaviour
         }
     }
 
+    // スリットを開いて敵背後へワープしカウンターアッパーを叩き込む
     private void ExecuteShundoCounter()
     {
         isInCounterWindow = false;
@@ -285,6 +297,7 @@ public class FighterCombat : MonoBehaviour
         });
     }
 
+    // プレイヤー入力と壁の有無から安全な出現座標を算出する
     private Vector3 CalculateSafeCounterPosition(Vector3 myPos, Vector3 targetPos, out float facingDir)
     {
         float inputX = playerInput != null ? playerInput.MoveInput : 0f;
@@ -321,6 +334,7 @@ public class FighterCombat : MonoBehaviour
         return finalPos;
     }
 
+    // カウンター受付を終了する
     private void EndCounterWindow()
     {
         isInCounterWindow = false;
@@ -332,6 +346,7 @@ public class FighterCombat : MonoBehaviour
         }
     }
 
+    // ファイター専用ダッシュ攻撃を実行する
     public void PerformFighterDashAttack()
     {
         CancelAttack();
@@ -342,6 +357,7 @@ public class FighterCombat : MonoBehaviour
         StartHoldingPose(0.2f, false);
     }
 
+    // 通常攻撃の入力受付と先行入力
     private void HandleNormalAttackInput()
     {
         if (!isAttacking)
@@ -364,6 +380,7 @@ public class FighterCombat : MonoBehaviour
         }
     }
 
+    // 次の段数のパンチ攻撃を実行する
     private void PerformNextComboStep()
     {
         comboStep++;
@@ -419,6 +436,7 @@ public class FighterCombat : MonoBehaviour
         }
     }
 
+    // チャージ段階に応じた格闘必殺技を放つ
     private void ReleaseChargeAttack()
     {
         comboStep = 0;
@@ -476,8 +494,16 @@ public class FighterCombat : MonoBehaviour
                 }
                 break;
 
-            case 3:
-                anim.Play("Fighter_Punch2", 0, 0f);
+            case 3: // ★つよつよチャージ：インスペクターで指定した必殺モーションを再生！
+                if (anim != null && anim.HasState(0, Animator.StringToHash(strongChargeAnimName)))
+                {
+                    anim.Play(strongChargeAnimName, 0, 0f);
+                }
+                else if (anim != null)
+                {
+                    anim.Play("Fighter_Punch2", 0, 0f); // 設定した名前がなければ安全にPunch2
+                }
+
                 ApplyHitboxDamage(data.hand, finalDamage);
 
                 Transform punchFist = (data.hand == PunchHand.Right) ? fistRTransform : fistLTransform;
@@ -502,6 +528,7 @@ public class FighterCombat : MonoBehaviour
         }
     }
 
+    // 拳の先端からプチ爆発を生成する
     private void SpawnMiniExplosion(PunchHand hand)
     {
         GameObject prefabToSpawn = miniExplosionPrefab != null ? miniExplosionPrefab : explosionPrefab;
@@ -515,6 +542,7 @@ public class FighterCombat : MonoBehaviour
         }
     }
 
+    // 攻撃する手の当たり判定にダメージを設定する
     private void ApplyHitboxDamage(PunchHand hand, int dmg)
     {
         if ((hand == PunchHand.Left || hand == PunchHand.Both) && hitboxL != null)
@@ -527,6 +555,7 @@ public class FighterCombat : MonoBehaviour
         }
     }
 
+    // 後隙ポーズ維持時間を開始する
     private void StartHoldingPose(float duration, bool lockMove)
     {
         isAttacking = true;
@@ -539,6 +568,7 @@ public class FighterCombat : MonoBehaviour
         }
     }
 
+    // 攻撃を終了して待機姿勢へ戻す
     private void ReturnToIdle()
     {
         isAttacking = false;
@@ -559,6 +589,7 @@ public class FighterCombat : MonoBehaviour
         ForceResetToIdle();
     }
 
+    // 攻撃を強制中断して初期状態へ戻す
     public void CancelAttack()
     {
         EndCounterWindow();
@@ -567,6 +598,7 @@ public class FighterCombat : MonoBehaviour
         if (mover != null) mover.CancelRecovery();
     }
 
+    // 姿勢残留バグを防ぐため初期構えへ強制リセットする
     private void ForceResetToIdle()
     {
         if (anim != null && gameObject.activeInHierarchy)
@@ -587,6 +619,7 @@ public class FighterCombat : MonoBehaviour
         }
     }
 
+    // チャージタイマーから現在のチャージ段階を判定する
     private void UpdateChargeLevel()
     {
         bool canUseStrongCharge = (gearManager != null && gearManager.CurrentSubGear != null && gearManager.CurrentSubGear.gearType == GearType.Armor);
@@ -606,6 +639,7 @@ public class FighterCombat : MonoBehaviour
         UpdateGlowColor();
     }
 
+    // 拳のチャージパルス発光色を更新する
     private void UpdateGlowColor()
     {
         if (fistRSr == null) return;
@@ -636,6 +670,7 @@ public class FighterCombat : MonoBehaviour
         }
     }
 
+    // チャージタイマーと発光色をリセットする
     private void ResetCharge()
     {
         isCharging = false;
