@@ -6,7 +6,7 @@ public class AttackActionData
 {
     [Tooltip("敵に与えるダメージ")]
     public int damage = 1;
-    [Tooltip("★後隙時間（秒）。技全体の拘束時間です")]
+    [Tooltip("技全体の拘束時間（秒）")]
     public float actionDuration = 0.25f;
     [Tooltip("足を止める硬直にするか")]
     public bool lockMovement = false;
@@ -15,13 +15,14 @@ public class AttackActionData
 /// <summary>
 /// =========================================================================================
 /// 【クラスの役割・担当】
-/// バランスギアのメイン武器「セイバー（剣）」のコンボ・チャージ技・ダッシュ攻撃を統括。
+/// バランスギアのメイン武器「セイバー（剣）」のコンボ・チャージ技・ダッシュ攻撃を統括するクラス。
 /// 
 /// 主な担当機能：
-/// 1. 通常3段コンボの先行入力＆後隙制御（まどろっこしいタイマーを全廃しシンプル化）
+/// 1. 通常3段コンボの先行入力および後隙制御
 /// 2. チャージ攻撃（Lv1弾消し斬り上げ、Lv2巨大一閃、Lv3地走り衝撃波）
-/// 3. バランス×ファイター専用ダッシュ攻撃『ミラージュ・スラッシュ』
-/// 4. ダッシュ中の通常攻撃誤爆防止
+/// 3. ダッシュ中チャージ維持およびダッシュチャージ攻撃解放
+/// 4. 空中攻撃時の落下カクつき解消（接地時のみDOPunchPositionを実行）
+/// 5. バランス×ファイター専用ダッシュ攻撃『ミラージュ・スラッシュ』
 /// =========================================================================================
 /// </summary>
 public class SwordCombat : MonoBehaviour
@@ -39,7 +40,7 @@ public class SwordCombat : MonoBehaviour
     [SerializeField] private AttackActionData fullCharge = new AttackActionData { damage = 4, actionDuration = 0.45f, lockMovement = true };
     [SerializeField] private AttackActionData strongCharge = new AttackActionData { damage = 6, actionDuration = 0.55f, lockMovement = true };
 
-    [Header("【バランス×ファイター】ミラージュ・スラッシュ（ダッシュ斬り）設定")]
+    [Header("ミラージュ・スラッシュ設定")]
     [SerializeField] private int mirageSlashDamage = 3;
     [SerializeField] private float mirageSlashDuration = 0.25f;
 
@@ -51,6 +52,14 @@ public class SwordCombat : MonoBehaviour
 
     [Header("演出設定")]
     [SerializeField] private float stepForwardForce = 0.15f;
+
+    [Header("サブバランス専用：空中回転斬り設定")]
+    [SerializeField] private string airSpinAnimName = "Sword_AirSpin";
+    [SerializeField] private int airSpinDamage = 2;
+    [SerializeField] private float airSpinDuration = 0.28f;
+    [SerializeField] private float airSpinScaleMultiplier = 1.9f;
+
+    private Vector3 originalHitboxPos;
 
     private Animator anim;
     private IPlayerInput playerInput;
@@ -64,6 +73,7 @@ public class SwordCombat : MonoBehaviour
     private float currentActionDuration = 0f;
     private bool isAttacking = false;
     private bool hasBufferedNextAttack = false;
+    public bool IsAttacking => isAttacking || isMirageSlashing;
 
     private bool isMirageSlashing = false;
     private float mirageSlashTimer = 0f;
@@ -73,6 +83,7 @@ public class SwordCombat : MonoBehaviour
     private bool isCharging = false;
     private Vector3 originalHitboxScale = Vector3.one;
 
+    // コンポーネント参照の取得と初期化
     void Awake()
     {
         anim = GetComponent<Animator>();
@@ -81,22 +92,28 @@ public class SwordCombat : MonoBehaviour
         mover = GetComponentInParent<PlayerMover>();
 
         if (hitbox == null) hitbox = GetComponentInChildren<AttackHitbox>();
-        if (hitbox != null) originalHitboxScale = hitbox.transform.localScale;
+        if (hitbox != null)
+        {
+            originalHitboxScale = hitbox.transform.localScale;
+            originalHitboxPos = hitbox.transform.localPosition; // ← この1行を追加
+        }
 
         swordSr = GetComponent<SpriteRenderer>();
         if (swordSr != null) originalSwordColor = swordSr.color;
 
         if (gearManager != null)
         {
-            gearManager.OnGearChanged += (gear) => CancelAttack();
+            gearManager.OnGearChanged += (gear) => CancelAttack(resetCharge: true);
         }
     }
 
+    // オブジェクト無効化時にチャージをリセット
     void OnDisable()
     {
         ResetCharge();
     }
 
+    // 更新ループ（ダッシュ中のチャージ維持対応）
     void Update()
     {
         // ミラージュスラッシュの持続タイマー処理
@@ -114,7 +131,6 @@ public class SwordCombat : MonoBehaviour
         {
             actionTimer += Time.deltaTime;
 
-            // 先行入力があれば次の段へ派生
             if (actionTimer >= 0.1f && hasBufferedNextAttack && comboStep < 3)
             {
                 hasBufferedNextAttack = false;
@@ -122,7 +138,6 @@ public class SwordCombat : MonoBehaviour
                 return;
             }
 
-            // 指定時間が経過したら待機姿勢へ戻す
             if (actionTimer >= currentActionDuration)
             {
                 ReturnToIdle();
@@ -131,10 +146,7 @@ public class SwordCombat : MonoBehaviour
 
         if (playerInput == null) return;
 
-        // ダッシュ中は通常攻撃入力を無視
-        if (mover != null && mover.IsDashing) return;
-
-        // チャージ入力処理
+        // チャージ入力処理（ダッシュ中もチャージ加算を継続）
         if (playerInput.AttackHeld)
         {
             isCharging = true;
@@ -152,7 +164,11 @@ public class SwordCombat : MonoBehaviour
                 }
                 else
                 {
-                    HandleNormalAttackInput();
+                    // ダッシュ中でなければ通常攻撃を実行
+                    if (mover == null || !mover.IsDashing)
+                    {
+                        HandleNormalAttackInput();
+                    }
                 }
 
                 ResetCharge();
@@ -160,10 +176,10 @@ public class SwordCombat : MonoBehaviour
         }
     }
 
-    // バランス×ファイター専用ダッシュ斬りを発動する
+    // ミラージュ・スラッシュの発動
     public void PerformMirageSlash()
     {
-        CancelAttack();
+        CancelAttack(resetCharge: false);
 
         isMirageSlashing = true;
         mirageSlashTimer = mirageSlashDuration;
@@ -178,7 +194,7 @@ public class SwordCombat : MonoBehaviour
         }
     }
 
-    // ダッシュ斬りを終了して待機姿勢へ戻す
+    // ミラージュ・スラッシュの終了
     public void FinishMirageSlash()
     {
         isMirageSlashing = false;
@@ -194,7 +210,7 @@ public class SwordCombat : MonoBehaviour
         if (anim != null) anim.Play("Sword_Idle", 0, 0f);
     }
 
-    // 通常攻撃の入力判定と先行入力の予約
+    // 通常攻撃の入力判定と先行入力
     private void HandleNormalAttackInput()
     {
         if (!isAttacking)
@@ -217,7 +233,7 @@ public class SwordCombat : MonoBehaviour
         }
     }
 
-    // 次の段数の剣攻撃を実行する
+    // コンボの次の段を実行（接地時のみDOPunchPositionを実行）
     private void PerformNextComboStep()
     {
         comboStep++;
@@ -250,7 +266,8 @@ public class SwordCombat : MonoBehaviour
             mover.ApplyRecovery(data.actionDuration);
         }
 
-        if (mover != null)
+        // 接地している時のみ踏み込み演出を行い、空中での落下カクつきを防止
+        if (mover != null && mover.IsGrounded)
         {
             float dir = mover.FacingDirection;
             Transform playerRoot = mover.transform;
@@ -259,7 +276,7 @@ public class SwordCombat : MonoBehaviour
         }
     }
 
-    // チャージ段階に応じた必殺斬撃を放つ
+    // チャージ攻撃の解放
     private void ReleaseChargeAttack()
     {
         comboStep = 0;
@@ -318,7 +335,8 @@ public class SwordCombat : MonoBehaviour
             mover.ApplyRecovery(data.actionDuration);
         }
 
-        if (mover != null)
+        // 接地時のみ演出を適用
+        if (mover != null && mover.IsGrounded)
         {
             Transform playerRoot = mover.transform;
             playerRoot.DOKill(complete: true);
@@ -326,7 +344,7 @@ public class SwordCombat : MonoBehaviour
         }
     }
 
-    // 攻撃を終了して待機姿勢へ戻す
+    // 待機姿勢への復帰
     private void ReturnToIdle()
     {
         isAttacking = false;
@@ -344,16 +362,18 @@ public class SwordCombat : MonoBehaviour
         if (anim != null) anim.Play("Sword_Idle", 0, 0f);
     }
 
-    // 攻撃を即座に強制中断して初期状態へ戻す
-    public void CancelAttack()
+    // 攻撃の中断（チャージ保持を指定可能）
+    public void CancelAttack(bool resetCharge = true)
     {
         FinishMirageSlash();
         ReturnToIdle();
-        ResetCharge();
+        if (resetCharge) ResetCharge();
         if (mover != null) mover.CancelRecovery();
     }
 
-    // チャージタイマーから現在のチャージ段階を判定する
+    public void CancelAttack() => CancelAttack(true);
+
+    // チャージレベルの判定
     private void UpdateChargeLevel()
     {
         bool canUseStrongCharge = (gearManager != null && gearManager.CurrentSubGear != null && gearManager.CurrentSubGear.gearType == GearType.Armor);
@@ -373,7 +393,7 @@ public class SwordCombat : MonoBehaviour
         UpdateGlowColor();
     }
 
-    // 刀身のチャージパルス発光色を更新する
+    // 刀身のチャージ発光色更新
     private void UpdateGlowColor()
     {
         if (swordSr == null) return;
@@ -396,7 +416,7 @@ public class SwordCombat : MonoBehaviour
         }
     }
 
-    // チャージタイマーと刀身の発光色をリセットする
+    // チャージタイマーのリセット
     private void ResetCharge()
     {
         isCharging = false;

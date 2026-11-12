@@ -3,43 +3,56 @@ using UnityEngine;
 /// <summary>
 /// =========================================================================================
 /// 【クラスの役割・担当】
-/// 地上状態（待機・歩き）を管理するステートクラス。
+/// 地上状態（待機・歩行）を管理するステートクラス。
 /// 
 /// 主な担当機能：
 /// 1. 左右の通常移動物理の適用
-/// 2. 地面から離れた際の空中ステート(Airborne)への遷移
-/// 3. ★サブファイター特権「完全自由ダッシュキャンセル」：
-///    攻撃モーション中・後隙中を問わず、サブがファイターならダッシュボタンで即座に攻撃を中断してステップへ突入！
-/// 4. サブが他ギアの場合は、硬直が解けるまでダッシュをガードする
+/// 2. 地面から離れた際の空中ステートへの遷移
+/// 3. サブファイター特権「完全自由ダッシュキャンセル」（チャージ状態を保持したまま即ステップ移行）
+/// 4. ダッシュ移行時のチャージ保持処理（チャージ消去の防止）
 /// =========================================================================================
 /// </summary>
 public class PlayerGroundedState : PlayerState
 {
     private GearManager gearManager;
 
-    // 依存コンポーネントの参照を取得するコンストラクタ
     public PlayerGroundedState(PlayerController player, PlayerStateMachine stateMachine, PlayerMover mover, IPlayerInput input)
         : base(player, stateMachine, mover, input)
     {
         gearManager = player.GetComponent<GearManager>();
     }
 
-    // 毎フレームの入力検知とステート遷移判定
+    // 地上ステート進入時（着地時）：攻撃中や後隙中なら滑らず即座にピタッと静止
+    public override void Enter()
+    {
+        base.Enter();
+
+        var sword = player.GetComponentInChildren<SwordCombat>();
+        var fighter = player.GetComponentInChildren<FighterCombat>();
+        bool isAttacking = (sword != null && sword.IsAttacking) || (fighter != null && fighter.IsAttacking);
+
+        if (isAttacking || mover.IsInRecovery)
+        {
+            mover.SetVelocityX(0f);
+        }
+    }
+
+    // 地上での入力検知とステート遷移
     public override void LogicUpdate()
     {
         base.LogicUpdate();
 
         if (mover.IsPreparingAction) return;
 
-        // サブがファイターなら、攻撃中・後隙中問わず「完全自由ダッシュキャンセル」が可能
+        // サブファイター時は攻撃硬直をキャンセルして即座にダッシュ（チャージは保持）
         if (gearManager != null && gearManager.IsSubFighter && input.DashPressed)
         {
-            CancelCurrentAttacks();
+            CancelCurrentAttacks(resetCharge: false);
             stateMachine.ChangeState(player.DashState);
             return;
         }
 
-        // サブがファイター以外の場合、硬直中はダッシュもジャンプも不可
+        // サブファイター以外の場合、硬直中はダッシュ・ジャンプ不可
         if (mover.IsInRecovery) return;
 
         // 地面から離れたら空中ステートへ移行
@@ -49,42 +62,73 @@ public class PlayerGroundedState : PlayerState
             return;
         }
 
-        // 通常のダッシュ入力
+        // 通常ダッシュ入力（チャージは消さずに保持）
         if (input.DashPressed)
         {
-            CancelCurrentAttacks();
+            CancelCurrentAttacks(resetCharge: false);
             stateMachine.ChangeState(player.DashState);
             return;
         }
 
-        // 通常のジャンプ入力
+        // 通常のジャンプ入力（ダッシュボタン長押し中ならその場から即ダッシュジャンプ！）
         if (input.JumpPressed)
         {
+            bool isDashJump = input.DashHeld;
+
             mover.Jump(onJumpLaunched: () =>
             {
+                if (isDashJump)
+                {
+                    player.AirborneState.IsDashJumping = true;
+                    player.AirborneState.CurrentAirDashSpeed = mover.DashSpeed;
+
+                    // 左右キーが入っていればその方向へ最高速、ニュートラルなら垂直ダッシュジャンプ
+                    if (input.MoveInput != 0)
+                    {
+                        mover.SetVelocityX(Mathf.Sign(input.MoveInput) * mover.DashSpeed);
+                        mover.FaceDirection(input.MoveInput);
+                    }
+                    else
+                    {
+                        mover.SetVelocityX(0f);
+                    }
+                }
+
                 stateMachine.ChangeState(player.AirborneState);
             });
             return;
         }
     }
 
-    // 地上での移動物理更新
+    // 地上移動物理の更新（攻撃中・硬直中は滑り防止のため静止を維持）
     public override void PhysicsUpdate()
     {
         base.PhysicsUpdate();
+
+        var sword = player.GetComponentInChildren<SwordCombat>();
+        var fighter = player.GetComponentInChildren<FighterCombat>();
+        bool isAttacking = (sword != null && sword.IsAttacking) || (fighter != null && fighter.IsAttacking);
+
+        // 攻撃モーション中または硬直中は地上で滑らないよう速度0を維持
+        if (isAttacking || mover.IsInRecovery)
+        {
+            mover.SetVelocityX(0f);
+            return;
+        }
+
         mover.Move(input.MoveInput);
     }
 
-    // 攻撃状態を即座にリセットして硬直を解除する
-    private void CancelCurrentAttacks()
+    // 攻撃モーションのみを中断し、チャージ保持を選択可能にする
+    private void CancelCurrentAttacks(bool resetCharge = true)
     {
         mover.CancelRecovery();
 
         var sword = player.GetComponentInChildren<SwordCombat>();
-        if (sword != null) sword.CancelAttack();
+        if (sword != null) sword.CancelAttack(resetCharge);
 
         var fighter = player.GetComponentInChildren<FighterCombat>();
-        if (fighter != null) fighter.CancelAttack();
+        if (fighter != null) fighter.CancelAttack(resetCharge);
 
         var armor = player.GetComponentInChildren<ArmorCombat>();
         if (armor != null) armor.CancelAttack();

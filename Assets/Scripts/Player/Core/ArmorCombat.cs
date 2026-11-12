@@ -311,16 +311,45 @@ public class ArmorCombat : MonoBehaviour
         if (gunAnim != null) gunAnim.Play("Armor_Recover", 0, 0f);
     }
 
-    // W/Sキーの入力に応じて照準角度を変更する
+    // エイム角度制御（W/Sで角度キープ、前キーで真横リセット、後ろキーで瞬時振り向き）
     private void HandleAiming()
     {
-        float targetAngle = 0f;
         float vInput = playerInput.VerticalInput;
+        float hInput = playerInput.MoveInput;
+        float currentFacing = mover != null ? mover.FacingDirection : 1f;
 
-        if (vInput > 0.1f) targetAngle = maxUpAngle;
-        else if (vInput < -0.1f) targetAngle = -maxDownAngle;
+        // 1. 後ろキー入力：硬直ガードを突破してパッと反対側へ振り向く！
+        if (hInput != 0 && Mathf.Sign(hInput) != currentFacing)
+        {
+            float newDir = Mathf.Sign(hInput);
+            if (mover != null)
+            {
+                // ガトリング硬直中であっても強制的にキャラの向きを反転！
+                mover.transform.localScale = new Vector3(newDir, 1f, 1f);
+            }
+            //currentAimAngle = 0f;
+            ApplyAimRotation();
+            return;
+        }
 
-        currentAimAngle = Mathf.MoveTowards(currentAimAngle, targetAngle, aimSpeed * Time.deltaTime);
+        // 2. 前キー入力（向いている方向）：真横（0度）へスムーズに復帰
+        if (hInput != 0 && Mathf.Sign(hInput) == currentFacing)
+        {
+            currentAimAngle = Mathf.MoveTowards(currentAimAngle, 0f, aimSpeed * Time.deltaTime);
+            ApplyAimRotation();
+            return;
+        }
+
+        // 3. W/S入力：上下に角度を変更し、キーを離してもその角度をキープ
+        if (vInput > 0.1f)
+        {
+            currentAimAngle = Mathf.MoveTowards(currentAimAngle, maxUpAngle, aimSpeed * Time.deltaTime);
+        }
+        else if (vInput < -0.1f)
+        {
+            currentAimAngle = Mathf.MoveTowards(currentAimAngle, -maxDownAngle, aimSpeed * Time.deltaTime);
+        }
+
         ApplyAimRotation();
     }
 

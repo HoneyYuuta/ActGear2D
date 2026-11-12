@@ -6,9 +6,10 @@ using UnityEngine;
 /// アーマー×バランス装備時の「空中8方向ブースト状態」を管理するステートクラス。
 /// 
 /// 主な担当機能：
-/// 1. 発動時に空中で一瞬ピタッと静止（PlayerMoverのAirBoostFreezeDuration秒・インスペクター調整可能）
-/// 2. 入力された8方向へ向けて、PlayerMoverのAirBoostSpeedで急激に加速！
-/// 3. 終了後はダッシュジャンプ状態へ移行
+/// 1. 発動時の一瞬の空中静止タメ動作
+/// 2. 入力された8方向への急激な加速突進
+/// 3. 被弾時の即時中断・ブースト慣性消去・通常空中への強制復帰
+/// 4. 正常終了後のダッシュジャンプ慣性への移行
 /// =========================================================================================
 /// </summary>
 public class PlayerAirBoostState : PlayerState
@@ -20,10 +21,10 @@ public class PlayerAirBoostState : PlayerState
     public PlayerAirBoostState(PlayerController player, PlayerStateMachine stateMachine, PlayerMover mover, IPlayerInput input)
         : base(player, stateMachine, mover, input) { }
 
+    // ブースト開始と方向決定
     public override void Enter()
     {
         base.Enter();
-        // ★インスペクターで設定した静止タメ時間を反映！
         timer = mover.AirBoostFreezeDuration;
         isBoosting = false;
 
@@ -38,43 +39,55 @@ public class PlayerAirBoostState : PlayerState
             boostDirection = new Vector2(mover.FacingDirection, 0f);
         }
 
-        // フェーズ1：空中で一瞬ピタッと完全静止（無重力）
         mover.StartHoverPhysics();
     }
 
+    // ブースト終了による重力復帰
     public override void Exit()
     {
         base.Exit();
         mover.StopHoverPhysics();
     }
 
+    // 更新ループと被弾中断制御
     public override void LogicUpdate()
     {
         base.LogicUpdate();
 
+        // 被弾時はブースト慣性を完全に消去して即座に通常空中へ戻る
+        if (mover.IsInRecovery)
+        {
+            player.AirborneState.IsDashJumping = false;
+            player.AirborneState.CurrentAirDashSpeed = 0f;
+            stateMachine.ChangeState(player.AirborneState);
+            return;
+        }
+
         timer -= Time.deltaTime;
 
-        // フェーズ1終了：静止から急加速開始！
+        // タメ終了後のブースト加速開始
         if (!isBoosting && timer <= 0f)
         {
             isBoosting = true;
-            // ★インスペクターで設定したブースト持続時間を反映！
             timer = mover.AirBoostDuration;
             if (boostDirection.x != 0) mover.FaceDirection(boostDirection.x);
         }
 
+        // 接地判定
         if (mover.IsGrounded)
         {
             stateMachine.ChangeState(player.GroundedState);
             return;
         }
 
+        // 壁ずり判定
         if (mover.IsWallSliding)
         {
             stateMachine.ChangeState(player.WallSlideState);
             return;
         }
 
+        // ブースト時間終了後の空中制御復帰
         if (isBoosting && timer <= 0f)
         {
             if (Mathf.Abs(boostDirection.x) > 0.1f)
@@ -86,13 +99,15 @@ public class PlayerAirBoostState : PlayerState
         }
     }
 
+    // ブースト速度の物理適用
     public override void PhysicsUpdate()
     {
         base.PhysicsUpdate();
 
+        if (mover.IsInRecovery) return;
+
         if (isBoosting)
         {
-            // ★インスペクターで設定したブースト速度を適用！
             mover.ApplyBoostVelocity(boostDirection * mover.AirBoostSpeed);
         }
     }

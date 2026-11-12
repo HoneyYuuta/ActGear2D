@@ -1,8 +1,21 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
 
+/// <summary>
+/// =========================================================================================
+/// 【クラスの役割・担当】
+/// Unity 6 Input Systemから直接キーボード・マウス・パッド入力を取得し、
+/// IPlayerInputインターフェースを実装してゲーム全体へ入力情報を提供するクラス。
+/// 
+/// 主な担当機能：
+/// 1. 左右・上下エイム入力の統合取得
+/// 2. 各種アクションボタン（ジャンプ・ダッシュ・攻撃・サブ攻撃）の押下・ホールド検知
+/// 3. メインギア（Q/Z）およびサブギア（E/C）の順送り・逆送り入力の個別管理
+/// =========================================================================================
+/// </summary>
 public class UnityPlayerInput : MonoBehaviour, IPlayerInput
 {
+    // 水平方向入力（-1.0f ～ 1.0f）
     public float MoveInput
     {
         get
@@ -29,6 +42,7 @@ public class UnityPlayerInput : MonoBehaviour, IPlayerInput
         }
     }
 
+    // 垂直方向入力（-1.0f ～ 1.0f）
     public float VerticalInput
     {
         get
@@ -55,23 +69,27 @@ public class UnityPlayerInput : MonoBehaviour, IPlayerInput
         }
     }
 
+    // ジャンプ押下
     public bool JumpPressed =>
         (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame) ||
         (Gamepad.current != null && (Gamepad.current.buttonSouth.wasPressedThisFrame || Gamepad.current.buttonEast.wasPressedThisFrame));
 
+    // ジャンプ長押し
     public bool JumpHeld =>
         (Keyboard.current != null && Keyboard.current.spaceKey.isPressed) ||
         (Gamepad.current != null && (Gamepad.current.buttonSouth.isPressed || Gamepad.current.buttonEast.isPressed));
 
+    // ダッシュ押下（LeftShiftに一本化）
     public bool DashPressed =>
-        (Keyboard.current != null && (Keyboard.current.leftShiftKey.wasPressedThisFrame || Keyboard.current.cKey.wasPressedThisFrame)) ||
+        (Keyboard.current != null && Keyboard.current.leftShiftKey.wasPressedThisFrame) ||
         (Gamepad.current != null && Gamepad.current.leftShoulder.wasPressedThisFrame);
 
+    // ダッシュ長押し（LeftShiftに一本化）
     public bool DashHeld =>
-        (Keyboard.current != null && (Keyboard.current.leftShiftKey.isPressed || Keyboard.current.cKey.isPressed)) ||
+        (Keyboard.current != null && Keyboard.current.leftShiftKey.isPressed) ||
         (Gamepad.current != null && Gamepad.current.leftShoulder.isPressed);
 
-    // メインギア切り替え (Qキー OR Lトリガー)
+    // メインギア切り替え順送り (Qキー / Lトリガー)
     public bool SwapGearPressed =>
         (Keyboard.current != null && Keyboard.current.qKey.wasPressedThisFrame) ||
         (Gamepad.current != null && Gamepad.current.leftTrigger.wasPressedThisFrame);
@@ -80,32 +98,34 @@ public class UnityPlayerInput : MonoBehaviour, IPlayerInput
     public bool SwapMainPrevPressed =>
         Keyboard.current != null && Keyboard.current.zKey.wasPressedThisFrame;
 
-    // ★サブギア切り替え (Eキー OR Rトリガー/ZR)
+    // サブギア切り替え順送り (Eキー / Rトリガー)
     public bool SwapSubGearPressed =>
         (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame) ||
         (Gamepad.current != null && Gamepad.current.rightTrigger.wasPressedThisFrame);
 
-    // ★サブギア逆送り (Cキー)
+    // サブギア逆送り (Cキー専用)
     public bool SwapSubPrevPressed =>
         Keyboard.current != null && Keyboard.current.cKey.wasPressedThisFrame;
 
-    // メイン攻撃 (Yボタン / J / X / 左クリック)
+    // メイン攻撃押下 (J / X / 左クリック / 西ボタン)
     public bool AttackPressed =>
         (Keyboard.current != null && (Keyboard.current.jKey.wasPressedThisFrame || Keyboard.current.xKey.wasPressedThisFrame)) ||
         (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) ||
         (Gamepad.current != null && Gamepad.current.buttonWest.wasPressedThisFrame);
 
+    // メイン攻撃長押し
     public bool AttackHeld =>
         (Keyboard.current != null && (Keyboard.current.jKey.isPressed || Keyboard.current.xKey.isPressed)) ||
         (Mouse.current != null && Mouse.current.leftButton.isPressed) ||
         (Gamepad.current != null && Gamepad.current.buttonWest.isPressed);
 
-    // サブ攻撃 (R1/右バンパー / 右クリック / K)
+    // サブ攻撃押下 (K / 右クリック / R1)
     public bool SubAttackPressed =>
         (Keyboard.current != null && Keyboard.current.kKey.wasPressedThisFrame) ||
         (Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame) ||
         (Gamepad.current != null && Gamepad.current.rightShoulder.wasPressedThisFrame);
 
+    // サブ攻撃長押し
     public bool SubAttackHeld =>
         (Keyboard.current != null && Keyboard.current.kKey.isPressed) ||
         (Mouse.current != null && Mouse.current.rightButton.isPressed) ||

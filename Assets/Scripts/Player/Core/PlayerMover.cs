@@ -11,7 +11,8 @@ using DG.Tweening;
 /// 1. 左右移動、可変ジャンプ、地上ダッシュ、壁アクション
 /// 2. 地上突進の超加速（最高速度26fまで加速）
 /// 3. 空中8方向ブースト、空中真横ダッシュ
-/// 4. 外部ステートからの要求に応じてダッシュやジャンプを遅延なく確実に実行する
+/// 4. 被弾ノックバック初速の付与およびノックバック中の可変ジャンプ誤爆防止（CutJump保護）
+/// 5. 外部ステートからの要求に応じたダッシュ・ジャンプの遅延なし実行
 /// =========================================================================================
 /// </summary>
 [RequireComponent(typeof(Rigidbody2D))]
@@ -86,8 +87,9 @@ public class PlayerMover : MonoBehaviour
     public int FacingDirection => transform.localScale.x > 0 ? 1 : -1;
     public bool IsPreparingAction { get; private set; }
     public bool IsInRecovery => recoveryTimer > 0f || knockbackTimer > 0f || dashStepTimer > 0f;
+    public bool IsKnockedBack => knockbackTimer > 0f;
 
-    // 各種コンポーネントの初期化と重力設定のメモ
+    // コンポーネント参照の取得と初期化
     void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
@@ -95,7 +97,7 @@ public class PlayerMover : MonoBehaviour
         defaultGravityScale = rb.gravityScale;
     }
 
-    // 装備ギアの性能数値を移動パラメータへ一括反映する
+    // 装備ギアのパラメータを反映
     public void ApplyGearStats(GearData gear)
     {
         moveSpeed = gear.moveSpeed;
@@ -109,7 +111,7 @@ public class PlayerMover : MonoBehaviour
         currentDashDelay = gear.dashStartupDelay;
     }
 
-    // 各種タイマーの毎フレーム減算処理
+    // 各種タイマーの減算更新
     public void UpdateTimers(float deltaTime)
     {
         if (wallKickTimer > 0f) wallKickTimer -= deltaTime;
@@ -129,27 +131,27 @@ public class PlayerMover : MonoBehaviour
         }
     }
 
-    // ホバー用の無重力浮遊を開始する
+    // ホバー用の無重力浮遊開始
     public void StartHoverPhysics()
     {
         rb.gravityScale = 0f;
         rb.linearVelocity = Vector2.zero;
     }
 
-    // ホバー中の8方向移動速度を適用する
+    // ホバー中の8方向移動速度の適用
     public void HoverMove(Vector2 direction)
     {
         rb.linearVelocity = direction.normalized * hoverMoveSpeed;
         if (direction.x != 0) FaceDirection(direction.x);
     }
 
-    // ホバーを終了し通常の重力に戻す
+    // ホバー終了による重力復帰
     public void StopHoverPhysics()
     {
         rb.gravityScale = defaultGravityScale;
     }
 
-    // 空中真横ダッシュを開始する
+    // 空中真横ダッシュの開始
     public void StartAirDashPhysics(float dir)
     {
         rb.gravityScale = 0f;
@@ -157,39 +159,39 @@ public class PlayerMover : MonoBehaviour
         FaceDirection(dir);
     }
 
-    // 空中ダッシュ中の速度を維持する
+    // 空中ダッシュ速度の維持
     public void MaintainAirDash(float dir)
     {
         rb.linearVelocity = new Vector2(dir * dashSpeed, 0f);
     }
 
-    // ブースト突進の速度を適用する
+    // 空中ブースト速度の適用
     public void ApplyBoostVelocity(Vector2 velocity)
     {
         rb.linearVelocity = velocity;
     }
 
-    // 地上突進の初期速度をセットする
+    // 地上突進の初期速度セット
     public void InitChargeDash()
     {
         CurrentChargeDashSpeed = chargeDashStartSpeed;
     }
 
-    // 地上突進の速度を時間経過で徐々に加速させる
+    // 地上突進の加速更新
     public void AccelerateChargeDash(float deltaTime, float dir)
     {
         CurrentChargeDashSpeed = Mathf.MoveTowards(CurrentChargeDashSpeed, chargeDashMaxSpeed, chargeDashAccelRate * deltaTime);
         rb.linearVelocity = new Vector2(dir * CurrentChargeDashSpeed, rb.linearVelocity.y);
     }
 
-    // 後隙硬直時間を設定し足を止める
+    // 後隙硬直の設定（接地時のみ水平速度をリセットし、空中では慣性・落下を維持）
     public void ApplyRecovery(float duration)
     {
         recoveryTimer = duration;
-        SetVelocityX(0f);
+        if (IsGrounded) SetVelocityX(0f);
     }
 
-    // 硬直タイマーを強制リセットして即座に行動可能にする
+    // 硬直の中断解除
     public void CancelRecovery()
     {
         recoveryTimer = 0f;
@@ -198,14 +200,14 @@ public class PlayerMover : MonoBehaviour
         isShoryukenAscending = false;
     }
 
-    // 被弾時のノックバック初速を与える
+    // 被弾ノックバック初速の付与
     public void ApplyKnockback(Vector2 force, float duration = 0.2f)
     {
         knockbackTimer = duration;
         rb.linearVelocity = force;
     }
 
-    // 指定時間だけ前方に一定速度で滑り込む
+    // ダッシュステップ速度の適用
     public void DashStep(float stepSpeed, float duration)
     {
         dashStepCurrentSpeed = stepSpeed;
@@ -213,7 +215,7 @@ public class PlayerMover : MonoBehaviour
         rb.linearVelocity = new Vector2(FacingDirection * stepSpeed, rb.linearVelocity.y);
     }
 
-    // 上空へ打ち上がる昇竜拳物理を実行する
+    // 昇竜拳による上空跳躍
     public void LaunchShoryuken(float upwardForce, float forwardForce)
     {
         recoveryTimer = 0f;
@@ -222,17 +224,17 @@ public class PlayerMover : MonoBehaviour
         rb.linearVelocity = new Vector2(FacingDirection * forwardForce, upwardForce);
     }
 
-    // ジャンプボタン離し時に上昇速度をカットする
+    // ジャンプボタン離し時の上昇速度カット（ノックバック中および昇竜中は保護）
     public void CutJump()
     {
-        if (isShoryukenAscending) return;
+        if (isShoryukenAscending || IsInRecovery) return;
         if (rb.linearVelocity.y > 0)
         {
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, 0f);
         }
     }
 
-    // 接地および左右の壁接触をBoxCastで判定する
+    // 接地および壁接触の衝突判定
     public void CheckCollisions(float inputDirection)
     {
         Bounds bounds = col.bounds;
@@ -253,7 +255,7 @@ public class PlayerMover : MonoBehaviour
         IsWallSliding = !IsGrounded && (WallDirection != 0) && isPushingWall && rb.linearVelocity.y < 0;
     }
 
-    // 水平方向への通常移動速度を適用する
+    // 地上通常移動
     public void Move(float direction)
     {
         if (IsPreparingAction || IsInRecovery) return;
@@ -261,13 +263,13 @@ public class PlayerMover : MonoBehaviour
         FaceDirection(direction);
     }
 
-    // 物理エンジンの水平速度を直接設定する
+    // 水平速度の直接設定
     public void SetVelocityX(float vx)
     {
         rb.linearVelocity = new Vector2(vx, rb.linearVelocity.y);
     }
 
-    // 壁ずり落ち中の最大落下速度を制限する
+    // 壁ずり落ち時の最大落下速度制限
     public void ApplyWallSlide()
     {
         if (rb.linearVelocity.y < wallSlideSpeed)
@@ -276,7 +278,7 @@ public class PlayerMover : MonoBehaviour
         }
     }
 
-    // 通常ジャンプを実行する
+    // 通常ジャンプの実行
     public void Jump(Action onJumpLaunched = null)
     {
         if (IsInRecovery) return;
@@ -303,13 +305,13 @@ public class PlayerMover : MonoBehaviour
             });
     }
 
-    // 上方向へのジャンプ初速を与える
+    // ジャンプ初速の適用
     private void ExecuteJumpPhysics()
     {
         rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
     }
 
-    // ダッシュの予備動作を開始し、タメ時間後に確実に発進コールバックを呼ぶ
+    // ダッシュの予備動作と発進
     public void PrepareDash(Action onDashLaunched)
     {
         if (currentDashDelay <= 0f)
@@ -332,7 +334,7 @@ public class PlayerMover : MonoBehaviour
             });
     }
 
-    // 壁を蹴って斜め上方向へ跳び上がる
+    // 壁蹴りジャンプ
     public void WallJump(bool isDashKick)
     {
         int kickDir = -WallDirection;
@@ -344,7 +346,7 @@ public class PlayerMover : MonoBehaviour
         wallKickTimer = wallKickLockTime;
     }
 
-    // キャラクタースプライトの向きを左右反転させる
+    // キャラクタースプライトの向き制御
     public void FaceDirection(float direction)
     {
         if (direction != 0 && !IsPreparingAction && !IsInRecovery)
@@ -353,13 +355,13 @@ public class PlayerMover : MonoBehaviour
         }
     }
 
-    // ダッシュ中フラグを設定する
+    // ダッシュ状態フラグの設定
     public void SetIsDashing(bool dashing)
     {
         IsDashing = dashing;
     }
 
-    // エディタ上で接地判定のボックスを可視化表示する
+    // 接地判定ギズモの描画
     private void OnDrawGizmosSelected()
     {
         if (col == null) col = GetComponent<Collider2D>();

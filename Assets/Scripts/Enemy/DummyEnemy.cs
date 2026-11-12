@@ -5,8 +5,11 @@ using DG.Tweening;
 /// =========================================================================================
 /// 【クラスの役割・担当】
 /// テスト用のサンドバッグ敵。
-/// プレイヤーとの接触ダメージ判定において「isContactDamage: true」を通知し、
-/// ホバー中の接触無敵が正常に機能するようにする。
+/// 
+/// 主な担当機能：
+/// 1. プレイヤーへの接触ダメージ通知（接触ダメージ無効化パッシブ対応）
+/// 2. 被弾時の白フラッシュ、微振動、ヒットストップ演出
+/// 3. 接触ダメージ値（ContactDamage）の外部公開
 /// =========================================================================================
 /// </summary>
 [RequireComponent(typeof(SpriteRenderer))]
@@ -14,7 +17,7 @@ using DG.Tweening;
 public class DummyEnemy : MonoBehaviour
 {
     [Header("ステータス")]
-    [SerializeField] private int maxHp = 3;
+    [SerializeField] private int maxHp = 20;
     [SerializeField] private int contactDamage = 2;
     [SerializeField] private float invincibleDuration = 0.05f;
 
@@ -27,6 +30,9 @@ public class DummyEnemy : MonoBehaviour
     private Color originalColor;
     private float invincibleTimer = 0f;
 
+    public int ContactDamage => contactDamage;
+
+    // コンポーネント参照の取得と初期化
     void Awake()
     {
         sr = GetComponent<SpriteRenderer>();
@@ -34,6 +40,7 @@ public class DummyEnemy : MonoBehaviour
         currentHp = maxHp;
     }
 
+    // 無敵タイマーの減算
     void Update()
     {
         if (invincibleTimer > 0f)
@@ -42,6 +49,7 @@ public class DummyEnemy : MonoBehaviour
         }
     }
 
+    // 被弾ダメージ処理と演出
     public void TakeDamage(int damage, float hitStop = -1f)
     {
         if (invincibleTimer > 0f || currentHp <= 0) return;
@@ -66,6 +74,7 @@ public class DummyEnemy : MonoBehaviour
         }
     }
 
+    // 被弾時の白フラッシュ演出
     private void PlayWhiteFlash()
     {
         sr.DOKill();
@@ -73,6 +82,7 @@ public class DummyEnemy : MonoBehaviour
         sr.DOColor(originalColor, 0.06f).SetUpdate(true);
     }
 
+    // 撃破演出と消滅
     private void Die()
     {
         GameSessionData.EnemiesDefeated++;
@@ -82,25 +92,24 @@ public class DummyEnemy : MonoBehaviour
         });
     }
 
+    // 物理接触時のプレイヤーダメージ判定
     void OnCollisionStay2D(Collision2D collision)
     {
         CheckPlayerContact(collision.gameObject);
     }
 
+    // トリガー接触時のプレイヤーダメージ判定
     void OnTriggerStay2D(Collider2D other)
     {
         CheckPlayerContact(other.gameObject);
     }
 
-    /// <summary>
-    /// ★プレイヤーとの接触時に「isContactDamage: true」を渡してダメージ判定！
-    /// </summary>
+    // プレイヤーへの接触ダメージ通知
     private void CheckPlayerContact(GameObject target)
     {
         var playerHealth = target.GetComponent<PlayerHealth>();
         if (playerHealth != null)
         {
-            // 第3引数に true を渡すことで、ホバー中は無敵でスルーされる！
             playerHealth.TakeDamage(contactDamage, transform.position, isContactDamage: true);
         }
     }

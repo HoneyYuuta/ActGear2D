@@ -6,15 +6,15 @@ using UnityEngine;
 /// バランス×バランス同名特化アビリティ「空中ホバー状態」を管理するステートクラス。
 /// 
 /// 主な担当機能：
-/// 1. 重力をゼロにして、W/A/S/Dやスティックによる8方向滑空飛行を可能にする
-/// 2. 敵との接触ダメージを完全無効化し、体当たりオーラ（HoverAura）を展開
-/// 3. ★トグル解除：空中で再度ジャンプボタンを押すか、時間切れでホバー終了
-/// 4. ★ギア切り替え解除：メインやサブが切り替わったら即座にホバー解除
+/// 1. 重力ゼロでの8方向滑空飛行
+/// 2. 敵との接触ダメージ完全無効化および体当たりオーラ展開
+/// 3. 被弾時（敵弾等）の即時中断・通常空中への復帰
+/// 4. トグル解除（ジャンプ再入力・時間切れ）およびギア切り替え解除
 /// =========================================================================================
 /// </summary>
 public class PlayerHoverState : PlayerState
 {
-    private float maxHoverDuration = 2.5f; // 最大ホバー時間（秒）
+    private float maxHoverDuration = 2.5f;
     private float hoverTimer = 0f;
 
     private PlayerHealth playerHealth;
@@ -29,21 +29,19 @@ public class PlayerHoverState : PlayerState
         gearManager = player.GetComponent<GearManager>();
     }
 
+    // ホバー開始処理
     public override void Enter()
     {
         base.Enter();
         hoverTimer = maxHoverDuration;
 
-        // 重力をゼロにして空中で滞空
         mover.StartHoverPhysics();
 
-        // 接触ダメージを完全無効化
         if (playerHealth != null) playerHealth.IsContactDamageImmune = true;
-
-        // 体当たりオーラを展開
         if (hoverAura != null) hoverAura.ActivateAura();
     }
 
+    // ホバー終了処理
     public override void Exit()
     {
         base.Exit();
@@ -54,34 +52,44 @@ public class PlayerHoverState : PlayerState
         if (hoverAura != null) hoverAura.DeactivateAura();
     }
 
+    // 毎フレームの状態遷移および入力検知
     public override void LogicUpdate()
     {
         base.LogicUpdate();
 
+        // 敵の弾などに被弾した場合はホバーを中断して通常空中に戻る
+        if (mover.IsInRecovery)
+        {
+            player.AirborneState.IsDashJumping = false;
+            player.AirborneState.CurrentAirDashSpeed = 0f;
+            stateMachine.ChangeState(player.AirborneState);
+            return;
+        }
+
         hoverTimer -= Time.deltaTime;
 
-        // 1. 着地したら地上ステートへ
+        // 接地判定
         if (mover.IsGrounded)
         {
             stateMachine.ChangeState(player.GroundedState);
             return;
         }
 
-        // 2. 壁ずり落ちに入ったら壁ずりステートへ
+        // 壁ずり判定
         if (mover.IsWallSliding)
         {
             stateMachine.ChangeState(player.WallSlideState);
             return;
         }
 
-        // 3. ★ギアが切り替わったら（バランス×バランスでなくなったら）即時解除！
+        // ギア切り替えによる解除判定
         if (!IsBalanceDoubleEquipped())
         {
             stateMachine.ChangeState(player.AirborneState);
             return;
         }
 
-        // 4. ★トグル解除：もう一度ジャンプボタンを押す、または時間切れで解除！
+        // ジャンプ再入力または時間切れによるトグル解除
         if (input.JumpPressed || hoverTimer <= 0f)
         {
             stateMachine.ChangeState(player.AirborneState);
@@ -89,17 +97,20 @@ public class PlayerHoverState : PlayerState
         }
     }
 
+    // バランス×バランス装備判定
     private bool IsBalanceDoubleEquipped()
     {
         if (gearManager == null || gearManager.CurrentMainGear == null || gearManager.CurrentSubGear == null) return false;
         return gearManager.CurrentMainGear.gearType == GearType.Balance && gearManager.CurrentSubGear.gearType == GearType.Balance;
     }
 
+    // 8方向移動物理更新
     public override void PhysicsUpdate()
     {
         base.PhysicsUpdate();
 
-        // 8方向移動
+        if (mover.IsInRecovery) return;
+
         Vector2 dir = new Vector2(input.MoveInput, input.VerticalInput);
         mover.HoverMove(dir);
     }

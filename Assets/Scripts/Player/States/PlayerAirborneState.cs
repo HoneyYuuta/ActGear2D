@@ -3,14 +3,14 @@ using UnityEngine;
 /// <summary>
 /// =========================================================================================
 /// 【クラスの役割・担当】
-/// 空中状態における通常滞空・ダッシュジャンプ慣性・各種サブギア空中アビリティ遷移を統括。
+/// 空中状態における通常滞空・ダッシュジャンプ慣性・各種サブギア空中アビリティ遷移を統括するクラス。
 /// 
 /// 主な担当機能：
-/// 1. 着地または壁ずりで空中行動回数を全回復する
-/// 2. ★超速度引き継ぎ（CurrentAirDashSpeed）：
-///    アーマーの地上突進から跳んだ場合、その猛烈な突進速度（最大26f！）を空中でそのまま維持！
-/// 3. ダッシュジャンプ中はホバー・2段行動・ブーストを安全に禁止
-/// 4. バランス×バランスのホバー、ファイターの空中2段、アーマーの空中ブーストへの遷移
+/// 1. 着地または壁ずりによる空中行動回数の全回復
+/// 2. ダッシュジャンプ速度の維持および被弾時のダッシュ慣性完全消去
+/// 3. ノックバック硬直中の空中操作ガード（吹っ飛び慣性の保護）
+/// 4. 可変ジャンプ入力検知
+/// 5. シナジーに応じたホバー・空中2段・空中ブーストへの遷移
 /// =========================================================================================
 /// </summary>
 public class PlayerAirborneState : PlayerState
@@ -18,7 +18,7 @@ public class PlayerAirborneState : PlayerState
     public bool IsDashJumping { get; set; }
     public bool HasUsedAirAction { get; set; } = false;
 
-    // ★空中で維持するダッシュジャンプ速度（地上突進の超スピードを引き継ぐ変数！）
+    // 空中で維持するダッシュジャンプ速度
     public float CurrentAirDashSpeed { get; set; }
 
     private GearManager gearManager;
@@ -38,11 +38,19 @@ public class PlayerAirborneState : PlayerState
         }
     }
 
+    // 空中での状態遷移およびアクション入力検知
     public override void LogicUpdate()
     {
         base.LogicUpdate();
 
-        // 1. 着地判定（着地したら回数回復 ＆ ダッシュジャンプ終了）
+        // 被弾ノックバック中はダッシュ慣性を即座にリセット
+        if (mover.IsInRecovery)
+        {
+            IsDashJumping = false;
+            CurrentAirDashSpeed = 0f;
+        }
+
+        // 1. 着地判定
         if (mover.CurrentVelocityY <= 0.01f && mover.IsGrounded)
         {
             IsDashJumping = false;
@@ -57,7 +65,7 @@ public class PlayerAirborneState : PlayerState
             bool isDashKick = input.DashHeld;
             mover.WallJump(isDashKick);
             IsDashJumping = isDashKick;
-            CurrentAirDashSpeed = mover.DashSpeed; // 壁蹴り時は通常ダッシュ速度
+            CurrentAirDashSpeed = mover.DashSpeed;
             HasUsedAirAction = false;
             return;
         }
@@ -70,26 +78,32 @@ public class PlayerAirborneState : PlayerState
             return;
         }
 
-        // =============================================================================
-        // サブギア・空中特殊アクション判定（ダッシュジャンプ中は不可）
-        // =============================================================================
-        if (!IsDashJumping && !HasUsedAirAction && mover.WallDirection == 0)
+        // サブギア特殊空中アクション判定
+        if (!HasUsedAirAction && mover.WallDirection == 0)
         {
-            // ① バランス × バランス：空中ホバー
-            if (IsSynergy(GearType.Balance, GearType.Balance) && input.JumpPressed)
+            // ① バランス × バランス：空中ホバー（※ダッシュジャンプ中は不可）
+            if (!IsDashJumping && IsSynergy(GearType.Balance, GearType.Balance) && input.JumpPressed)
             {
                 HasUsedAirAction = true;
                 stateMachine.ChangeState(player.HoverState);
                 return;
             }
 
-            // ② ファイター × バランス：空中2段ジャンプ または 空中ダッシュ
+            // ② ファイター × バランス：空中2段ジャンプ または 空中ダッシュ（★ダッシュジャンプ中も2段ダッシュジャンプ可能！）
             if (IsSynergy(GearType.Fighter, GearType.Balance))
             {
                 if (input.JumpPressed)
                 {
                     HasUsedAirAction = true;
                     mover.Jump();
+
+                    // ダッシュジャンプ中、またはダッシュキー長押し中なら2段目もダッシュ慣性を維持！
+                    if (IsDashJumping || input.DashHeld)
+                    {
+                        IsDashJumping = true;
+                        if (CurrentAirDashSpeed <= 0f) CurrentAirDashSpeed = mover.DashSpeed;
+                    }
+
                     return;
                 }
                 if (input.DashPressed)
@@ -100,8 +114,8 @@ public class PlayerAirborneState : PlayerState
                 }
             }
 
-            // ③ アーマー × バランス：空中8方向ブースト
-            if (IsSynergy(GearType.Armor, GearType.Balance))
+            // ③ アーマー × バランス：空中8方向ブースト（※ダッシュジャンプ中は不可）
+            if (!IsDashJumping && IsSynergy(GearType.Armor, GearType.Balance))
             {
                 if (input.DashPressed || input.JumpPressed)
                 {
@@ -112,31 +126,33 @@ public class PlayerAirborneState : PlayerState
             }
         }
 
-        // 可変ジャンプ
+        // 可変ジャンプ制御
         if (!input.JumpHeld)
         {
             mover.CutJump();
         }
     }
 
+    // 特定のギア組み合わせ判定
     private bool IsSynergy(GearType main, GearType sub)
     {
         if (gearManager == null || gearManager.CurrentMainGear == null || gearManager.CurrentSubGear == null) return false;
         return gearManager.CurrentMainGear.gearType == main && gearManager.CurrentSubGear.gearType == sub;
     }
 
+    // 空中での移動物理制御（攻撃中・後隙中でも自由に移動＆左右振り向き可能）
     public override void PhysicsUpdate()
     {
         base.PhysicsUpdate();
 
-        if (mover.IsWallKickLocked) return;
+        // 壁蹴り直後または被弾ノックバック中のみ空中操作による速度上書きを防止
+        if (mover.IsWallKickLocked || mover.IsKnockedBack) return;
 
-        // ★ダッシュジャンプ中の空中制御
+        // ダッシュジャンプ中の空中制御
         if (IsDashJumping)
         {
             if (input.MoveInput != 0)
             {
-                // 固定のDashSpeedではなく、引き継いだ超突進スピードを適用！
                 float speedToUse = CurrentAirDashSpeed > 0f ? CurrentAirDashSpeed : mover.DashSpeed;
                 mover.SetVelocityX(input.MoveInput * speedToUse);
                 mover.FaceDirection(input.MoveInput);
@@ -148,7 +164,12 @@ public class PlayerAirborneState : PlayerState
         }
         else
         {
-            mover.Move(input.MoveInput);
+            // 通常ジャンプ中の空中制御（攻撃中・後隙中問わず自由に振り向き＆移動）
+            mover.SetVelocityX(input.MoveInput * mover.MoveSpeed);
+            if (input.MoveInput != 0)
+            {
+                mover.FaceDirection(input.MoveInput);
+            }
         }
     }
 }

@@ -5,12 +5,14 @@ using DG.Tweening;
 /// <summary>
 /// =========================================================================================
 /// 【クラスの役割・担当】
-/// 1面ボスの行動・被弾・撃破演出を管理するクラス。
+/// 1面ボスの行動・被弾・接触ダメージ・撃破演出を管理するクラス。
 /// 
 /// 主な担当機能：
-/// 1. プレイヤーへの大ジャンプ踏みつけ ＆ 敵専用弾（EnemyBullet）の発射
-/// 2. ★撃ち主情報の付与：弾を発射する際、自分自身（transform）を弾に渡す
-/// 3. ★攻撃行動フラグ（IsAttackingAction）：空中にいる時や弾発射時は攻撃中とみなし、ジャスト回避の対象にする
+/// 1. プレイヤーへの大ジャンプ踏みつけおよび敵専用弾の発射
+/// 2. プレイヤーとの物理押し合い自動無効化（地面には立ちつつ、プレイヤーによる押し出しを防止）
+/// 3. 接触ダメージ判定（ソリッド・トリガー両対応）
+/// 4. 弾発射時の撃ち主情報の付与
+/// 5. 被弾時の演出およびボス撃破通知
 /// =========================================================================================
 /// </summary>
 [RequireComponent(typeof(Rigidbody2D))]
@@ -21,6 +23,7 @@ public class SimpleBoss : MonoBehaviour
     [Header("ボスステータス")]
     [SerializeField] private int maxHp = 20;
     [SerializeField] private float actionInterval = 2.5f;
+    [SerializeField] private int contactDamage = 3;
 
     [Header("攻撃用パーツ")]
     [SerializeField] private GameObject enemyBulletPrefab;
@@ -36,12 +39,12 @@ public class SimpleBoss : MonoBehaviour
     private Transform playerTransform;
 
     public static event Action OnBossDefeated;
+    public int ContactDamage => contactDamage;
 
-    /// <summary>
-    /// ★ボスが現在攻撃行動中かどうか（ジャスト回避の対象判定用：空中にいる時は踏みつけ攻撃中とみなす）
-    /// </summary>
+    // ボスが現在攻撃行動中かどうかの判定（空中にいる時は踏みつけ攻撃とみなす）
     public bool IsAttackingAction => Mathf.Abs(rb.linearVelocity.y) > 0.5f;
 
+    // コンポーネント参照の取得と初期化
     void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
@@ -52,19 +55,43 @@ public class SimpleBoss : MonoBehaviour
         rb.constraints = RigidbodyConstraints2D.FreezeRotation;
     }
 
+    // プレイヤー参照取得と押し合い無効化の設定
     void Start()
     {
         var player = FindFirstObjectByType<PlayerController>();
-        if (player != null) playerTransform = player.transform;
+        if (player != null)
+        {
+            playerTransform = player.transform;
+            IgnorePlayerSolidCollision(player.gameObject);
+        }
     }
 
+    // プレイヤーのソリッドコライダーとの物理押し合いを無効化する
+    private void IgnorePlayerSolidCollision(GameObject playerObj)
+    {
+        var playerCols = playerObj.GetComponentsInChildren<Collider2D>();
+        var myCols = GetComponentsInChildren<Collider2D>();
+
+        foreach (var pCol in playerCols)
+        {
+            foreach (var mCol in myCols)
+            {
+                if (!pCol.isTrigger && !mCol.isTrigger)
+                {
+                    Physics2D.IgnoreCollision(pCol, mCol, true);
+                }
+            }
+        }
+    }
+
+    // ボスの戦闘行動開始
     public void ActivateBoss()
     {
         isActivated = true;
         actionTimer = 1.0f;
-        Debug.Log("【BOSS WARNING!】ボスが戦闘態勢に入りました！");
     }
 
+    // 行動AIループとプレイヤー追従向き制御
     void Update()
     {
         if (!isActivated || currentHp <= 0) return;
@@ -83,6 +110,7 @@ public class SimpleBoss : MonoBehaviour
         }
     }
 
+    // 行動のランダム選択
     private void DecideAction()
     {
         if (UnityEngine.Random.value > 0.5f)
@@ -95,6 +123,7 @@ public class SimpleBoss : MonoBehaviour
         }
     }
 
+    // 大ジャンプ踏みつけ攻撃
     private void JumpAttack()
     {
         if (playerTransform == null) return;
@@ -102,6 +131,7 @@ public class SimpleBoss : MonoBehaviour
         rb.linearVelocity = new Vector2(dir * 5f, 12f);
     }
 
+    // 敵弾発射攻撃
     private void ShootAttack()
     {
         if (enemyBulletPrefab == null) return;
@@ -113,11 +143,11 @@ public class SimpleBoss : MonoBehaviour
         if (bullet != null && playerTransform != null)
         {
             Vector2 dir = (playerTransform.position - spawnPos).normalized;
-            // ★弾に自分自身（transform）を渡す！
-            bullet.Launch(dir, this.transform);
+            bullet.Launch(dir, transform);
         }
     }
 
+    // 被弾ダメージ処理
     public void TakeDamage(int damage, float hitStop = 0.08f)
     {
         if (!isActivated || currentHp <= 0) return;
@@ -132,20 +162,18 @@ public class SimpleBoss : MonoBehaviour
         transform.DOKill(complete: true);
         transform.DOShakePosition(0.08f, 0.2f, 20).SetUpdate(true);
 
-        Debug.Log($"【ボス被弾！】残りHP: {currentHp}/{maxHp}");
-
         if (currentHp <= 0)
         {
             Die();
         }
     }
 
+    // 撃破演出と消滅
     private void Die()
     {
         isActivated = false;
         rb.linearVelocity = Vector2.zero;
 
-        Debug.Log("【ボス撃破！！！】");
         OnBossDefeated?.Invoke();
 
         Sequence dieSeq = DOTween.Sequence();
@@ -153,5 +181,27 @@ public class SimpleBoss : MonoBehaviour
               .Append(sr.DOColor(Color.red, 0.1f))
               .Append(transform.DOScale(Vector3.zero, 0.5f).SetEase(Ease.InBack))
               .OnComplete(() => Destroy(gameObject));
+    }
+
+    // 物理衝突時の接触ダメージ判定
+    void OnCollisionStay2D(Collision2D collision)
+    {
+        CheckPlayerContact(collision.gameObject);
+    }
+
+    // トリガー接触時の接触ダメージ判定
+    void OnTriggerStay2D(Collider2D other)
+    {
+        CheckPlayerContact(other.gameObject);
+    }
+
+    // プレイヤーへの接触ダメージ通知
+    private void CheckPlayerContact(GameObject target)
+    {
+        var playerHealth = target.GetComponent<PlayerHealth>();
+        if (playerHealth != null)
+        {
+            playerHealth.TakeDamage(contactDamage, transform.position, isContactDamage: true);
+        }
     }
 }

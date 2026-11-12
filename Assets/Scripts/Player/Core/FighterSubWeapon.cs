@@ -9,8 +9,9 @@ using DG.Tweening;
 /// 主な担当機能：
 /// 1. 左拳突き出しモーション（Fighter_SubAttack）と気功弾発射の完全同期
 /// 2. ノンチャージ掌打、セミ（高速小弾）、フル（低速大弾）、赤チャージ（闘気バフ）の統括
-/// 3. ★サブバランスパッシブ連携：サブがバランスならチャージ時間が20%短縮！
-/// 4. 先行入力（Input Buffer）対応 ＆ ギアチェンジ(L2)キャンセル対応
+/// 3. サブバランスパッシブ連携（チャージ短縮）
+/// 4. 先行入力対応およびギアチェンジキャンセル対応
+/// 5. アクション中判定プロパティ（IsAttacking）の外部公開
 /// =========================================================================================
 /// </summary>
 public class FighterSubWeapon : MonoBehaviour
@@ -19,7 +20,7 @@ public class FighterSubWeapon : MonoBehaviour
     [SerializeField] private string subAttackAnimName = "Fighter_SubAttack";
     [SerializeField] private float actionDuration = 0.35f;
 
-    [Header("気功弾プレハブ ＆ 発射タイミング")]
+    [Header("気功弾プレハブおよび発射タイミング")]
     [SerializeField] private GameObject kiBulletPrefab;
     [SerializeField] private Transform firePoint;
     [SerializeField] private float shootDelay = 0.08f;
@@ -59,6 +60,9 @@ public class FighterSubWeapon : MonoBehaviour
     private Tween shootDelayTween;
     private Color originalFistLColor = Color.white;
 
+    public bool IsAttacking => isHoldingPose;
+
+    // コンポーネント参照の取得
     void Awake()
     {
         playerInput = GetComponentInParent<IPlayerInput>();
@@ -84,11 +88,13 @@ public class FighterSubWeapon : MonoBehaviour
         }
     }
 
+    // オブジェクト無効化時にチャージをリセット
     void OnDisable()
     {
         ResetCharge();
     }
 
+    // 毎フレームの入力検知とポーズ管理
     void Update()
     {
         if (bufferTimer > 0f)
@@ -122,15 +128,12 @@ public class FighterSubWeapon : MonoBehaviour
             return;
         }
 
-        // サブ攻撃チャージ処理
+        // サブ攻撃のチャージ処理
         if (playerInput.SubAttackHeld)
         {
             isCharging = true;
-
-            // ★重要：GearManagerからチャージ倍率を取得（サブがバランスなら1.25倍速で溜まる！）
             float chargeMultiplier = (gearManager != null) ? gearManager.ChargeSpeedMultiplier : 1.0f;
             chargeTimer += Time.deltaTime * chargeMultiplier;
-
             UpdateChargeLevel();
         }
         else
@@ -143,6 +146,7 @@ public class FighterSubWeapon : MonoBehaviour
         }
     }
 
+    // チャージレベルの判定
     private void UpdateChargeLevel()
     {
         bool canUseStrongCharge = (gearManager != null && gearManager.CurrentSubGear != null && gearManager.CurrentSubGear.gearType == GearType.Armor);
@@ -162,6 +166,7 @@ public class FighterSubWeapon : MonoBehaviour
         UpdateGlowColor();
     }
 
+    // 左拳の発光色更新
     private void UpdateGlowColor()
     {
         if (fistLSr == null) return;
@@ -192,6 +197,7 @@ public class FighterSubWeapon : MonoBehaviour
         }
     }
 
+    // チャージ段階に応じたサブ攻撃の実行
     private void ExecuteSubAttack()
     {
         float dir = mover != null ? mover.FacingDirection : 1f;
@@ -230,6 +236,7 @@ public class FighterSubWeapon : MonoBehaviour
         }
     }
 
+    // 近接掌打の実行
     private void ExecutePalmStrike(float dir)
     {
         if (hitboxL != null)
@@ -246,6 +253,7 @@ public class FighterSubWeapon : MonoBehaviour
         }
     }
 
+    // 気功弾の生成と発射
     private void ShootKiBullet(bool isFullCharge)
     {
         if (kiBulletPrefab == null) return;
@@ -266,10 +274,9 @@ public class FighterSubWeapon : MonoBehaviour
         }
     }
 
+    // 闘気覚醒バフの付与
     private void ActivateFightingAuraBuff()
     {
-        Debug.Log("【闘気覚醒！】拳が紅蓮の闘気を纏い、全攻撃に爆発が付与された！");
-
         if (fighterCombat != null)
         {
             fighterCombat.ActivateAuraBuff(buffDuration);
@@ -281,12 +288,14 @@ public class FighterSubWeapon : MonoBehaviour
         }
     }
 
+    // ポーズ拘束時間の開始
     private void StartHoldingPose(float duration)
     {
         isHoldingPose = true;
         holdTimer = duration;
     }
 
+    // 待機姿勢への復帰
     private void ReturnToIdle()
     {
         isHoldingPose = false;
@@ -297,6 +306,7 @@ public class FighterSubWeapon : MonoBehaviour
         }
     }
 
+    // サブ攻撃の中断処理
     public void CancelSubAttack()
     {
         shootDelayTween?.Kill();
@@ -311,6 +321,7 @@ public class FighterSubWeapon : MonoBehaviour
         }
     }
 
+    // チャージタイマーのリセット
     private void ResetCharge()
     {
         isCharging = false;

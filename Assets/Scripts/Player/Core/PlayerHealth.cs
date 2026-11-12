@@ -6,15 +6,19 @@ using DG.Tweening;
 /// <summary>
 /// =========================================================================================
 /// 【クラスの役割・担当】
-/// プレイヤーのHP管理・被弾リアクション・無敵時間・リスポーン・ジャスト見切りを統括。
+/// プレイヤーのHP管理・被弾リアクション・無敵時間・リスポーン・ジャスト見切りを統括するクラス。
 /// 
 /// 主な担当機能：
 /// 1. HPの増減と死亡判定、HUDへの通知
 /// 2. 被弾時のノックバックと点滅無敵時間
-/// 3. アーマー×アーマー同名特化シナジー：
-///    ・常時スーパーアーマー（どんな被弾でも一切ノックバックしない！）
-///    ・被ダメージ25%軽減（切り捨て計算で確実に小ダメージも軽減！）
-/// 4. ジャスト見切り判定（justEvadeTimer）
+/// 3. スーパーアーマーの統合判定（HasSuperArmor）：
+///    ・アーマー×アーマー：常時スーパーアーマー
+///    ・バランス×アーマー：移動時スーパーアーマー（地上歩行・ダッシュ中・空中左右入力中）
+///    ・ファイター×アーマー：全攻撃モーション中スーパーアーマー（メイン格闘・チャージ技・ダッシュ攻撃・サブ攻撃）
+/// 4. 無敵解除時の重なり即時検知（CheckOverlappingDamage）：
+///    ・敵の体内に留まって棒立ちしていても、無敵が切れた瞬間に確実に連続ダメージを受ける
+/// 5. アーマー×アーマー時の被ダメージ軽減
+/// 6. ジャスト見切り判定（justEvadeTimer）
 /// =========================================================================================
 /// </summary>
 public class PlayerHealth : MonoBehaviour
@@ -31,7 +35,9 @@ public class PlayerHealth : MonoBehaviour
 
     private PlayerMover mover;
     private FighterCombat fighterCombat;
+    private FighterSubWeapon fighterSubWeapon;
     private GearManager gearManager;
+    private IPlayerInput playerInput;
     private SpriteRenderer[] allRenderers;
     private Coroutine invincibilityCoroutine;
 
@@ -47,24 +53,26 @@ public class PlayerHealth : MonoBehaviour
     public bool IsContactDamageImmune { get; set; } = false;
     public bool IsSuperArmor { get; set; } = false;
 
-    // コンポーネントの初期化とHPの初期値設定
+    // コンポーネント参照の取得とHP初期値の設定
     void Awake()
     {
         mover = GetComponent<PlayerMover>();
         fighterCombat = GetComponentInChildren<FighterCombat>();
+        fighterSubWeapon = GetComponentInChildren<FighterSubWeapon>();
         gearManager = GetComponent<GearManager>();
+        playerInput = GetComponent<IPlayerInput>();
         allRenderers = GetComponentsInChildren<SpriteRenderer>();
         currentHp = maxHp;
     }
 
-    // 開始位置の記録と初期HPの通知
+    // スポーン位置の記録と初期HP通知
     void Start()
     {
         spawnPosition = transform.position;
         OnHpChanged?.Invoke(currentHp, maxHp);
     }
 
-    // 見切りタイマーの毎フレーム減算
+    // 見切りタイマーの減算
     void Update()
     {
         if (justEvadeTimer > 0f)
@@ -73,19 +81,19 @@ public class PlayerHealth : MonoBehaviour
         }
     }
 
-    // ステップ開始時に指定時間だけ見切り受付を開始する
+    // ステップ開始時の見切り受付開始
     public void TriggerJustEvadeWindow(float duration = 0.18f)
     {
         justEvadeTimer = duration;
     }
 
-    // ダッシュ攻撃やステップ終了時に見切り受付を終了する
+    // 見切り受付の中断
     public void CancelJustEvadeWindow()
     {
         justEvadeTimer = 0f;
     }
 
-    // 敵の弾に当たった際に見切り成否を判定して処理する
+    // 敵弾命中時の見切り判定
     public void HandleIncomingBullet(EnemyBullet bullet, int damage, Vector2 hitPos)
     {
         if (IsJustEvadeActive)
@@ -104,7 +112,7 @@ public class PlayerHealth : MonoBehaviour
         Destroy(bullet.gameObject);
     }
 
-    // 被弾ダメージの計算、アーマー軽減、無敵時間および死亡処理を行う
+    // 被弾ダメージの計算とノックバック・無敵付与
     public void TakeDamage(int damage, Vector2 hitSourcePos, bool isContactDamage = false)
     {
         if (isContactDamage && IsContactDamageImmune) return;
@@ -122,7 +130,7 @@ public class PlayerHealth : MonoBehaviour
 
         if (isInvincible || currentHp <= 0) return;
 
-        // アーマー×アーマー同名特化なら、被ダメージを25%軽減（切り捨てで確実にカット、最低1ダメージ）
+        // アーマー×アーマー時は被ダメージを軽減
         if (gearManager != null && gearManager.IsSynergy(GearType.Armor, GearType.Armor))
         {
             damage = Mathf.Max(1, Mathf.FloorToInt(damage * damageReduction));
@@ -141,8 +149,8 @@ public class PlayerHealth : MonoBehaviour
             return;
         }
 
-        // アーマー×アーマー時は常時スーパーアーマー
-        bool hasSuperArmor = IsSuperArmor || (gearManager != null && gearManager.IsSynergy(GearType.Armor, GearType.Armor));
+        // スーパーアーマー判定（SA適用時はノックバックを無効化）
+        bool hasSuperArmor = HasSuperArmor();
 
         if (mover != null && !hasSuperArmor)
         {
@@ -156,7 +164,40 @@ public class PlayerHealth : MonoBehaviour
 
     public void TakeDamage(int damage, Vector2 hitSourcePos) => TakeDamage(damage, hitSourcePos, false);
 
-    // 距離計算により現在地から最も近い敵オブジェクトを特定する
+    // スーパーアーマー状態の総合判定
+    private bool HasSuperArmor()
+    {
+        if (IsSuperArmor) return true;
+        if (gearManager == null) return false;
+
+        // 1. アーマー×アーマー：常時スーパーアーマー
+        if (gearManager.IsSynergy(GearType.Armor, GearType.Armor))
+        {
+            return true;
+        }
+
+        // 2. バランス×アーマー：移動時スーパーアーマー（歩行・ダッシュ・空中左右移動中）
+        if (gearManager.IsSynergy(GearType.Balance, GearType.Armor))
+        {
+            bool isMovingInput = (playerInput != null && Mathf.Abs(playerInput.MoveInput) > 0.1f);
+            bool isDashing = (mover != null && mover.IsDashing);
+            if (isMovingInput || isDashing)
+            {
+                return true;
+            }
+        }
+
+        // 3. ファイター×アーマー：全攻撃モーション中スーパーアーマー
+        if (gearManager.IsSynergy(GearType.Fighter, GearType.Armor))
+        {
+            if (fighterCombat != null && fighterCombat.IsAttacking) return true;
+            if (fighterSubWeapon != null && fighterSubWeapon.IsAttacking) return true;
+        }
+
+        return false;
+    }
+
+    // 最寄りの敵を探索
     private Transform FindNearestEnemy()
     {
         Transform nearest = null;
@@ -180,7 +221,6 @@ public class PlayerHealth : MonoBehaviour
             float dist = Vector3.Distance(myPos, boss.transform.position);
             if (dist < minDistance)
             {
-                minDistance = dist;
                 nearest = boss.transform;
             }
         }
@@ -188,14 +228,14 @@ public class PlayerHealth : MonoBehaviour
         return nearest;
     }
 
-    // 指定時間だけ被弾無敵の点滅を開始する
+    // 指定時間の無敵点滅を開始
     public void TriggerInvincible(float duration)
     {
         if (invincibilityCoroutine != null) StopCoroutine(invincibilityCoroutine);
         invincibilityCoroutine = StartCoroutine(InvincibilityRoutine(duration));
     }
 
-    // スプライトを一定間隔で半透明点滅させる無敵コルーチン
+    // スプライト点滅コルーチン
     private IEnumerator InvincibilityRoutine(float duration)
     {
         isInvincible = true;
@@ -215,9 +255,47 @@ public class PlayerHealth : MonoBehaviour
         SetRenderersAlpha(1f);
         isInvincible = false;
         invincibilityCoroutine = null;
+
+        // 無敵解除の瞬間に敵のコライダー内部へ留まっていれば即座に接触ダメージを再判定
+        CheckOverlappingDamage();
     }
 
-    // 全てのスプライトレンダラーの透明度を一括変更する
+    // 無敵解除時の重なり即時検知
+    private void CheckOverlappingDamage()
+    {
+        if (isInvincible || currentHp <= 0) return;
+
+        Collider2D myCol = GetComponent<Collider2D>();
+        if (myCol == null) return;
+
+        ContactFilter2D filter = new ContactFilter2D();
+        filter.useTriggers = true;
+        filter.useLayerMask = false;
+
+        Collider2D[] results = new Collider2D[8];
+        int count = myCol.Overlap(filter, results);
+
+        for (int i = 0; i < count; i++)
+        {
+            if (results[i] == null) continue;
+
+            var enemy = results[i].GetComponent<DummyEnemy>();
+            if (enemy != null)
+            {
+                TakeDamage(enemy.ContactDamage, enemy.transform.position, isContactDamage: true);
+                break;
+            }
+
+            var boss = results[i].GetComponent<SimpleBoss>();
+            if (boss != null)
+            {
+                TakeDamage(boss.ContactDamage, boss.transform.position, isContactDamage: true);
+                break;
+            }
+        }
+    }
+
+    // レンダラーの透明度一括変更
     private void SetRenderersAlpha(float alpha)
     {
         if (allRenderers == null) return;
@@ -231,7 +309,7 @@ public class PlayerHealth : MonoBehaviour
         }
     }
 
-    // 死亡演出を実行し初期位置へ全回復リスポーンする
+    // 死亡演出とリスポーン
     private void Die()
     {
         OnDied?.Invoke();
