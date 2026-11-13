@@ -31,6 +31,7 @@ public class DummyEnemy : MonoBehaviour
     private float invincibleTimer = 0f;
 
     public int ContactDamage => contactDamage;
+    public int CurrentHp => currentHp;
 
     // コンポーネント参照の取得と初期化
     void Awake()
@@ -38,6 +39,28 @@ public class DummyEnemy : MonoBehaviour
         sr = GetComponent<SpriteRenderer>();
         originalColor = sr.color;
         currentHp = maxHp;
+    }
+
+    // プレイヤーのソリッドコライダーとの物理押し合いを自動無効化（すり抜けを維持）
+    void Start()
+    {
+        var player = FindFirstObjectByType<PlayerController>();
+        if (player != null)
+        {
+            var playerCols = player.GetComponentsInChildren<Collider2D>();
+            var myCols = GetComponentsInChildren<Collider2D>();
+
+            foreach (var pCol in playerCols)
+            {
+                foreach (var mCol in myCols)
+                {
+                    if (!pCol.isTrigger && !mCol.isTrigger)
+                    {
+                        Physics2D.IgnoreCollision(pCol, mCol, true);
+                    }
+                }
+            }
+        }
     }
 
     // 無敵タイマーの減算
@@ -111,6 +134,18 @@ public class DummyEnemy : MonoBehaviour
         if (playerHealth != null)
         {
             playerHealth.TakeDamage(contactDamage, transform.position, isContactDamage: true);
+        }
+    }
+
+    // 物理初速によるカチ上げノックバック適用（死亡時は適用せず消滅を優先）
+    public void ApplyKnockback(Vector2 force)
+    {
+        if (currentHp <= 0) return;
+
+        var rb = GetComponent<Rigidbody2D>();
+        if (rb != null)
+        {
+            rb.linearVelocity = force;
         }
     }
 }

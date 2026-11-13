@@ -63,6 +63,18 @@ public class PlayerAirBoostState : PlayerState
             return;
         }
 
+        // ここから追加（攻撃入力時にブーストを中断し、超スピード横慣性を維持して空中へ移行）
+        if (input.AttackPressed || input.AttackHeld)
+        {
+            if (Mathf.Abs(boostDirection.x) > 0.1f)
+            {
+                player.AirborneState.IsDashJumping = true;
+                player.AirborneState.CurrentAirDashSpeed = mover.AirBoostSpeed;
+            }
+            stateMachine.ChangeState(player.AirborneState);
+            return;
+        }
+
         timer -= Time.deltaTime;
 
         // タメ終了後のブースト加速開始

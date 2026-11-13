@@ -43,6 +43,7 @@ public class PlayerDashState : PlayerState
     private int ramDamage = 4;
     private float ramHitCooldown = 0.25f;
     private float hitTimer = 0f;
+    private System.Collections.Generic.HashSet<Collider2D> tackleHitEnemies = new System.Collections.Generic.HashSet<Collider2D>();
 
     // コンストラクタによる依存コンポーネントの初期化
     public PlayerDashState(PlayerController player, PlayerStateMachine stateMachine, PlayerMover mover, IPlayerInput input)
@@ -261,6 +262,7 @@ public class PlayerDashState : PlayerState
         isTackling = true;
         isTackleStartup = true;
         tackleTimer = tackleStartupDelay;
+        tackleHitEnemies.Clear();
 
         // ガトリングの射撃を確実に停止させる
         if (armorCombat != null)
@@ -278,37 +280,47 @@ public class PlayerDashState : PlayerState
         root.DOScale(new Vector3(1.25f * dashDir, 0.75f, 1f), tackleStartupDelay).SetEase(Ease.OutQuad);
     }
 
-    // タックル突進中の敵弾消滅および敵への大ダメージノックバック判定
+    // タックル突進判定（判定位置を目の前に適正化、多段ヒット・ゾンビ化防止、自然な物理カチ上げ）
     private void CheckTackleCollisions(float dir)
     {
-        Vector3 checkPos = mover.transform.position + new Vector3(dir * 0.7f, 0f, 0f);
-        Collider2D[] hits = Physics2D.OverlapCircleAll(checkPos, 0.8f);
+        // 判定サークルをプレイヤー前面ジャスト（中心0.35m、半径0.45m）に適正化
+        Vector3 checkPos = mover.transform.position + new Vector3(dir * 0.35f, 0f, 0f);
+        Collider2D[] hits = Physics2D.OverlapCircleAll(checkPos, 0.45f);
 
         foreach (var col in hits)
         {
             var enemyBullet = col.GetComponent<EnemyBullet>();
             if (enemyBullet != null)
             {
-                Debug.Log("【弾幕粉砕！】シールドタックルが敵の弾を吹き飛ばした！");
                 Object.Destroy(enemyBullet.gameObject);
                 continue;
             }
 
+            // 同一タックルでの多段ヒット防止
+            if (tackleHitEnemies.Contains(col)) continue;
+
             var enemy = col.GetComponent<DummyEnemy>();
             if (enemy != null)
             {
+                tackleHitEnemies.Add(col);
                 enemy.TakeDamage(tackleDamage, hitStop: 0.1f);
+
+                // 敵が死亡した場合は吹っ飛ばさず、自然消滅アニメーションに一任（ゾンビ化防止）
+                if (enemy.CurrentHp <= 0) continue;
+
+                // 生きている敵は物理初速で豪快に斜め上へカチ上げ！（壁でカツンと止まり真下に落ちる）
                 var enemyRb = enemy.GetComponent<Rigidbody2D>();
                 if (enemyRb != null)
                 {
-                    enemyRb.linearVelocity = new Vector2(dir * 18f, 6f);
+                    enemyRb.linearVelocity = new Vector2(dir * 16f, 8f);
                 }
-                return;
+                continue;
             }
 
             var boss = col.GetComponent<SimpleBoss>();
             if (boss != null)
             {
+                tackleHitEnemies.Add(col);
                 boss.TakeDamage(tackleDamage, hitStop: 0.12f);
             }
         }
@@ -320,6 +332,7 @@ public class PlayerDashState : PlayerState
         isTackling = false;
         isTackleStartup = false;
         tackleTimer = 0f;
+        tackleHitEnemies.Clear();
 
         if (playerHealth != null)
         {

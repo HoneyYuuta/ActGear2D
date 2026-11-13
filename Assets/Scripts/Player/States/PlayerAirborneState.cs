@@ -44,7 +44,7 @@ public class PlayerAirborneState : PlayerState
         base.LogicUpdate();
 
         // 被弾ノックバック中はダッシュ慣性を即座にリセット
-        if (mover.IsInRecovery)
+        if (mover.IsKnockedBack)
         {
             IsDashJumping = false;
             CurrentAirDashSpeed = 0f;

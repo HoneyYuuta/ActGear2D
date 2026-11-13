@@ -21,9 +21,12 @@ public class ArmorBullet : MonoBehaviour
         rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
     }
 
-    public void Launch(Vector2 direction)
+    // 弾の発射初期化（プレイヤーの進行方向速度を弾速に加算）
+    public void Launch(Vector2 direction, float additionalSpeed = 0f)
     {
         moveDirection = direction.normalized;
+        speed += Mathf.Max(0f, additionalSpeed); // プレイヤーの前進速度を加算
+
         float angle = Mathf.Atan2(moveDirection.y, moveDirection.x) * Mathf.Rad2Deg;
         transform.rotation = Quaternion.Euler(0, 0, angle);
 

@@ -87,6 +87,11 @@ public class FighterCombat : MonoBehaviour
     [Header("演出設定")]
     [SerializeField] private float stepForwardForce = 0.12f;
 
+    [Header("サブバランス専用：空中ボディブロー設定")]
+    [SerializeField] private string airBlowAnimName = "Fighter_AirBlow";
+    [SerializeField] private int airBlowDamage = 2;
+    [SerializeField] private float airBlowDuration = 0.16f;
+
     private Animator anim;
     private IPlayerInput playerInput;
     private GearManager gearManager;
@@ -190,15 +195,27 @@ public class FighterCombat : MonoBehaviour
         {
             actionTimer += Time.deltaTime;
 
-            if (actionTimer >= 0.08f && hasBufferedNextAttack && comboStep < 5)
+            bool isAirSpecial = mover != null && !mover.IsGrounded && IsSubBalance();
+
+            // 地上通常コンボの先行入力派生（※空中専用技の動作中は絶対に地上コンボへ化けないようブロック）
+            if (!isAirSpecial && actionTimer >= 0.08f && hasBufferedNextAttack && comboStep > 0 && comboStep < 5)
             {
                 hasBufferedNextAttack = false;
                 PerformNextComboStep();
                 return;
             }
 
+            // 技の拘束時間が終了した瞬間
             if (actionTimer >= currentActionDuration)
             {
+                // 空中で先行入力があれば、技を出し切った瞬間に次のボディブローのみを発動
+                if (hasBufferedNextAttack && isAirSpecial)
+                {
+                    hasBufferedNextAttack = false;
+                    PerformAirBodyBlow();
+                    return;
+                }
+
                 ReturnToIdle();
             }
         }
@@ -362,9 +379,25 @@ public class FighterCombat : MonoBehaviour
         StartHoldingPose(0.2f, false);
     }
 
-    // 通常攻撃の入力判定と先行入力
+    // 通常攻撃の入力判定（空中で攻撃中なら連打キャンセルせず先行入力として予約）
     private void HandleNormalAttackInput()
     {
+        // 空中でサブがバランスの場合
+        if (mover != null && !mover.IsGrounded && IsSubBalance())
+        {
+            if (!isAttacking)
+            {
+                // 待機中なら即座にボディブローを発動
+                PerformAirBodyBlow();
+            }
+            else
+            {
+                // 攻撃中ならキャンセルせず、先行入力として予約
+                hasBufferedNextAttack = true;
+            }
+            return;
+        }
+
         if (!isAttacking)
         {
             comboStep = 0;
@@ -383,6 +416,44 @@ public class FighterCombat : MonoBehaviour
                 }
             }
         }
+    }
+
+    // サブバランス専用：空中ボディブロー
+    private void PerformAirBodyBlow()
+    {
+        isAttacking = true;
+        actionTimer = 0f;
+        currentActionDuration = airBlowDuration;
+        hasBufferedNextAttack = false;
+
+        // 壁ずり中なら壁と逆方向を向いてボディブロー
+        if (mover != null && mover.IsWallSliding)
+        {
+            mover.transform.localScale = new Vector3(-mover.WallDirection, 1f, 1f);
+        }
+
+        if (anim != null && anim.HasState(0, Animator.StringToHash(airBlowAnimName)))
+        {
+            anim.Play(airBlowAnimName, 0, 0f);
+        }
+        else if (anim != null)
+        {
+            anim.Play("Fighter_Punch1", 0, 0f);
+        }
+
+        int finalDamage = airBlowDamage + (IsBuffActive ? 1 : 0);
+        ApplyHitboxDamage(PunchHand.Right, finalDamage);
+
+        if (IsBuffActive)
+        {
+            SpawnMiniExplosion(PunchHand.Right);
+        }
+    }
+
+    // サブギアがバランスかどうかの判定
+    private bool IsSubBalance()
+    {
+        return gearManager != null && gearManager.CurrentSubGear != null && gearManager.CurrentSubGear.gearType == GearType.Balance;
     }
 
     // コンボの次の段を実行（接地時のみDOPunchPositionを実行）
@@ -407,6 +478,12 @@ public class FighterCombat : MonoBehaviour
         hasBufferedNextAttack = false;
 
         anim.Play($"Fighter_Punch{comboStep}", 0, 0f);
+
+        // 壁ずり中なら壁と逆方向を向いてパンチ
+        if (mover != null && mover.IsWallSliding)
+        {
+            mover.transform.localScale = new Vector3(-mover.WallDirection, 1f, 1f);
+        }
 
         int finalDamage = data.damage + (IsBuffActive ? 1 : 0);
         ApplyHitboxDamage(data.hand, finalDamage);

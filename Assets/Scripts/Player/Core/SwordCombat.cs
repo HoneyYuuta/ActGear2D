@@ -131,15 +131,27 @@ public class SwordCombat : MonoBehaviour
         {
             actionTimer += Time.deltaTime;
 
-            if (actionTimer >= 0.1f && hasBufferedNextAttack && comboStep < 3)
+            bool isAirSpecial = mover != null && !mover.IsGrounded && IsSubBalance();
+
+            // 地上通常コンボの先行入力派生（※空中専用技の動作中は絶対に地上コンボへ化けないようブロック）
+            if (!isAirSpecial && actionTimer >= 0.1f && hasBufferedNextAttack && comboStep > 0 && comboStep < 3)
             {
                 hasBufferedNextAttack = false;
                 PerformNextComboStep();
                 return;
             }
 
+            // 技の拘束時間が終了した瞬間
             if (actionTimer >= currentActionDuration)
             {
+                // 空中で先行入力があれば、技を出し切った瞬間に次の回転斬りのみを発動
+                if (hasBufferedNextAttack && isAirSpecial)
+                {
+                    hasBufferedNextAttack = false;
+                    PerformAirSpinSlash();
+                    return;
+                }
+
                 ReturnToIdle();
             }
         }
@@ -210,9 +222,25 @@ public class SwordCombat : MonoBehaviour
         if (anim != null) anim.Play("Sword_Idle", 0, 0f);
     }
 
-    // 通常攻撃の入力判定と先行入力
+    // 通常攻撃の入力判定（空中で攻撃中なら連打キャンセルせず先行入力として予約）
     private void HandleNormalAttackInput()
     {
+        // 空中でサブがバランスの場合
+        if (mover != null && !mover.IsGrounded && IsSubBalance())
+        {
+            if (!isAttacking)
+            {
+                // 待機中なら即座に回転斬りを発動
+                PerformAirSpinSlash();
+            }
+            else
+            {
+                // 攻撃中ならキャンセルせず、先行入力として予約
+                hasBufferedNextAttack = true;
+            }
+            return;
+        }
+
         if (!isAttacking)
         {
             comboStep = 0;
@@ -231,6 +259,44 @@ public class SwordCombat : MonoBehaviour
                 }
             }
         }
+    }
+
+    // サブバランス専用：360°空中回転斬り
+    private void PerformAirSpinSlash()
+    {
+        isAttacking = true;
+        actionTimer = 0f;
+        currentActionDuration = airSpinDuration;
+        hasBufferedNextAttack = false;
+
+        // ここから追加（壁ずり中なら壁と逆方向を向いて回転斬り）
+        if (mover != null && mover.IsWallSliding)
+        {
+            mover.transform.localScale = new Vector3(-mover.WallDirection, 1f, 1f);
+        }
+
+        if (anim != null && anim.HasState(0, Animator.StringToHash(airSpinAnimName)))
+        {
+            anim.Play(airSpinAnimName, 0, 0f);
+        }
+        else if (anim != null)
+        {
+            anim.Play("Sword_Slash2", 0, 0f);
+        }
+
+        // ダメージ設定と弾消し付与
+        if (hitbox != null)
+        {
+            hitbox.SetDamage(airSpinDamage);
+            hitbox.SetCanCutBullets(true);
+            hitbox.Activate();
+        }
+    }
+
+    // サブギアがバランスかどうかの判定
+    private bool IsSubBalance()
+    {
+        return gearManager != null && gearManager.CurrentSubGear != null && gearManager.CurrentSubGear.gearType == GearType.Balance;
     }
 
     // コンボの次の段を実行（接地時のみDOPunchPositionを実行）
@@ -253,6 +319,12 @@ public class SwordCombat : MonoBehaviour
         hasBufferedNextAttack = false;
 
         anim.Play($"Sword_Slash{comboStep}", 0, 0f);
+
+        // （壁ずり中なら壁と逆方向を向いて攻撃）
+        if (mover != null && mover.IsWallSliding)
+        {
+            mover.transform.localScale = new Vector3(-mover.WallDirection, 1f, 1f);
+        }
 
         if (hitbox != null)
         {
@@ -354,6 +426,7 @@ public class SwordCombat : MonoBehaviour
 
         if (hitbox != null)
         {
+            hitbox.transform.localPosition = originalHitboxPos; // 初期位置復帰
             hitbox.transform.localScale = originalHitboxScale;
             hitbox.SetCanCutBullets(false);
             hitbox.Deactivate();
