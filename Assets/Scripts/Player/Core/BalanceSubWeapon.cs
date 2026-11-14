@@ -115,12 +115,19 @@ public class BalanceSubWeapon : MonoBehaviour
         }
     }
 
+    // バスター発射（壁ずり中は壁と逆方向を向いて発射）
     private void FireBuster()
     {
         if (chargeBulletPrefab == null) return;
 
+        // 壁ずり中なら壁と逆（部屋の内側）へ反転
+        float dir = mover != null ? (mover.IsWallSliding ? -mover.WallDirection : mover.FacingDirection) : 1f;
+        if (mover != null && mover.IsWallSliding)
+        {
+            mover.transform.localScale = new Vector3(dir, 1f, 1f);
+        }
+
         Vector3 spawnPos = firePoint != null ? firePoint.position : transform.position;
-        float dir = mover != null ? mover.FacingDirection : 1f;
 
         GameObject bulletObj = Instantiate(chargeBulletPrefab, spawnPos, Quaternion.identity);
         var bullet = bulletObj.GetComponent<ChargeBullet>();

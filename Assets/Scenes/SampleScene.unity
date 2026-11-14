@@ -12545,8 +12545,8 @@ MonoBehaviour:
   dashSpeed: 16
   dashDuration: 0.35
   chargeDashStartSpeed: 12
-  chargeDashMaxSpeed: 30
-  chargeDashAccelRate: 14
+  chargeDashMaxSpeed: 40
+  chargeDashAccelRate: 10
   airBoostFreezeDuration: 0.1
   airBoostDuration: 0.2
   airBoostSpeed: 24

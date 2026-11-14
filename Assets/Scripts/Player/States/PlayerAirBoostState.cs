@@ -99,12 +99,13 @@ public class PlayerAirBoostState : PlayerState
             return;
         }
 
-        // ブースト時間終了後の空中制御復帰
+        // ブースト時間終了後の空中制御復帰（突進速度を引き継がず通常ダッシュ速度へ正常化）
         if (isBoosting && timer <= 0f)
         {
             if (Mathf.Abs(boostDirection.x) > 0.1f)
             {
                 player.AirborneState.IsDashJumping = true;
+                player.AirborneState.CurrentAirDashSpeed = mover.DashSpeed; // 通常ダッシュ速度に設定
             }
             stateMachine.ChangeState(player.AirborneState);
             return;

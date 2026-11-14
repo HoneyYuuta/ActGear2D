@@ -72,7 +72,8 @@ public class ArmorCombat : MonoBehaviour
     private bool isReadying = false;
     private bool isFiring = false;
     private float currentAimAngle = 0f;
-
+    // この1行を追加してください（射撃中・構え中フラグの外部公開）
+    public bool IsFiring => isFiring || isReadying;
     // 連続射撃タイマーとミサイル周期タイマー
     private float continuousFireDuration = 0f;
     private float missileTimer = 0f;
@@ -144,6 +145,15 @@ public class ArmorCombat : MonoBehaviour
         }
 
         if (mover != null && mover.IsDashing) return;
+
+        // ガトリング射撃中または構え中、地上にいる時は絶対に足を止める（着地・サブ武器割り込み防止）
+        if (isFiring || isReadying)
+        {
+            if (mover != null && mover.IsGrounded)
+            {
+                mover.SetVelocityX(0f);
+            }
+        }
 
         // 撃ち終わり後隙タイマーの処理
         if (recoveryTimer > 0f)
@@ -327,6 +337,12 @@ public class ArmorCombat : MonoBehaviour
         isReadying = true;
         readyTimer = readyDuration;
 
+        // 壁ずり中なら壁と逆（部屋の内側）を向いて射撃開始
+        if (mover != null && mover.IsWallSliding)
+        {
+            mover.transform.localScale = new Vector3(-mover.WallDirection, 1f, 1f);
+        }
+
         // 空中で壁ずり中でなく、サブがバランスなら空中ホバー開始
         if (mover != null && !mover.IsGrounded && !mover.IsWallSliding && IsSubBalance())
         {
@@ -376,10 +392,10 @@ public class ArmorCombat : MonoBehaviour
         }
     }
 
-    // 弾の進行方向ベクトルを算出する
+    // 弾の進行方向ベクトルを算出する（壁ずり中は壁の反対方向を基準にする）
     private Vector2 GetCalculatedShootDirection()
     {
-        float dir = mover != null ? mover.FacingDirection : 1f;
+        float dir = mover != null ? (mover.IsWallSliding ? -mover.WallDirection : mover.FacingDirection) : 1f;
         float rad = currentAimAngle * Mathf.Deg2Rad;
         return new Vector2(Mathf.Cos(rad) * dir, Mathf.Sin(rad)).normalized;
     }

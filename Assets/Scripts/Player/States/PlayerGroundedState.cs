@@ -29,7 +29,10 @@ public class PlayerGroundedState : PlayerState
 
         var sword = player.GetComponentInChildren<SwordCombat>();
         var fighter = player.GetComponentInChildren<FighterCombat>();
-        bool isAttacking = (sword != null && sword.IsAttacking) || (fighter != null && fighter.IsAttacking);
+        var armor = player.GetComponentInChildren<ArmorCombat>();
+        bool isAttacking = (sword != null && sword.IsAttacking) ||
+                           (fighter != null && fighter.IsAttacking) ||
+                           (armor != null && armor.IsFiring);
 
         if (isAttacking || mover.IsInRecovery)
         {
@@ -100,16 +103,19 @@ public class PlayerGroundedState : PlayerState
         }
     }
 
-    // 地上移動物理の更新（攻撃中・硬直中は滑り防止のため静止を維持）
+    // 地上移動物理の更新（ガトリング含む全攻撃中・硬直中は地上で絶対に足を止める）
     public override void PhysicsUpdate()
     {
         base.PhysicsUpdate();
 
         var sword = player.GetComponentInChildren<SwordCombat>();
         var fighter = player.GetComponentInChildren<FighterCombat>();
-        bool isAttacking = (sword != null && sword.IsAttacking) || (fighter != null && fighter.IsAttacking);
+        var armor = player.GetComponentInChildren<ArmorCombat>();
+        bool isAttacking = (sword != null && sword.IsAttacking) ||
+                           (fighter != null && fighter.IsAttacking) ||
+                           (armor != null && armor.IsFiring);
 
-        // 攻撃モーション中または硬直中は地上で滑らないよう速度0を維持
+        // ガトリング射撃中、近接攻撃中、硬直中は地上移動を完全にブロック
         if (isAttacking || mover.IsInRecovery)
         {
             mover.SetVelocityX(0f);

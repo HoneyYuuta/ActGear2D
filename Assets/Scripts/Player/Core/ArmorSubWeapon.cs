@@ -126,10 +126,16 @@ public class ArmorSubWeapon : MonoBehaviour
         }
     }
 
-    // チャージ段階に応じた砲台兵器を発射する
+    // チャージ段階に応じた砲台兵器を発射する（壁ずり中は壁と逆方向を向いて発射）
     private void ExecuteSubWeapon()
     {
-        float dir = mover != null ? mover.FacingDirection : 1f;
+        // 壁ずり中なら壁と逆（部屋の内側）へ反転
+        float dir = mover != null ? (mover.IsWallSliding ? -mover.WallDirection : mover.FacingDirection) : 1f;
+        if (mover != null && mover.IsWallSliding)
+        {
+            mover.transform.localScale = new Vector3(dir, 1f, 1f);
+        }
+
         Vector3 spawnPos = cannonFirePoint != null ? cannonFirePoint.position : (transform.position + new Vector3(dir * 0.2f, 0.4f, 0f));
 
         recoveryTimer = subActionDuration;
@@ -138,7 +144,7 @@ public class ArmorSubWeapon : MonoBehaviour
 
         switch (currentChargeLevel)
         {
-            case 0: // 短押し：直進ロケットランチャー
+            case 0:
                 if (rocketPrefab != null)
                 {
                     GameObject rocket = Instantiate(rocketPrefab, spawnPos, Quaternion.identity);
@@ -147,7 +153,7 @@ public class ArmorSubWeapon : MonoBehaviour
                 }
                 break;
 
-            case 1: // セミチャージ：目の前の地面へ叩き込むナパーム弾
+            case 1:
                 if (napalmPrefab != null)
                 {
                     GameObject napalm = Instantiate(napalmPrefab, spawnPos, Quaternion.identity);
@@ -159,11 +165,11 @@ public class ArmorSubWeapon : MonoBehaviour
                 }
                 break;
 
-            case 2: // フルチャージ：DOTweenで砲台を70度へ跳ね上げて対空散弾を発射！
+            case 2:
                 ExecuteFlakCannonWithDOTween(dir, spawnPos);
                 break;
 
-            case 3: // つよつよチャージ：巨大ギガ粒子ビーム砲
+            case 3:
                 if (beamExplosionPrefab != null)
                 {
                     Vector3 beamPos = transform.position + new Vector3(dir * 2.2f, 0f, 0f);
@@ -173,8 +179,8 @@ public class ArmorSubWeapon : MonoBehaviour
                 break;
         }
 
-        // 発射時の重量反動
-        if (mover != null)
+        // 発射時の重量反動（壁ずり中は壁から離れないよう反動をスキップしてずり落ちを維持）
+        if (mover != null && !mover.IsWallSliding)
         {
             mover.transform.DOPunchPosition(Vector3.left * (0.15f * dir), 0.12f, vibrato: 1);
         }

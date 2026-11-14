@@ -197,10 +197,15 @@ public class FighterSubWeapon : MonoBehaviour
         }
     }
 
-    // チャージ段階に応じたサブ攻撃の実行
+    // チャージ段階に応じたサブ攻撃の実行（壁ずり中は壁と逆方向を向いて発動）
     private void ExecuteSubAttack()
     {
-        float dir = mover != null ? mover.FacingDirection : 1f;
+        // 壁ずり中なら壁と逆（部屋の内側）へ反転
+        float dir = mover != null ? (mover.IsWallSliding ? -mover.WallDirection : mover.FacingDirection) : 1f;
+        if (mover != null && mover.IsWallSliding)
+        {
+            mover.transform.localScale = new Vector3(dir, 1f, 1f);
+        }
 
         if (currentChargeLevel < 3 && anim != null)
         {

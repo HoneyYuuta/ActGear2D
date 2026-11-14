@@ -50,10 +50,11 @@ public class PlayerAirborneState : PlayerState
             CurrentAirDashSpeed = 0f;
         }
 
-        // 1. 着地判定
+        // 1. 着地判定（着地時にダッシュ慣性および突進速度を完全リセット）
         if (mover.CurrentVelocityY <= 0.01f && mover.IsGrounded)
         {
             IsDashJumping = false;
+            CurrentAirDashSpeed = 0f; // 突進速度をリセット
             HasUsedAirAction = false;
             stateMachine.ChangeState(player.GroundedState);
             return;

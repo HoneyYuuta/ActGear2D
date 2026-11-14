@@ -267,7 +267,7 @@ public class FighterCombat : MonoBehaviour
         }
     }
 
-    // 瞬動カウンターの実行
+    // スリットを開いて敵の間合いへ等速瞬動しカウンターアッパーを叩き込む
     private void ExecuteShundoCounter()
     {
         isInCounterWindow = false;
@@ -286,14 +286,24 @@ public class FighterCombat : MonoBehaviour
         Vector3 chosenPos = CalculateSafeCounterPosition(playerRoot.position, targetPos, out float facingDirAfterWarp);
 
         float distance = Vector3.Distance(playerRoot.position, chosenPos);
-        float rushDuration = Mathf.Max(0.08f, distance / counterRushSpeed);
+        // 減速せず一瞬で肉薄する所要時間（最大でも0.09秒）
+        float rushDuration = Mathf.Clamp(distance / counterRushSpeed, 0.05f, 0.09f);
 
-        if (playerHealth != null) playerHealth.IsContactDamageImmune = true;
-
-        playerRoot.DOKill();
-        playerRoot.DOMove(chosenPos, rushDuration).SetEase(Ease.OutQuad).OnComplete(() =>
+        // カウンター突進〜アッパー後隙終了まで完全無敵を付与
+        if (playerHealth != null)
         {
-            mover.FaceDirection(facingDirAfterWarp);
+            playerHealth.TriggerInvincible(rushDuration + 0.6f);
+            playerHealth.IsContactDamageImmune = true;
+        }
+
+        // 物理干渉をリセットし、減速しないLinearで瞬動
+        mover.GetComponent<Rigidbody2D>().linearVelocity = Vector2.zero;
+        playerRoot.DOKill();
+        playerRoot.DOMove(chosenPos, rushDuration).SetEase(Ease.Linear).OnComplete(() =>
+        {
+            // 出現位置と敵の位置から、100%確実に敵の方向を向く向きを直接計算して強制反転
+            float facingToEnemy = Mathf.Sign(targetPos.x - chosenPos.x);
+            mover.transform.localScale = new Vector3(facingToEnemy, 1f, 1f);
 
             anim.Play("Fighter_Punch5", 0, 0f);
             ApplyHitboxDamage(PunchHand.Left, counterDamage);
@@ -319,7 +329,7 @@ public class FighterCombat : MonoBehaviour
         });
     }
 
-    // 安全なカウンター出現位置の計算
+    // 敵のコライダーサイズから絶対に重ならない理想の間合いを算出する
     private Vector3 CalculateSafeCounterPosition(Vector3 myPos, Vector3 targetPos, out float facingDir)
     {
         float inputX = playerInput != null ? playerInput.MoveInput : 0f;
@@ -334,7 +344,22 @@ public class FighterCombat : MonoBehaviour
             desiredSide = (myPos.x < targetPos.x) ? -1f : 1f;
         }
 
-        float checkDist = counterAttackDistance + 0.3f;
+        // 敵のコライダー幅を自動取得（巨大ボスでも重ならないよう外側を計算）
+        float enemyHalfWidth = 0.5f;
+        if (counterTarget != null)
+        {
+            var targetCol = counterTarget.GetComponent<Collider2D>();
+            if (targetCol != null)
+            {
+                enemyHalfWidth = targetCol.bounds.extents.x;
+            }
+        }
+
+        // 敵のコライダー外側 + 拳がジャストミートする安全距離（0.65m）
+        float actualOffset = enemyHalfWidth + 0.65f;
+
+        // 壁埋まり防止チェック
+        float checkDist = actualOffset + 0.3f;
         RaycastHit2D hitLeft = Physics2D.Raycast(targetPos, Vector2.left, checkDist, groundLayer);
         RaycastHit2D hitRight = Physics2D.Raycast(targetPos, Vector2.right, checkDist, groundLayer);
 
@@ -350,7 +375,7 @@ public class FighterCombat : MonoBehaviour
             desiredSide = -1f;
         }
 
-        Vector3 finalPos = targetPos + new Vector3(desiredSide * counterAttackDistance, 0f, 0f);
+        Vector3 finalPos = targetPos + new Vector3(desiredSide * actualOffset, 0f, 0f);
         facingDir = -desiredSide;
 
         return finalPos;
