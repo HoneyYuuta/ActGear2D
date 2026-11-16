@@ -55,8 +55,16 @@ public class PlayerGroundedState : PlayerState
             return;
         }
 
-        // サブファイター以外の場合、硬直中はダッシュ・ジャンプ不可
-        if (mover.IsInRecovery) return;
+        // 攻撃中判定を取得し、ジャンプや通常ダッシュを確実にブロック
+        var sword = player.GetComponentInChildren<SwordCombat>();
+        var fighter = player.GetComponentInChildren<FighterCombat>();
+        var armor = player.GetComponentInChildren<ArmorCombat>();
+        bool isAttacking = (sword != null && sword.IsAttacking) ||
+                           (fighter != null && fighter.IsAttacking) ||
+                           (armor != null && armor.IsFiring);
+
+        // サブファイター以外の通常ダッシュ、およびジャンプは攻撃中・硬直中は不可
+        if (isAttacking || mover.IsInRecovery) return;
 
         // 地面から離れたら空中ステートへ移行
         if (!mover.IsGrounded)

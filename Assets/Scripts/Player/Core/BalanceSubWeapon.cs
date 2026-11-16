@@ -23,6 +23,10 @@ public class BalanceSubWeapon : MonoBehaviour
     [SerializeField] private float fullChargeTime = 0.9f;    // Lv2（青）
     [SerializeField] private float strongChargeTime = 1.5f;  // Lv3（赤）
 
+    [Header("画面内弾数制限")]
+    [SerializeField] private int maxBulletsOnScreen = 3;
+    private readonly System.Collections.Generic.List<GameObject> activeBullets = new System.Collections.Generic.List<GameObject>();
+
     private IPlayerInput playerInput;
     private PlayerMover mover;
     private GearManager gearManager;
@@ -115,10 +119,16 @@ public class BalanceSubWeapon : MonoBehaviour
         }
     }
 
-    // バスター発射（壁ずり中は壁と逆方向を向いて発射）
+    // バスター発射（画面内最大3発制限 ＆ 壁ずり反転両立版）
     private void FireBuster()
     {
         if (chargeBulletPrefab == null) return;
+
+        // 既に消滅した弾（敵や壁に当たって消えた弾、画面外に消えた弾）をリストから掃除
+        activeBullets.RemoveAll(b => b == null);
+
+        // 画面内に3発存在している時は発射できない（ロックマン伝統ルール）
+        if (activeBullets.Count >= maxBulletsOnScreen) return;
 
         // 壁ずり中なら壁と逆（部屋の内側）へ反転
         float dir = mover != null ? (mover.IsWallSliding ? -mover.WallDirection : mover.FacingDirection) : 1f;
@@ -130,6 +140,8 @@ public class BalanceSubWeapon : MonoBehaviour
         Vector3 spawnPos = firePoint != null ? firePoint.position : transform.position;
 
         GameObject bulletObj = Instantiate(chargeBulletPrefab, spawnPos, Quaternion.identity);
+        activeBullets.Add(bulletObj); // 生存弾として登録
+
         var bullet = bulletObj.GetComponent<ChargeBullet>();
         if (bullet != null)
         {

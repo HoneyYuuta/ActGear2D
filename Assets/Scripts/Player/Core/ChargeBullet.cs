@@ -3,41 +3,24 @@ using UnityEngine;
 /// <summary>
 /// =========================================================================================
 /// 【クラスの役割・担当】
-/// チャージ段階（Lv0〜Lv3）によって性能と挙動が劇的に変化する水鉄砲バスター弾クラス。
+/// バランスギアのサブ武器「水鉄砲バスター弾」クラス。
 /// 
 /// 主な担当機能：
-/// 1. Lv0（通常単発）：小粒・直進・壁で消滅
-/// 2. Lv1（セミ）・Lv2（フル）：中〜大弾・直進・壁抜け貫通（地形Groundを無視）
-/// 3. Lv3（つよつよチャージ）：
-///    ・飛行中：弾の進行軸（X軸）を中心に上下・手前・奥を立体的にスクリュー公転（演出）
-///    ・着弾時：敵・ボス・壁接触で特大ダメージ（5）を与えて自身は消滅
-///    ・拡散炸裂：着弾地点から斜め4方向（45°/135°/225°/315°）へ拡散光弾（ダメージ2）を4発一斉射出！
-/// 4. 発射直後の床擦り消滅防止セーフティ内蔵
+/// 1. Lv0：小粒・直進・壁で消滅
+/// 2. Lv1・Lv2：中〜大弾・壁抜け貫通
+/// 3. Lv3：立体スクリュー公転光弾（演出） ➔ 着弾消滅 ➔ 斜め4方向拡散炸裂
+/// 4. 拡散弾（Lv -1）：小型拡散弾としての直進
 /// =========================================================================================
 /// </summary>
-[RequireComponent(typeof(Collider2D))]
-[RequireComponent(typeof(Rigidbody2D))]
-public class ChargeBullet : MonoBehaviour
+public class ChargeBullet : ProjectileBase
 {
-    [SerializeField] private float speed = 20f;
-    [SerializeField] private float lifeTime = 1.5f;
-    [SerializeField] private float groundIgnoreDuration = 0.08f;
-
     [Header("Lv3つよチャージ設定")]
     [SerializeField] private int mainDamage = 5;
     [SerializeField] private int spreadDamage = 2;
     [SerializeField] private float spreadSpeed = 22f;
     [SerializeField] private float spreadLifeTime = 0.35f;
 
-    private int damage = 1;
     private int chargeLevel = 0;
-    private bool isSpreadBullet = false;
-    private Vector2 moveDirection;
-    private Rigidbody2D rb;
-    private SpriteRenderer sr;
-    private float groundIgnoreTimer;
-
-    // Lv3専用：X軸スクリュー回転用パラメータ
     private GameObject orb1;
     private GameObject orb2;
     private SpriteRenderer orbSr1;
@@ -47,28 +30,14 @@ public class ChargeBullet : MonoBehaviour
     private float orbitRadiusX = 0.15f;
     private float orbitSpeed = 720f;
 
-    // コンポーネント参照の取得と物理初期設定
-    void Awake()
-    {
-        var col = GetComponent<Collider2D>();
-        col.isTrigger = true;
-
-        rb = GetComponent<Rigidbody2D>();
-        rb.bodyType = RigidbodyType2D.Kinematic;
-        rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
-
-        sr = GetComponent<SpriteRenderer>();
-        groundIgnoreTimer = groundIgnoreDuration;
-    }
+    // Lv1およびLv2は壁抜け貫通
+    protected override bool CanPierceWall => (chargeLevel == 1 || chargeLevel == 2);
+    protected override float HitStopDuration => (chargeLevel >= 2) ? 0.05f : 0f;
 
     // チャージレベルに応じた発射初期化
     public void Launch(Vector2 direction, int level)
     {
         chargeLevel = level;
-        moveDirection = direction.normalized;
-
-        float angle = Mathf.Atan2(moveDirection.y, moveDirection.x) * Mathf.Rad2Deg;
-        transform.rotation = Quaternion.Euler(0, 0, angle);
 
         float yOffset = chargeLevel * 0.08f;
         transform.position += new Vector3(0f, yOffset, 0f);
@@ -77,46 +46,63 @@ public class ChargeBullet : MonoBehaviour
         {
             case 0:
                 damage = 1;
+                bulletRadius = 0.12f;
                 transform.localScale = new Vector3(0.25f, 0.15f, 1f);
                 if (sr != null) sr.color = Color.yellow;
                 break;
 
             case 1:
                 damage = 2;
+                bulletRadius = 0.2f;
                 transform.localScale = new Vector3(0.45f, 0.3f, 1f);
                 if (sr != null) sr.color = Color.green;
                 break;
 
             case 2:
                 damage = 3;
+                bulletRadius = 0.3f;
                 transform.localScale = new Vector3(0.7f, 0.5f, 1f);
                 if (sr != null) sr.color = new Color(0.2f, 0.7f, 1f);
                 break;
 
             case 3:
                 damage = mainDamage;
+                bulletRadius = 0.35f;
                 transform.localScale = new Vector3(1.1f, 0.8f, 1f);
                 if (sr != null) sr.color = new Color(1f, 0.15f, 0.15f);
                 CreateOrbitingOrbs();
                 break;
         }
 
-        Destroy(gameObject, lifeTime);
+        base.Launch(direction);
     }
 
-    // Lv3専用：周囲をスクリュー回転する光弾を生成
+    // 拡散光弾としての発射初期化
+    public void LaunchAsSpreadBullet(Vector2 direction)
+    {
+        chargeLevel = -1;
+        damage = spreadDamage;
+        speed = spreadSpeed;
+        lifeTime = spreadLifeTime;
+        bulletRadius = 0.12f;
+
+        transform.localScale = new Vector3(0.35f, 0.2f, 1f);
+        if (sr != null) sr.color = new Color(1f, 0.4f, 0.1f);
+
+        base.Launch(direction);
+    }
+
+    // Lv3専用：周囲をスクリュー回転する光弾の生成
     private void CreateOrbitingOrbs()
     {
         if (sr == null || sr.sprite == null) return;
-
         orb1 = CreateSingleOrb("OrbitOrb1", out orbSr1);
         orb2 = CreateSingleOrb("OrbitOrb2", out orbSr2);
     }
 
-    // 単一の光弾GameObjectを生成
-    private GameObject CreateSingleOrb(string name, out SpriteRenderer orbSr)
+    private GameObject CreateSingleOrb(string orbName, out SpriteRenderer orbSr)
     {
-        GameObject orb = new GameObject(name);
+        GameObject orb = new GameObject(orbName);
         orb.transform.SetParent(transform);
         orb.transform.localPosition = Vector3.zero;
         orb.transform.localScale = Vector3.one * 0.35f;
@@ -130,48 +116,21 @@ public class ChargeBullet : MonoBehaviour
         return orb;
     }
 
-    // 拡散光弾としての発射初期化
-    public void LaunchAsSpreadBullet(Vector2 direction)
+    // 毎フレームの立体スクリュー公転更新
+    protected override void OnUpdate()
     {
-        isSpreadBullet = true;
-        chargeLevel = -1;
-        moveDirection = direction.normalized;
-        damage = spreadDamage;
-        speed = spreadSpeed;
-
-        float angle = Mathf.Atan2(moveDirection.y, moveDirection.x) * Mathf.Rad2Deg;
-        transform.rotation = Quaternion.Euler(0, 0, angle);
-        transform.localScale = new Vector3(0.35f, 0.2f, 1f);
-
-        if (sr != null) sr.color = new Color(1f, 0.4f, 0.1f);
-
-        Destroy(gameObject, spreadLifeTime);
-    }
-
-    // 毎フレームの移動および立体スクリュー回転更新
-    void Update()
-    {
-        if (groundIgnoreTimer > 0f)
-        {
-            groundIgnoreTimer -= Time.deltaTime;
-        }
-
-        transform.position += (Vector3)(moveDirection * speed * Time.deltaTime);
-
-        // Lv3飛行中の立体スクリュー回転（X軸まわり）
         if (chargeLevel == 3)
         {
             orbitAngle += orbitSpeed * Time.deltaTime;
             float rad1 = orbitAngle * Mathf.Deg2Rad;
             float rad2 = (orbitAngle + 180f) * Mathf.Deg2Rad;
 
-            UpdateOrbPositionAndDepth(orb1, orbSr1, rad1);
-            UpdateOrbPositionAndDepth(orb2, orbSr2, rad2);
+            UpdateOrb(orb1, orbSr1, rad1);
+            UpdateOrb(orb2, orbSr2, rad2);
         }
     }
 
-    // 光弾の上下移動および手前・奥の深度・スケール更新
-    private void UpdateOrbPositionAndDepth(GameObject orb, SpriteRenderer orbSr, float rad)
+    private void UpdateOrb(GameObject orb, SpriteRenderer orbSr, float rad)
     {
         if (orb == null || orbSr == null) return;
 
@@ -181,7 +140,6 @@ public class ChargeBullet : MonoBehaviour
 
         orb.transform.localPosition = new Vector3(x, y, 0f);
 
-        // 手前にいる時は拡大して前面表示、奥にいる時は縮小して背面表示
         if (zDepth > 0)
         {
             orbSr.sortingOrder = sr.sortingOrder + 1;
@@ -194,67 +152,36 @@ public class ChargeBullet : MonoBehaviour
         }
     }
 
-    // 敵および地形との接触判定
-    void OnTriggerEnter2D(Collider2D other)
+    // 壁接触時
+    protected override void OnHitWall(RaycastHit2D hit)
     {
-        // 雑魚敵への命中
-        var enemy = other.GetComponent<DummyEnemy>();
-        if (enemy != null)
+        if (chargeLevel == 3)
         {
-            float hitStop = (chargeLevel >= 2) ? 0.05f : 0f;
-            enemy.TakeDamage(damage, hitStop);
-
-            if (chargeLevel == 3)
-            {
-                ExplodeAndSpread();
-                return;
-            }
-
-            Destroy(gameObject);
+            ExplodeAndSpread();
             return;
         }
-
-        // ボスへの命中
-        var boss = other.GetComponent<SimpleBoss>();
-        if (boss != null)
-        {
-            boss.TakeDamage(damage, hitStop: 0.05f);
-
-            if (chargeLevel == 3)
-            {
-                ExplodeAndSpread();
-                return;
-            }
-
-            Destroy(gameObject);
-            return;
-        }
-
-        // 地面および壁（Ground）接触判定
-        if (other.gameObject.layer == LayerMask.NameToLayer("Ground"))
-        {
-            // Lv1およびLv2は壁抜け貫通
-            if (chargeLevel == 1 || chargeLevel == 2)
-            {
-                return;
-            }
-
-            // Lv3は壁や地面に着弾して消滅し、4方向へ拡散
-            if (chargeLevel == 3)
-            {
-                ExplodeAndSpread();
-                return;
-            }
-
-            // 通常弾および拡散弾は壁で消滅
-            if (groundIgnoreTimer <= 0f)
-            {
-                Destroy(gameObject);
-            }
-        }
+        base.OnHitWall(hit);
     }
 
-    // Lv3着弾時の消滅および斜め4方向拡散射出
+    // 敵命中時
+    protected override void OnHitEnemy(Collider2D enemyCol)
+    {
+        var enemy = enemyCol.GetComponent<DummyEnemy>();
+        if (enemy != null) enemy.TakeDamage(damage, HitStopDuration);
+
+        var boss = enemyCol.GetComponent<SimpleBoss>();
+        if (boss != null) boss.TakeDamage(damage, HitStopDuration);
+
+        if (chargeLevel == 3)
+        {
+            ExplodeAndSpread();
+            return;
+        }
+
+        Destroy(gameObject);
+    }
+
+    // Lv3着弾時の消滅および斜め4方向拡散
     private void ExplodeAndSpread()
     {
         if (orb1 != null) Destroy(orb1);
