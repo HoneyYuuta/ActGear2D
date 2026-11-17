@@ -29,6 +29,8 @@ public class SimpleBoss : EnemyBase
 
     public static event Action OnBossDefeated;
 
+    public override bool CanBeLaunched => false;
+
     // ボスが現在攻撃行動中かどうかの判定（空中にいる時は踏みつけ攻撃とみなす）
     public bool IsAttackingAction => rb != null && Mathf.Abs(rb.linearVelocity.y) > 0.5f;
 

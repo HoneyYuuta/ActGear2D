@@ -54,23 +54,15 @@ public class HoverAura : MonoBehaviour
         if (sr != null) sr.enabled = false;
     }
 
+    // ホバー中の接触削りダメージをすべての敵に適用
     void OnTriggerStay2D(Collider2D other)
     {
         if (hitTimer > 0f) return;
 
-        // 触れた敵に微弱削りダメージ！
-        var enemy = other.GetComponent<DummyEnemy>();
+        var enemy = other.GetComponent<EnemyBase>();
         if (enemy != null)
         {
             enemy.TakeDamage(damage, hitStop: 0.02f);
-            hitTimer = damageInterval;
-            return;
-        }
-
-        var boss = other.GetComponent<SimpleBoss>();
-        if (boss != null)
-        {
-            boss.TakeDamage(damage, hitStop: 0.02f);
             hitTimer = damageInterval;
         }
     }

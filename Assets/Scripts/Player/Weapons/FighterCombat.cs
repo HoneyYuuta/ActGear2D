@@ -316,8 +316,8 @@ public class FighterCombat : MonoBehaviour
                 var enemy = counterTarget.GetComponent<EnemyBase>();
                 if (enemy != null)
                 {
-                    // カウンターアッパーは無敵を貫通して必ず大ダメージを与える
-                    enemy.TakeDamage(counterDamage, hitStop: 0.2f, ignoreInvincible: true);
+                    // カウンターアッパーは盾破壊属性・無敵貫通でダメージを与える
+                    enemy.TakeDamage(counterDamage, hitStop: 0.2f, ignoreInvincible: true, -1f, playerRoot.position, AttackProperty.GuardBreak);
                 }
 
                 if (explosionPrefab != null)
@@ -402,6 +402,7 @@ public class FighterCombat : MonoBehaviour
 
         anim.Play("Fighter_Punch2", 0, 0f);
         ApplyHitboxDamage(PunchHand.Right, dashAttackDamage);
+        if (hitboxR != null) hitboxR.SetAttackProperty(AttackProperty.Normal);
         StartHoldingPose(0.2f, false);
     }
 
@@ -469,6 +470,7 @@ public class FighterCombat : MonoBehaviour
 
         int finalDamage = airBlowDamage + (IsBuffActive ? 1 : 0);
         ApplyHitboxDamage(PunchHand.Right, finalDamage);
+        if (hitboxR != null) hitboxR.SetAttackProperty(AttackProperty.Normal);
 
         if (IsBuffActive)
         {
@@ -522,6 +524,11 @@ public class FighterCombat : MonoBehaviour
         float invTime = (comboStep == 5) ? -1f : 0.05f;
         if (hitboxL != null) hitboxL.SetCustomInvincibleTime(invTime);
         if (hitboxR != null) hitboxR.SetCustomInvincibleTime(invTime);
+
+        // 5発目のみ盾破壊属性、1〜4発目は通常属性
+        AttackProperty prop = (comboStep == 5) ? AttackProperty.GuardBreak : AttackProperty.Normal;
+        if (hitboxL != null) hitboxL.SetAttackProperty(prop);
+        if (hitboxR != null) hitboxR.SetAttackProperty(prop);
 
         if (IsBuffActive)
         {
@@ -645,16 +652,18 @@ public class FighterCombat : MonoBehaviour
             mover.ApplyRecovery(data.actionDuration);
         }
 
-        // チャージ技はすべてボスの無敵を貫通＆ボスの長い無敵を発生
+        // チャージ技はすべてボスの無敵を貫通＆長い無敵発生＆盾破壊属性を設定
         if (hitboxL != null)
         {
             hitboxL.SetIgnoreInvincible(true);
             hitboxL.SetCustomInvincibleTime(-1f);
+            hitboxL.SetAttackProperty(AttackProperty.GuardBreak);
         }
         if (hitboxR != null)
         {
             hitboxR.SetIgnoreInvincible(true);
             hitboxR.SetCustomInvincibleTime(-1f);
+            hitboxR.SetAttackProperty(AttackProperty.GuardBreak);
         }
     }
 
@@ -720,11 +729,13 @@ public class FighterCombat : MonoBehaviour
         {
             hitboxL.SetIgnoreInvincible(false);
             hitboxL.SetCustomInvincibleTime(-1f);
+            hitboxL.SetAttackProperty(AttackProperty.Normal);
         }
         if (hitboxR != null)
         {
             hitboxR.SetIgnoreInvincible(false);
             hitboxR.SetCustomInvincibleTime(-1f);
+            hitboxR.SetAttackProperty(AttackProperty.Normal);
         }
 
         ForceResetToIdle();

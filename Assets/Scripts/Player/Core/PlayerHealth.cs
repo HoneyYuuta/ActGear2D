@@ -197,31 +197,22 @@ public class PlayerHealth : MonoBehaviour
         return false;
     }
 
-    // 最寄りの敵を探索
+    // 距離計算により現在地から最も近い敵オブジェクト（EnemyBase継承すべて）を特定
     private Transform FindNearestEnemy()
     {
         Transform nearest = null;
         float minDistance = float.MaxValue;
         Vector3 myPos = transform.position;
 
-        var enemies = FindObjectsByType<DummyEnemy>(FindObjectsSortMode.None);
+        var enemies = FindObjectsByType<EnemyBase>();
         foreach (var e in enemies)
         {
+            if (e.CurrentHp <= 0) continue;
             float dist = Vector3.Distance(myPos, e.transform.position);
             if (dist < minDistance)
             {
                 minDistance = dist;
                 nearest = e.transform;
-            }
-        }
-
-        var boss = FindFirstObjectByType<SimpleBoss>();
-        if (boss != null)
-        {
-            float dist = Vector3.Distance(myPos, boss.transform.position);
-            if (dist < minDistance)
-            {
-                nearest = boss.transform;
             }
         }
 
@@ -260,7 +251,7 @@ public class PlayerHealth : MonoBehaviour
         CheckOverlappingDamage();
     }
 
-    // 無敵解除時の重なり即時検知
+    // 無敵解除時の重なり即時検知（EnemyBase継承すべてに対応）
     private void CheckOverlappingDamage()
     {
         if (isInvincible || currentHp <= 0) return;
@@ -279,17 +270,10 @@ public class PlayerHealth : MonoBehaviour
         {
             if (results[i] == null) continue;
 
-            var enemy = results[i].GetComponent<DummyEnemy>();
-            if (enemy != null)
+            var enemy = results[i].GetComponent<EnemyBase>();
+            if (enemy != null && enemy.CurrentHp > 0)
             {
                 TakeDamage(enemy.ContactDamage, enemy.transform.position, isContactDamage: true);
-                break;
-            }
-
-            var boss = results[i].GetComponent<SimpleBoss>();
-            if (boss != null)
-            {
-                TakeDamage(boss.ContactDamage, boss.transform.position, isContactDamage: true);
                 break;
             }
         }

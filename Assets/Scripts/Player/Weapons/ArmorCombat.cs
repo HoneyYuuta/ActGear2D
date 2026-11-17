@@ -280,16 +280,18 @@ public class ArmorCombat : MonoBehaviour
         }
     }
 
-    // 前方にいる最も近い敵を探索する
+    // 前方にいる最も近い敵（EnemyBase継承すべて）を探索する
     private Transform FindNearestFrontEnemy(float facingDir)
     {
         Transform nearest = null;
         float minDistance = float.MaxValue;
         Vector3 myPos = transform.position;
 
-        var enemies = FindObjectsByType<DummyEnemy>(FindObjectsSortMode.None);
+        var enemies = FindObjectsByType<EnemyBase>();
         foreach (var e in enemies)
         {
+            if (e.CurrentHp <= 0) continue;
+
             // 前方にいる敵だけを対象にする
             if ((e.transform.position.x - myPos.x) * facingDir > 0)
             {
@@ -299,16 +301,6 @@ public class ArmorCombat : MonoBehaviour
                     minDistance = dist;
                     nearest = e.transform;
                 }
-            }
-        }
-
-        var boss = FindFirstObjectByType<SimpleBoss>();
-        if (boss != null && (boss.transform.position.x - myPos.x) * facingDir > 0)
-        {
-            float dist = Vector3.Distance(myPos, boss.transform.position);
-            if (dist < minDistance)
-            {
-                nearest = boss.transform;
             }
         }
 

@@ -19,9 +19,13 @@ public class KiBullet : ProjectileBase
     [SerializeField] private int fullDamage = 4;
     [SerializeField] private float fullLifeTime = 0.6f;
 
+    private bool isFullChargeBullet = false;
+    protected override AttackProperty BulletAttackProperty => isFullChargeBullet ? AttackProperty.GuardBreak : AttackProperty.Normal;
+
     // 気功弾の発射初期化
     public void Launch(Vector2 direction, bool isFullCharge)
     {
+        isFullChargeBullet = isFullCharge;
         if (isFullCharge)
         {
             speed = fullSpeed;

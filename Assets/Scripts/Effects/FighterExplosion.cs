@@ -39,20 +39,13 @@ public class FighterExplosion : MonoBehaviour
         Destroy(gameObject, lifeTime);
     }
 
-    // 爆風に巻き込まれた敵にダメージを与える
+    // 爆風に巻き込まれたすべての敵（EnemyBase継承）へ盾貫通・無敵貫通ダメージを与える
     void OnTriggerEnter2D(Collider2D other)
     {
-        var enemy = other.GetComponent<DummyEnemy>();
+        var enemy = other.GetComponent<EnemyBase>();
         if (enemy != null)
         {
-            enemy.TakeDamage(damage, hitStop: 0.08f);
-            return;
-        }
-
-        var boss = other.GetComponent<SimpleBoss>();
-        if (boss != null)
-        {
-            boss.TakeDamage(damage, hitStop: 0.08f);
+            enemy.TakeDamage(damage, hitStop: 0.08f, ignoreInvincible: true, -1f, transform.position, AttackProperty.GuardBypass);
         }
     }
 }

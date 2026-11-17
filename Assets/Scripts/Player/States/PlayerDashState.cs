@@ -304,13 +304,13 @@ public class PlayerDashState : PlayerState
             if (enemy != null)
             {
                 tackleHitEnemies.Add(col);
-                // シールドタックルはボスの無敵時間を貫通して大ダメージ！
-                enemy.TakeDamage(tackleDamage, hitStop: 0.12f, ignoreInvincible: true);
+                // シールドタックルは盾破壊属性で正面の盾を吹き飛ばす
+                enemy.TakeDamage(tackleDamage, hitStop: 0.12f, ignoreInvincible: true, -1f, mover.transform.position, AttackProperty.GuardBreak);
 
-                // 生きている雑魚敵のみ物理カチ上げ
-                if (enemy is DummyEnemy dummy && dummy.CurrentHp > 0)
+                // カチ上げ可能な雑魚敵（DummyEnemyや歩行敵など）なら物理初速で吹っ飛ばす
+                if (enemy.CanBeLaunched && enemy.CurrentHp > 0)
                 {
-                    var enemyRb = dummy.GetComponent<Rigidbody2D>();
+                    var enemyRb = enemy.GetComponent<Rigidbody2D>();
                     if (enemyRb != null)
                     {
                         enemyRb.linearVelocity = new Vector2(dir * 16f, 8f);
@@ -344,7 +344,7 @@ public class PlayerDashState : PlayerState
         mover.transform.localScale = new Vector3(dashDir, 1f, 1f);
     }
 
-    // 最高速突進時の敵への体当たり衝突判定
+    // 最高速突進時の敵への体当たり衝突判定（すべてのEnemyBase継承に対応）
     private void CheckRamCollision(float dir)
     {
         if (hitTimer > 0f) return;
@@ -354,19 +354,13 @@ public class PlayerDashState : PlayerState
 
         foreach (var col in hits)
         {
-            var enemy = col.GetComponent<DummyEnemy>();
+            var enemy = col.GetComponent<EnemyBase>();
             if (enemy != null)
             {
-                enemy.TakeDamage(ramDamage, hitStop: 0.08f);
+                // アーマー×バランスの最高速突進体当たりは盾破壊属性
+                enemy.TakeDamage(ramDamage, hitStop: 0.08f, ignoreInvincible: true, -1f, mover.transform.position, AttackProperty.GuardBreak);
                 hitTimer = ramHitCooldown;
                 return;
-            }
-
-            var boss = col.GetComponent<SimpleBoss>();
-            if (boss != null)
-            {
-                boss.TakeDamage(ramDamage, hitStop: 0.08f);
-                hitTimer = ramHitCooldown;
             }
         }
     }

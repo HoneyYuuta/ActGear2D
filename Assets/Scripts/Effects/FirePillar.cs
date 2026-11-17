@@ -57,20 +57,13 @@ public class FirePillar : MonoBehaviour
     // 火柱の中にいる敵への継続ダメージおよび敵弾の消滅判定
     void OnTriggerStay2D(Collider2D other)
     {
-        // 範囲内の敵への継続ダメージ
+        // 範囲内のすべての敵（EnemyBase継承）への盾貫通継続ダメージ
         if (hitTimer <= 0f)
         {
-            var enemy = other.GetComponent<DummyEnemy>();
+            var enemy = other.GetComponent<EnemyBase>();
             if (enemy != null)
             {
-                enemy.TakeDamage(damagePerHit, hitStop: 0.04f);
-                hitTimer = damageInterval;
-            }
-
-            var boss = other.GetComponent<SimpleBoss>();
-            if (boss != null)
-            {
-                boss.TakeDamage(damagePerHit, hitStop: 0.04f);
+                enemy.TakeDamage(damagePerHit, hitStop: 0.04f, false, -1f, transform.position, AttackProperty.GuardBypass);
                 hitTimer = damageInterval;
             }
         }

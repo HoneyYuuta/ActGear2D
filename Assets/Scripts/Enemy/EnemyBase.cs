@@ -1,18 +1,36 @@
 using System;
+using System.Collections;
 using UnityEngine;
 using DG.Tweening;
+
+// 攻撃のガード相性属性
+public enum AttackProperty
+{
+    Normal,      // 通常の小技・通常弾（正面の盾に弾かれる）
+    GuardBreak,  // フィニッシュ・大技・チャージ（正面の盾を吹き飛ばして破壊）
+    GuardBypass  // 爆風・火柱・貫通弾（盾を素通りして本体に直接ダメージ）
+}
+
+// ダメージ判定の結果
+public enum DamageResult
+{
+    Ignored,     // 無敵時間中などで無効
+    Hit,         // 正常にダメージ命中
+    Blocked,     // 盾に防がれて跳弾
+    GuardBroken  // 盾を破壊した
+}
 
 /// <summary>
 /// =========================================================================================
 /// 【クラスの役割・担当】
-/// ゲーム内に存在するすべての敵キャラクター（雑魚敵・ボス・固定砲台など）の基底クラス。
+/// ゲーム内に存在するすべての敵キャラクター（雑魚敵・ボス・ギミック敵）の基底クラス。
 /// 
 /// 主な担当機能：
-/// 1. HPの増減管理および被弾無敵タイマー制御
+/// 1. HPの増減管理および被弾無敵タイマー・点滅演出制御
 /// 2. 攻撃ヒット時の共通手応え演出（白フラッシュ・微振動・ヒットストップ）
-/// 3. プレイヤーのソリッドコライダーとの物理押し合い自動無効化（すり抜けの保証）
-/// 4. プレイヤーへの接触ダメージ判定（ソリッド・トリガー両対応）
-/// 5. 撃破カウント自動加算および仮想メソッド（Die）による死亡演出の提供
+/// 3. 攻撃属性（通常・盾破壊・盾貫通）および攻撃元座標の受け渡しインターフェース
+/// 4. プレイヤーとの物理押し合い自動無効化および接触ダメージ判定
+/// 5. 撃破カウント加算と仮想メソッド（Die）による死亡演出
 /// =========================================================================================
 /// </summary>
 [RequireComponent(typeof(Collider2D))]
@@ -41,6 +59,7 @@ public abstract class EnemyBase : MonoBehaviour
     public int MaxHp => maxHp;
     public int ContactDamage => contactDamage;
     public bool IsInvincible => invincibleTimer > 0f;
+    public virtual bool CanBeLaunched => true;
 
     // コンポーネント参照の取得と初期化
     protected virtual void Awake()
@@ -57,13 +76,13 @@ public abstract class EnemyBase : MonoBehaviour
         currentHp = maxHp;
     }
 
-    // プレイヤーのソリッドコライダーとの物理押し合いを自動無効化
+    // プレイヤーとの押し合い無効化
     protected virtual void Start()
     {
         IgnorePlayerSolidCollision();
     }
 
-    // 無敵タイマーの減算
+    // 無敵タイマー減算
     protected virtual void Update()
     {
         if (invincibleTimer > 0f)
@@ -94,37 +113,37 @@ public abstract class EnemyBase : MonoBehaviour
         }
     }
 
-    // 被弾ダメージ処理（customInvincibleTimeが指定されている場合はその秒数を無敵時間として適用）
-    public virtual void TakeDamage(int damage, float hitStop = -1f, bool ignoreInvincible = false, float customInvincibleTime = -1f)
+    // 被弾ダメージ処理（攻撃元座標・攻撃属性・個別無敵時間に対応）
+    public virtual DamageResult TakeDamage(
+        int damage,
+        float hitStop = -1f,
+        bool ignoreInvincible = false,
+        float customInvincibleTime = -1f,
+        Vector2? hitSourcePos = null,
+        AttackProperty attackProperty = AttackProperty.Normal)
     {
-        // 通常の小技は無敵時間中に弾かれるが、大技なら無敵時間を無視してヒット
-        if (!ignoreInvincible && invincibleTimer > 0f) return;
-        if (currentHp <= 0) return;
+        if (!ignoreInvincible && invincibleTimer > 0f) return DamageResult.Ignored;
+        if (currentHp <= 0) return DamageResult.Ignored;
 
         currentHp -= damage;
 
-        // 攻撃側から個別の無敵時間が指定されていればそれを適用、なければ敵本来の無敵時間を適用
         float actualInvDuration = (customInvincibleTime >= 0f) ? customInvincibleTime : invincibleDuration;
         invincibleTimer = actualInvDuration;
 
-        // ヒットストップの適用
         float actualHitStop = (hitStop >= 0f) ? hitStop : defaultHitStopDuration;
         if (actualHitStop > 0f)
         {
             HitStopManager.Play(actualHitStop);
         }
 
-        // 白フラッシュ演出
         PlayWhiteFlash();
 
-        // 無敵時間が長い場合（フィニッシュや大技被弾時）のみチカチカ点滅コルーチンを開始
         if (actualInvDuration >= 0.1f)
         {
             if (blinkCoroutine != null) StopCoroutine(blinkCoroutine);
             blinkCoroutine = StartCoroutine(BlinkRoutine(actualInvDuration));
         }
 
-        // 被弾微振動
         transform.DOKill(complete: true);
         transform.DOShakePosition(0.08f, strength: shakeStrength, vibrato: 20).SetUpdate(true);
 
@@ -132,9 +151,11 @@ public abstract class EnemyBase : MonoBehaviour
         {
             Die();
         }
+
+        return DamageResult.Hit;
     }
 
-    // 被弾時の白フラッシュ演出
+    // 被弾白フラッシュ演出
     protected virtual void PlayWhiteFlash()
     {
         if (sr == null) return;
@@ -143,14 +164,13 @@ public abstract class EnemyBase : MonoBehaviour
         sr.DOColor(originalColor, 0.06f).SetUpdate(true);
     }
 
-    // 無敵時間中のチカチカ点滅コルーチン（ボスの無敵時間を視覚化）
-    protected virtual System.Collections.IEnumerator BlinkRoutine(float duration)
+    // 無敵時間中のチカチカ点滅コルーチン
+    protected virtual IEnumerator BlinkRoutine(float duration)
     {
         float timer = 0f;
-        float interval = 0.06f; // 点滅の間隔（秒）
+        float interval = 0.06f;
         bool isFaded = false;
 
-        // 白フラッシュの余韻（0.06秒）を待ってから点滅開始
         yield return new WaitForSeconds(0.06f);
         timer += 0.06f;
 
@@ -167,7 +187,6 @@ public abstract class EnemyBase : MonoBehaviour
             timer += interval;
         }
 
-        // 無敵時間終了時に元の色・不透明度へ確実に復帰
         if (sr != null)
         {
             sr.color = originalColor;
@@ -175,7 +194,7 @@ public abstract class EnemyBase : MonoBehaviour
         blinkCoroutine = null;
     }
 
-    // 死亡演出（撃破数加算と縮小消滅）
+    // 死亡演出
     protected virtual void Die()
     {
         GameSessionData.EnemiesDefeated++;

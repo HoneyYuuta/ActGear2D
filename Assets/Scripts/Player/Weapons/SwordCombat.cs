@@ -203,6 +203,7 @@ public class SwordCombat : MonoBehaviour
             hitbox.transform.localScale = originalHitboxScale * 1.3f;
             hitbox.SetDamage(mirageSlashDamage);
             hitbox.SetCanCutBullets(true);
+            hitbox.SetAttackProperty(AttackProperty.GuardBypass);
         }
     }
 
@@ -289,6 +290,7 @@ public class SwordCombat : MonoBehaviour
         {
             hitbox.SetDamage(airSpinDamage);
             hitbox.SetCanCutBullets(true);
+            hitbox.SetAttackProperty(AttackProperty.Normal);
             hitbox.Activate();
         }
     }
@@ -335,6 +337,7 @@ public class SwordCombat : MonoBehaviour
 
             // 1〜2段目はコンボが繋がるよう無敵時間を0.05秒に抑え、3段目フィニッシュでボスの本来の長い無敵（-1f）を発生！
             hitbox.SetCustomInvincibleTime(comboStep == 3 ? -1f : 0.05f);
+            hitbox.SetAttackProperty(comboStep == 3 ? AttackProperty.GuardBreak : AttackProperty.Normal);
         }
 
         if (data.lockMovement && mover != null)
@@ -406,6 +409,7 @@ public class SwordCombat : MonoBehaviour
             hitbox.SetCanCutBullets(true);
             hitbox.SetIgnoreInvincible(true); // チャージ技は無敵貫通
             hitbox.SetCustomInvincibleTime(-1f); // チャージ大技なのでボスの長い無敵を発生
+            hitbox.SetAttackProperty(AttackProperty.GuardBreak);
         }
 
         if (data.lockMovement && mover != null)
@@ -437,6 +441,7 @@ public class SwordCombat : MonoBehaviour
             hitbox.SetCanCutBullets(false);
             hitbox.SetIgnoreInvincible(false);
             hitbox.SetCustomInvincibleTime(-1f);
+            hitbox.SetAttackProperty(AttackProperty.Normal);
             hitbox.Deactivate();
         }
 

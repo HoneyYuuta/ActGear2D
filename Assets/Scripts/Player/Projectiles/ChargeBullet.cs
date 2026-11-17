@@ -34,6 +34,18 @@ public class ChargeBullet : ProjectileBase
     protected override bool CanPierceWall => (chargeLevel == 1 || chargeLevel == 2);
     // Lv2（青）およびLv3（赤）の大技はボスの被弾無敵を貫通！
     protected override bool IgnoreEnemyInvincible => (chargeLevel >= 2);
+
+    // バスターLv1・Lv2は盾貫通、Lv3は盾破壊、Lv0・拡散弾は通常（弾かれる）
+    protected override AttackProperty BulletAttackProperty
+    {
+        get
+        {
+            if (chargeLevel == 1 || chargeLevel == 2) return AttackProperty.GuardBypass;
+            if (chargeLevel == 3) return AttackProperty.GuardBreak;
+            return AttackProperty.Normal;
+        }
+    }
+
     protected override float HitStopDuration => (chargeLevel >= 2) ? 0.05f : 0f;
 
     // チャージレベルに応じた発射初期化
@@ -165,14 +177,21 @@ public class ChargeBullet : ProjectileBase
         base.OnHitWall(hit);
     }
 
-    // 敵命中時
+    // 敵命中時（跳弾・盾破壊・Lv3拡散に対応）
     protected override void OnHitEnemy(Collider2D enemyCol)
     {
-        var enemy = enemyCol.GetComponent<DummyEnemy>();
-        if (enemy != null) enemy.TakeDamage(damage, HitStopDuration);
+        var enemy = enemyCol.GetComponent<EnemyBase>();
+        if (enemy != null)
+        {
+            Vector2 hitSource = (Vector2)transform.position - moveDirection * 0.5f;
+            DamageResult result = enemy.TakeDamage(damage, HitStopDuration, IgnoreEnemyInvincible, -1f, hitSource, BulletAttackProperty);
 
-        var boss = enemyCol.GetComponent<SimpleBoss>();
-        if (boss != null) boss.TakeDamage(damage, HitStopDuration);
+            if (result == DamageResult.Blocked)
+            {
+                Deflect();
+                return;
+            }
+        }
 
         if (chargeLevel == 3)
         {

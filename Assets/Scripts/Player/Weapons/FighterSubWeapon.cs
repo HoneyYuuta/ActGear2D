@@ -4,17 +4,11 @@ using DG.Tweening;
 /// <summary>
 /// =========================================================================================
 /// 【クラスの役割・担当】
-/// ファイターギアのサブ武器（R1ボタン / 右クリック）を統括するクラス。
-/// 
-/// 主な担当機能：
-/// 1. 左拳突き出しモーション（Fighter_SubAttack）と気功弾発射の完全同期
-/// 2. ノンチャージ掌打、セミ（高速小弾）、フル（低速大弾）、赤チャージ（闘気バフ）の統括
-/// 3. サブバランスパッシブ連携（チャージ短縮）
-/// 4. 先行入力対応およびギアチェンジキャンセル対応
-/// 5. アクション中判定プロパティ（IsAttacking）の外部公開
+/// ファイターギアのサブ武器（R1 / 右クリック）を統括するクラス。
+/// SubWeaponBaseを継承し、掌打・気功弾発射・闘気覚醒バフ・先行入力・左拳発光を担当。
 /// =========================================================================================
 /// </summary>
-public class FighterSubWeapon : MonoBehaviour
+public class FighterSubWeapon : SubWeaponBase
 {
     [Header("モーション設定")]
     [SerializeField] private string subAttackAnimName = "Fighter_SubAttack";
@@ -33,26 +27,14 @@ public class FighterSubWeapon : MonoBehaviour
     [SerializeField] private int palmDamage = 3;
     [SerializeField] private float palmStepForce = 0.2f;
 
-    [Header("チャージ時間設定（秒）")]
-    [SerializeField] private float semiChargeTime = 0.4f;
-    [SerializeField] private float fullChargeTime = 0.9f;
-    [SerializeField] private float strongChargeTime = 1.5f;
-
     [Header("赤チャージ：闘気覚醒バフ設定")]
     [SerializeField] private float buffDuration = 12f;
 
     [Header("先行入力設定")]
     [SerializeField] private float inputBufferWindow = 0.2f;
 
-    private IPlayerInput playerInput;
-    private PlayerMover mover;
-    private GearManager gearManager;
     private FighterCombat fighterCombat;
     private Animator anim;
-
-    private float chargeTimer = 0f;
-    private int currentChargeLevel = 0;
-    private bool isCharging = false;
 
     private float holdTimer = 0f;
     private bool isHoldingPose = false;
@@ -61,13 +43,11 @@ public class FighterSubWeapon : MonoBehaviour
     private Color originalFistLColor = Color.white;
 
     public bool IsAttacking => isHoldingPose;
+    protected override bool CanCharge => !isHoldingPose;
 
-    // コンポーネント参照の取得
-    void Awake()
+    // 左拳パーツの取得とイベント登録
+    protected override void OnInit()
     {
-        playerInput = GetComponentInParent<IPlayerInput>();
-        mover = GetComponentInParent<PlayerMover>();
-        gearManager = GetComponentInParent<GearManager>();
         fighterCombat = GetComponent<FighterCombat>();
         anim = GetComponent<Animator>();
 
@@ -88,14 +68,8 @@ public class FighterSubWeapon : MonoBehaviour
         }
     }
 
-    // オブジェクト無効化時にチャージをリセット
-    void OnDisable()
-    {
-        ResetCharge();
-    }
-
-    // 毎フレームの入力検知とポーズ管理
-    void Update()
+    // 毎フレームの先行入力と硬直ポーズ管理およびバフ発光維持
+    protected override void PreUpdate()
     {
         if (bufferTimer > 0f)
         {
@@ -112,62 +86,24 @@ public class FighterSubWeapon : MonoBehaviour
                 if (bufferTimer > 0f)
                 {
                     bufferTimer = 0f;
-                    ExecuteSubAttack();
+                    ExecuteSubWeapon();
                 }
             }
-        }
-
-        if (playerInput == null) return;
-
-        if (isHoldingPose)
-        {
-            if (playerInput.SubAttackPressed)
+            else if (playerInput != null && playerInput.SubAttackPressed)
             {
                 bufferTimer = inputBufferWindow;
             }
-            return;
         }
 
-        // サブ攻撃のチャージ処理
-        if (playerInput.SubAttackHeld)
+        // チャージ中でなくても闘気覚醒バフ中の左拳発光を維持
+        if (!isCharging)
         {
-            isCharging = true;
-            float chargeMultiplier = (gearManager != null) ? gearManager.ChargeSpeedMultiplier : 1.0f;
-            chargeTimer += Time.deltaTime * chargeMultiplier;
-            UpdateChargeLevel();
-        }
-        else
-        {
-            if (isCharging)
-            {
-                ExecuteSubAttack();
-                ResetCharge();
-            }
+            OnUpdateGlowColor();
         }
     }
 
-    // チャージレベルの判定
-    private void UpdateChargeLevel()
-    {
-        bool canUseStrongCharge = (gearManager != null && gearManager.CurrentSubGear != null && gearManager.CurrentSubGear.gearType == GearType.Armor);
-        int prevLevel = currentChargeLevel;
-
-        if (canUseStrongCharge && chargeTimer >= strongChargeTime) currentChargeLevel = 3;
-        else if (chargeTimer >= fullChargeTime) currentChargeLevel = 2;
-        else if (chargeTimer >= semiChargeTime) currentChargeLevel = 1;
-        else currentChargeLevel = 0;
-
-        if (currentChargeLevel > prevLevel)
-        {
-            transform.DOKill(complete: true);
-            transform.DOPunchScale(Vector3.one * 0.2f, 0.12f, vibrato: 1);
-        }
-
-        UpdateGlowColor();
-    }
-
-    // 左拳の発光色更新
-    private void UpdateGlowColor()
+    // 左拳のチャージおよび闘気覚醒オーラ発光更新
+    protected override void OnUpdateGlowColor()
     {
         if (fistLSr == null) return;
 
@@ -197,10 +133,15 @@ public class FighterSubWeapon : MonoBehaviour
         }
     }
 
-    // チャージ段階に応じたサブ攻撃の実行（壁ずり中は壁と逆方向を向いて発動）
-    private void ExecuteSubAttack()
+    // 左拳カラーのリセット
+    protected override void OnResetCharge()
     {
-        // 壁ずり中なら壁と逆（部屋の内側）へ反転
+        if (fistLSr != null) fistLSr.color = originalFistLColor;
+    }
+
+    // サブ攻撃実行（壁ずり反転対応）
+    protected override void ExecuteSubWeapon()
+    {
         float dir = mover != null ? (mover.IsWallSliding ? -mover.WallDirection : mover.FacingDirection) : 1f;
         if (mover != null && mover.IsWallSliding)
         {
@@ -247,6 +188,7 @@ public class FighterSubWeapon : MonoBehaviour
         if (hitboxL != null)
         {
             hitboxL.SetDamage(palmDamage);
+            hitboxL.SetIgnoreInvincible(false);
         }
 
         if (mover != null)
@@ -256,15 +198,16 @@ public class FighterSubWeapon : MonoBehaviour
             playerRoot.DOKill(complete: true);
             playerRoot.DOPunchPosition(new Vector3(dir * palmStepForce, 0f, 0f), 0.12f, vibrato: 1);
         }
+        hitboxL.SetAttackProperty(AttackProperty.Normal);
     }
 
-    // 気功弾の生成と発射
+    // 気功弾の発射
     private void ShootKiBullet(bool isFullCharge)
     {
         if (kiBulletPrefab == null) return;
 
         Vector3 spawnPos = firePoint != null ? firePoint.position : transform.position;
-        float dir = mover != null ? mover.FacingDirection : 1f;
+        float dir = mover != null ? (mover.IsWallSliding ? -mover.WallDirection : mover.FacingDirection) : 1f;
 
         GameObject bulletObj = Instantiate(kiBulletPrefab, spawnPos, Quaternion.identity);
         var ki = bulletObj.GetComponent<KiBullet>();
@@ -273,7 +216,7 @@ public class FighterSubWeapon : MonoBehaviour
             ki.Launch(new Vector2(dir, 0f), isFullCharge);
         }
 
-        if (mover != null)
+        if (mover != null && !mover.IsWallSliding)
         {
             mover.transform.DOPunchPosition(Vector3.left * (0.08f * dir), 0.08f, vibrato: 1);
         }
@@ -293,7 +236,7 @@ public class FighterSubWeapon : MonoBehaviour
         }
     }
 
-    // ポーズ拘束時間の開始
+    // 硬直ポーズ開始
     private void StartHoldingPose(float duration)
     {
         isHoldingPose = true;
@@ -311,7 +254,7 @@ public class FighterSubWeapon : MonoBehaviour
         }
     }
 
-    // サブ攻撃の中断処理
+    // ギアチェンジ時の中断処理
     public void CancelSubAttack()
     {
         shootDelayTween?.Kill();
@@ -324,14 +267,5 @@ public class FighterSubWeapon : MonoBehaviour
         {
             anim.Play("Fighter_Idle", 0, 0f);
         }
-    }
-
-    // チャージタイマーのリセット
-    private void ResetCharge()
-    {
-        isCharging = false;
-        chargeTimer = 0f;
-        currentChargeLevel = 0;
-        if (fistLSr != null) fistLSr.color = originalFistLColor;
     }
 }

@@ -90,18 +90,10 @@ public class HomingMissile : MonoBehaviour
     // 敵または地形接触時の爆砕処理
     void OnTriggerEnter2D(Collider2D other)
     {
-        var enemy = other.GetComponent<DummyEnemy>();
+        var enemy = other.GetComponent<EnemyBase>();
         if (enemy != null)
         {
-            enemy.TakeDamage(damage, hitStop: 0.08f);
-            Explode();
-            return;
-        }
-
-        var boss = other.GetComponent<SimpleBoss>();
-        if (boss != null)
-        {
-            boss.TakeDamage(damage, hitStop: 0.08f);
+            enemy.TakeDamage(damage, hitStop: 0f);
             Explode();
             return;
         }

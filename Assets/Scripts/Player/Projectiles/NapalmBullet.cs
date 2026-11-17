@@ -53,11 +53,10 @@ public class NapalmBullet : MonoBehaviour
         }
     }
 
-    // 地面または敵に着弾した瞬間に地表を計算して火柱を展開する
+    // 地面またはすべての敵（EnemyBase継承）に着弾した瞬間に火柱を展開する
     void OnTriggerEnter2D(Collider2D other)
     {
-        // 敵への直撃または地面への接触を検知
-        if (other.GetComponent<DummyEnemy>() != null || other.GetComponent<SimpleBoss>() != null || other.gameObject.layer == LayerMask.NameToLayer("Ground"))
+        if (other.GetComponent<EnemyBase>() != null || other.gameObject.layer == LayerMask.NameToLayer("Ground"))
         {
             DeployFirePillar(other);
         }

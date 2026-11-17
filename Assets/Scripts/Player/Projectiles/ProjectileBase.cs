@@ -6,11 +6,10 @@ using UnityEngine;
 /// ゲーム内に存在するすべての投射物（味方弾・敵弾・重火器）の基底クラス。
 /// 
 /// 主な担当機能：
-/// 1. Rigidbody2D（Kinematic/Continuous）およびCollider2Dの自動初期化
-/// 2. 毎フレームのCircleCast先読み走査によるトンネル効果（壁すり抜け）の完全防止
-/// 3. 壁密着生成時（ゼロ距離撃ち）の即時着弾・消滅検知
-/// 4. メインカメラの描画範囲外に出た瞬間の自動破棄（軽量化）
-/// 5. 寿命管理および子クラス用フック（壁貫通・着弾・敵命中・破裂イベント）の提供
+/// 1. 壁抜け完全防止（CircleCast先読み走査 ＆ 壁密着生成時チェック ＆ 壁ずりセーフティ）
+/// 2. 画面外自動消滅および寿命管理
+/// 3. ロックマン風「カキン！」斜め上跳弾演出（Deflect）および画面内弾数カウント除外
+/// 4. 攻撃属性（AttackProperty）と弾の飛来方向座標の自動伝達
 /// =========================================================================================
 /// </summary>
 [RequireComponent(typeof(Collider2D))]
@@ -32,13 +31,15 @@ public abstract class ProjectileBase : MonoBehaviour
     protected float lifeTimer = 0f;
     protected float groundIgnoreTimer = 0f;
 
-    // 子クラスが上書き可能な設定フラグ・プロパティ
+    public bool IsDeflected { get; protected set; } = false;
+
     protected virtual bool CanPierceWall => false;
     protected virtual bool CanPierceEnemy => false;
-    protected virtual float HitStopDuration => 0f; // 遠距離弾は一律ヒットストップなし（テンポ維持）
-    protected virtual bool IgnoreEnemyInvincible => false; // 大技弾のみ無敵貫通を許可
+    protected virtual float HitStopDuration => 0f;
+    protected virtual bool IgnoreEnemyInvincible => false;
+    protected virtual AttackProperty BulletAttackProperty => AttackProperty.Normal;
 
-    // コンポーネント参照の取得と物理初期設定
+    // コンポーネント初期化
     protected virtual void Awake()
     {
         col = GetComponent<Collider2D>();
@@ -56,7 +57,7 @@ public abstract class ProjectileBase : MonoBehaviour
         }
     }
 
-    // 基本発射処理（壁密着撃ちの即消滅 ＆ 壁ずり時のセーフティ起動）
+    // 基本発射処理
     public virtual void Launch(Vector2 direction)
     {
         moveDirection = direction.normalized;
@@ -64,21 +65,18 @@ public abstract class ProjectileBase : MonoBehaviour
         float angle = Mathf.Atan2(moveDirection.y, moveDirection.x) * Mathf.Rad2Deg;
         transform.rotation = Quaternion.Euler(0f, 0f, angle);
 
-        // 壁貫通弾でなければ壁チェック
         if (!CanPierceWall)
         {
-            var player = FindFirstObjectByType<PlayerController>();
+            var player = FindAnyObjectByType<PlayerController>();
             var mover = player != null ? player.GetComponent<PlayerMover>() : null;
             bool isWallSliding = mover != null && mover.IsWallSliding;
 
-            // 壁ずり中の発射なら、背中の壁で即死しないよう0.12秒のセーフティを起動！
             if (isWallSliding)
             {
                 groundIgnoreTimer = 0.12f;
             }
             else
             {
-                // 通常時の前方の壁密着撃ちなら、壁表面で即着弾消滅
                 int groundMask = LayerMask.GetMask("Ground");
                 Vector3 checkStart = player != null ? player.transform.position : (transform.position - (Vector3)(moveDirection * 0.3f));
                 Vector2 toBullet = (Vector2)transform.position - (Vector2)checkStart;
@@ -98,17 +96,15 @@ public abstract class ProjectileBase : MonoBehaviour
         }
     }
 
-    // 毎フレームの移動および全自動監視
+    // 毎フレームの移動および壁・画面外チェック
     protected virtual void Update()
     {
-        // 画面外自動消滅
         if (IsOutOfScreen())
         {
             OnOutOfScreen();
             return;
         }
 
-        // 寿命タイマー管理
         lifeTimer += Time.deltaTime;
         if (lifeTimer >= lifeTime)
         {
@@ -116,7 +112,6 @@ public abstract class ProjectileBase : MonoBehaviour
             return;
         }
 
-        // 壁ずり発射セーフティタイマーの減算
         if (groundIgnoreTimer > 0f)
         {
             groundIgnoreTimer -= Time.deltaTime;
@@ -124,8 +119,8 @@ public abstract class ProjectileBase : MonoBehaviour
 
         float moveDist = speed * Time.deltaTime;
 
-        // 壁貫通弾でなく、かつセーフティ時間外なら先読み走査で壁抜けを完全防止
-        if (!CanPierceWall && groundIgnoreTimer <= 0f)
+        // 跳弾中および壁貫通弾でなく、セーフティ時間外なら壁先読み走査を実行
+        if (!IsDeflected && !CanPierceWall && groundIgnoreTimer <= 0f)
         {
             RaycastHit2D hit = Physics2D.CircleCast(transform.position, bulletRadius, moveDirection, moveDist, groundLayer);
             if (hit.collider != null)
@@ -141,7 +136,6 @@ public abstract class ProjectileBase : MonoBehaviour
         OnUpdate();
     }
 
-    // 子クラス用の追加Updateフック
     protected virtual void OnUpdate() { }
 
     // 画面外判定
@@ -158,45 +152,58 @@ public abstract class ProjectileBase : MonoBehaviour
                (Mathf.Abs(transform.position.y - camPos.y) > h + outOfScreenMargin);
     }
 
-    // 壁接触時のフック（デフォルトは消滅）
-    protected virtual void OnHitWall(RaycastHit2D hit)
-    {
-        Destroy(gameObject);
-    }
+    protected virtual void OnHitWall(RaycastHit2D hit) => Destroy(gameObject);
+    protected virtual void OnLifeTimeExpired() => Destroy(gameObject);
+    protected virtual void OnOutOfScreen() => Destroy(gameObject);
 
-    // 寿命切れ時のフック（デフォルトは消滅）
-    protected virtual void OnLifeTimeExpired()
-    {
-        Destroy(gameObject);
-    }
-
-    // 画面外到達時のフック（デフォルトは消滅）
-    protected virtual void OnOutOfScreen()
-    {
-        Destroy(gameObject);
-    }
-
-    // 敵命中時の処理（EnemyBase経由で一括適用）
+    // 敵命中処理（飛来方向座標と攻撃属性を伝達し、防がれたら斜め上へ跳弾！）
     protected virtual void OnHitEnemy(Collider2D enemyCol)
     {
         var enemy = enemyCol.GetComponent<EnemyBase>();
         if (enemy != null)
         {
-            enemy.TakeDamage(damage, HitStopDuration, IgnoreEnemyInvincible);
+            // 弾自身の進行方向少し手前を「飛来元座標」として渡す（裏回り拡散弾等も正確に判定）
+            Vector2 hitSource = (Vector2)transform.position - moveDirection * 0.5f;
+            DamageResult result = enemy.TakeDamage(damage, HitStopDuration, IgnoreEnemyInvincible, -1f, hitSource, BulletAttackProperty);
+
+            if (result == DamageResult.Blocked)
+            {
+                Deflect();
+                return;
+            }
+
             if (!CanPierceEnemy) Destroy(gameObject);
         }
     }
 
-    // 衝突イベント（セーフティ時間中は背中の壁による即死をブロック）
+    // 盾に防がれた時のロックマン風「カキン！」斜め上跳弾演出
+    protected virtual void Deflect()
+    {
+        IsDeflected = true;
+        if (col != null) col.enabled = false;
+
+        float reverseX = (moveDirection.x != 0) ? -Mathf.Sign(moveDirection.x) : -1f;
+        moveDirection = new Vector2(reverseX * 0.7f, 0.85f).normalized;
+        speed = Mathf.Max(speed, 16f);
+
+        float angle = Mathf.Atan2(moveDirection.y, moveDirection.x) * Mathf.Rad2Deg;
+        transform.rotation = Quaternion.Euler(0f, 0f, angle);
+
+        lifeTimer = 0f;
+        lifeTime = 0.22f;
+    }
+
+    // 衝突イベント
     protected virtual void OnTriggerEnter2D(Collider2D other)
     {
-        if (other.GetComponent<DummyEnemy>() != null || other.GetComponent<SimpleBoss>() != null)
+        if (IsDeflected) return;
+
+        if (other.GetComponent<EnemyBase>() != null)
         {
             OnHitEnemy(other);
             return;
         }
 
-        // セーフティ時間（0.12秒）が切れている時のみ壁で消滅
         if (!CanPierceWall && groundIgnoreTimer <= 0f && other.gameObject.layer == LayerMask.NameToLayer("Ground"))
         {
             OnHitWall(default);
