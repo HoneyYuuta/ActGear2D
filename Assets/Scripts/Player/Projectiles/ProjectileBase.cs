@@ -35,7 +35,8 @@ public abstract class ProjectileBase : MonoBehaviour
     // 子クラスが上書き可能な設定フラグ・プロパティ
     protected virtual bool CanPierceWall => false;
     protected virtual bool CanPierceEnemy => false;
-    protected virtual float HitStopDuration => 0.05f;
+    protected virtual float HitStopDuration => 0f; // 遠距離弾は一律ヒットストップなし（テンポ維持）
+    protected virtual bool IgnoreEnemyInvincible => false; // 大技弾のみ無敵貫通を許可
 
     // コンポーネント参照の取得と物理初期設定
     protected virtual void Awake()
@@ -175,21 +176,13 @@ public abstract class ProjectileBase : MonoBehaviour
         Destroy(gameObject);
     }
 
-    // 敵命中時のフック
+    // 敵命中時の処理（EnemyBase経由で一括適用）
     protected virtual void OnHitEnemy(Collider2D enemyCol)
     {
-        var enemy = enemyCol.GetComponent<DummyEnemy>();
+        var enemy = enemyCol.GetComponent<EnemyBase>();
         if (enemy != null)
         {
-            enemy.TakeDamage(damage, HitStopDuration);
-            if (!CanPierceEnemy) Destroy(gameObject);
-            return;
-        }
-
-        var boss = enemyCol.GetComponent<SimpleBoss>();
-        if (boss != null)
-        {
-            boss.TakeDamage(damage, HitStopDuration);
+            enemy.TakeDamage(damage, HitStopDuration, IgnoreEnemyInvincible);
             if (!CanPierceEnemy) Destroy(gameObject);
         }
     }

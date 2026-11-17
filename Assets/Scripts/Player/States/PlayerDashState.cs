@@ -299,20 +299,22 @@ public class PlayerDashState : PlayerState
             // 同一タックルでの多段ヒット防止
             if (tackleHitEnemies.Contains(col)) continue;
 
-            var enemy = col.GetComponent<DummyEnemy>();
+            // 敵キャラクターへのヒット（雑魚・ボス問わずEnemyBaseで共通処理）
+            var enemy = col.GetComponent<EnemyBase>();
             if (enemy != null)
             {
                 tackleHitEnemies.Add(col);
-                enemy.TakeDamage(tackleDamage, hitStop: 0.1f);
+                // シールドタックルはボスの無敵時間を貫通して大ダメージ！
+                enemy.TakeDamage(tackleDamage, hitStop: 0.12f, ignoreInvincible: true);
 
-                // 敵が死亡した場合は吹っ飛ばさず、自然消滅アニメーションに一任（ゾンビ化防止）
-                if (enemy.CurrentHp <= 0) continue;
-
-                // 生きている敵は物理初速で豪快に斜め上へカチ上げ！（壁でカツンと止まり真下に落ちる）
-                var enemyRb = enemy.GetComponent<Rigidbody2D>();
-                if (enemyRb != null)
+                // 生きている雑魚敵のみ物理カチ上げ
+                if (enemy is DummyEnemy dummy && dummy.CurrentHp > 0)
                 {
-                    enemyRb.linearVelocity = new Vector2(dir * 16f, 8f);
+                    var enemyRb = dummy.GetComponent<Rigidbody2D>();
+                    if (enemyRb != null)
+                    {
+                        enemyRb.linearVelocity = new Vector2(dir * 16f, 8f);
+                    }
                 }
                 continue;
             }

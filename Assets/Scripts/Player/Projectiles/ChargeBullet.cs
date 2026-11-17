@@ -32,6 +32,8 @@ public class ChargeBullet : ProjectileBase
 
     // Lv1およびLv2は壁抜け貫通
     protected override bool CanPierceWall => (chargeLevel == 1 || chargeLevel == 2);
+    // Lv2（青）およびLv3（赤）の大技はボスの被弾無敵を貫通！
+    protected override bool IgnoreEnemyInvincible => (chargeLevel >= 2);
     protected override float HitStopDuration => (chargeLevel >= 2) ? 0.05f : 0f;
 
     // チャージレベルに応じた発射初期化

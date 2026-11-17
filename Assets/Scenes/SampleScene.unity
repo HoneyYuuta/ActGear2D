@@ -348,13 +348,13 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 48454952}
   serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0.6427877, w: -0.7660444}
-  m_LocalPosition: {x: -0.4, y: 0.5, z: 0}
+  m_LocalRotation: {x: 0, y: -0, z: 0.9063079, w: -0.42261827}
+  m_LocalPosition: {x: 0.5, y: 0, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 741975854}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 280}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 230}
 --- !u!212 &48454954
 SpriteRenderer:
   serializedVersion: 3
@@ -430,15 +430,15 @@ MonoBehaviour:
   hitbox: {fileID: 48454957}
   slash1:
     damage: 1
-    actionDuration: 0.25
+    actionDuration: 0.2
     lockMovement: 1
   slash2:
     damage: 1
-    actionDuration: 0.25
+    actionDuration: 0.2
     lockMovement: 1
   slash3:
     damage: 2
-    actionDuration: 0.4
+    actionDuration: 0.35
     lockMovement: 1
   semiCharge:
     damage: 2
@@ -10028,8 +10028,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::SimpleBoss
   maxHp: 30
-  actionInterval: 2
   contactDamage: 3
+  invincibleDuration: 0.6
+  defaultHitStopDuration: 0.08
+  shakeStrength: 0.2
+  actionInterval: 2
   enemyBulletPrefab: {fileID: 6112397686315181756, guid: b02e1d47d001dd14b93a0a113ec856cb, type: 3}
   firePoint: {fileID: 833028176}
 --- !u!61 &833028178
@@ -12158,6 +12161,7 @@ MonoBehaviour:
   semiChargeTime: 0.4
   fullChargeTime: 1.3
   strongChargeTime: 2.5
+  maxBulletsOnScreen: 3
 --- !u!1 &1708783321
 GameObject:
   m_ObjectHideFlags: 0

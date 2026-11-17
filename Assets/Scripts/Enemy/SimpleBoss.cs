@@ -5,82 +5,51 @@ using DG.Tweening;
 /// <summary>
 /// =========================================================================================
 /// 【クラスの役割・担当】
-/// 1面ボスの行動・被弾・接触ダメージ・撃破演出を管理するクラス。
+/// 1面ボスの行動AI・弾発射・撃破演出を管理するクラス。
+/// EnemyBaseを継承し、被弾・接触処理を共通化しつつボス固有の戦闘ルーチンに特化。
 /// 
 /// 主な担当機能：
-/// 1. プレイヤーへの大ジャンプ踏みつけおよび敵専用弾の発射
-/// 2. プレイヤーとの物理押し合い自動無効化（地面には立ちつつ、プレイヤーによる押し出しを防止）
-/// 3. 接触ダメージ判定（ソリッド・トリガー両対応）
-/// 4. 弾発射時の撃ち主情報の付与
-/// 5. 被弾時の演出およびボス撃破通知
+/// 1. プレイヤーへの大ジャンプ踏みつけおよび敵専用弾の発射AI
+/// 2. プレイヤー位置に応じた自機の向き制御
+/// 3. ボス撃破時の特別演出（赤フラッシュ・クリア通知イベント発行）
 /// =========================================================================================
 /// </summary>
-[RequireComponent(typeof(Rigidbody2D))]
-[RequireComponent(typeof(Collider2D))]
-[RequireComponent(typeof(SpriteRenderer))]
-public class SimpleBoss : MonoBehaviour
+public class SimpleBoss : EnemyBase
 {
-    [Header("ボスステータス")]
-    [SerializeField] private int maxHp = 20;
+    [Header("ボス固有設定")]
     [SerializeField] private float actionInterval = 2.5f;
-    [SerializeField] private int contactDamage = 3;
 
     [Header("攻撃用パーツ")]
     [SerializeField] private GameObject enemyBulletPrefab;
     [SerializeField] private Transform firePoint;
 
-    private int currentHp;
     private bool isActivated = false;
     private float actionTimer = 0f;
-
-    private Rigidbody2D rb;
-    private SpriteRenderer sr;
-    private Color originalColor;
     private Transform playerTransform;
 
     public static event Action OnBossDefeated;
-    public int ContactDamage => contactDamage;
 
     // ボスが現在攻撃行動中かどうかの判定（空中にいる時は踏みつけ攻撃とみなす）
-    public bool IsAttackingAction => Mathf.Abs(rb.linearVelocity.y) > 0.5f;
+    public bool IsAttackingAction => rb != null && Mathf.Abs(rb.linearVelocity.y) > 0.5f;
 
-    // コンポーネント参照の取得と初期化
-    void Awake()
+    // ボス固有の初期化
+    protected override void Awake()
     {
-        rb = GetComponent<Rigidbody2D>();
-        sr = GetComponent<SpriteRenderer>();
-        originalColor = sr.color;
-        currentHp = maxHp;
-
-        rb.constraints = RigidbodyConstraints2D.FreezeRotation;
-    }
-
-    // プレイヤー参照取得と押し合い無効化の設定
-    void Start()
-    {
-        var player = FindFirstObjectByType<PlayerController>();
-        if (player != null)
+        base.Awake();
+        if (rb != null)
         {
-            playerTransform = player.transform;
-            IgnorePlayerSolidCollision(player.gameObject);
+            rb.constraints = RigidbodyConstraints2D.FreezeRotation;
         }
     }
 
-    // プレイヤーのソリッドコライダーとの物理押し合いを無効化する
-    private void IgnorePlayerSolidCollision(GameObject playerObj)
+    // プレイヤー参照取得
+    protected override void Start()
     {
-        var playerCols = playerObj.GetComponentsInChildren<Collider2D>();
-        var myCols = GetComponentsInChildren<Collider2D>();
-
-        foreach (var pCol in playerCols)
+        base.Start();
+        var player = FindAnyObjectByType<PlayerController>();
+        if (player != null)
         {
-            foreach (var mCol in myCols)
-            {
-                if (!pCol.isTrigger && !mCol.isTrigger)
-                {
-                    Physics2D.IgnoreCollision(pCol, mCol, true);
-                }
-            }
+            playerTransform = player.transform;
         }
     }
 
@@ -92,8 +61,10 @@ public class SimpleBoss : MonoBehaviour
     }
 
     // 行動AIループとプレイヤー追従向き制御
-    void Update()
+    protected override void Update()
     {
+        base.Update();
+
         if (!isActivated || currentHp <= 0) return;
 
         actionTimer -= Time.deltaTime;
@@ -126,7 +97,7 @@ public class SimpleBoss : MonoBehaviour
     // 大ジャンプ踏みつけ攻撃
     private void JumpAttack()
     {
-        if (playerTransform == null) return;
+        if (playerTransform == null || rb == null) return;
         float dir = (playerTransform.position.x > transform.position.x) ? 1f : -1f;
         rb.linearVelocity = new Vector2(dir * 5f, 12f);
     }
@@ -147,61 +118,25 @@ public class SimpleBoss : MonoBehaviour
         }
     }
 
-    // 被弾ダメージ処理
-    public void TakeDamage(int damage, float hitStop = 0.08f)
-    {
-        if (!isActivated || currentHp <= 0) return;
-
-        currentHp -= damage;
-        HitStopManager.Play(hitStop);
-
-        sr.DOKill();
-        sr.color = Color.white;
-        sr.DOColor(originalColor, 0.06f).SetUpdate(true);
-
-        transform.DOKill(complete: true);
-        transform.DOShakePosition(0.08f, 0.2f, 20).SetUpdate(true);
-
-        if (currentHp <= 0)
-        {
-            Die();
-        }
-    }
-
-    // 撃破演出と消滅
-    private void Die()
+    // ボス専用の死亡演出（赤フラッシュ ➔ 縮小消滅 ➔ クリア通知）
+    protected override void Die()
     {
         isActivated = false;
-        rb.linearVelocity = Vector2.zero;
+        if (rb != null) rb.linearVelocity = Vector2.zero;
 
         OnBossDefeated?.Invoke();
 
-        Sequence dieSeq = DOTween.Sequence();
-        dieSeq.Append(sr.DOColor(Color.white, 0.1f))
-              .Append(sr.DOColor(Color.red, 0.1f))
-              .Append(transform.DOScale(Vector3.zero, 0.5f).SetEase(Ease.InBack))
-              .OnComplete(() => Destroy(gameObject));
-    }
-
-    // 物理衝突時の接触ダメージ判定
-    void OnCollisionStay2D(Collision2D collision)
-    {
-        CheckPlayerContact(collision.gameObject);
-    }
-
-    // トリガー接触時の接触ダメージ判定
-    void OnTriggerStay2D(Collider2D other)
-    {
-        CheckPlayerContact(other.gameObject);
-    }
-
-    // プレイヤーへの接触ダメージ通知
-    private void CheckPlayerContact(GameObject target)
-    {
-        var playerHealth = target.GetComponent<PlayerHealth>();
-        if (playerHealth != null)
+        if (sr != null)
         {
-            playerHealth.TakeDamage(contactDamage, transform.position, isContactDamage: true);
+            Sequence dieSeq = DOTween.Sequence();
+            dieSeq.Append(sr.DOColor(Color.white, 0.1f))
+                  .Append(sr.DOColor(Color.red, 0.1f))
+                  .Append(transform.DOScale(Vector3.zero, 0.5f).SetEase(Ease.InBack))
+                  .OnComplete(() => Destroy(gameObject));
+        }
+        else
+        {
+            Destroy(gameObject);
         }
     }
 }

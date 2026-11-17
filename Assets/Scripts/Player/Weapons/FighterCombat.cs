@@ -313,11 +313,12 @@ public class FighterCombat : MonoBehaviour
                 var targetRb = counterTarget.GetComponent<Rigidbody2D>();
                 if (targetRb != null) targetRb.linearVelocity = Vector2.zero;
 
-                var enemy = counterTarget.GetComponent<DummyEnemy>();
-                if (enemy != null) enemy.TakeDamage(counterDamage, hitStop: 0.18f);
-
-                var boss = counterTarget.GetComponent<SimpleBoss>();
-                if (boss != null) boss.TakeDamage(counterDamage, hitStop: 0.2f);
+                var enemy = counterTarget.GetComponent<EnemyBase>();
+                if (enemy != null)
+                {
+                    // カウンターアッパーは無敵を貫通して必ず大ダメージを与える
+                    enemy.TakeDamage(counterDamage, hitStop: 0.2f, ignoreInvincible: true);
+                }
 
                 if (explosionPrefab != null)
                 {
@@ -513,6 +514,15 @@ public class FighterCombat : MonoBehaviour
         int finalDamage = data.damage + (IsBuffActive ? 1 : 0);
         ApplyHitboxDamage(data.hand, finalDamage);
 
+        // 5段目のフィニッシュブローのみボスの無敵を貫通
+        if (hitboxL != null) hitboxL.SetIgnoreInvincible(comboStep == 5);
+        if (hitboxR != null) hitboxR.SetIgnoreInvincible(comboStep == 5);
+
+        // 1〜4発目は全段繋がるよう無敵時間を0.05秒に抑え、5発目フィニッシュでボスの長い無敵（-1f）を発生！
+        float invTime = (comboStep == 5) ? -1f : 0.05f;
+        if (hitboxL != null) hitboxL.SetCustomInvincibleTime(invTime);
+        if (hitboxR != null) hitboxR.SetCustomInvincibleTime(invTime);
+
         if (IsBuffActive)
         {
             if (comboStep == 5)
@@ -634,6 +644,18 @@ public class FighterCombat : MonoBehaviour
         {
             mover.ApplyRecovery(data.actionDuration);
         }
+
+        // チャージ技はすべてボスの無敵を貫通＆ボスの長い無敵を発生
+        if (hitboxL != null)
+        {
+            hitboxL.SetIgnoreInvincible(true);
+            hitboxL.SetCustomInvincibleTime(-1f);
+        }
+        if (hitboxR != null)
+        {
+            hitboxR.SetIgnoreInvincible(true);
+            hitboxR.SetCustomInvincibleTime(-1f);
+        }
     }
 
     // 拳の先端からの小型爆発生成
@@ -692,6 +714,17 @@ public class FighterCombat : MonoBehaviour
                 JustEvadeOverlayUI.Instance.FadeOutAndHide(0.15f);
             }
             if (playerHealth != null) playerHealth.IsContactDamageImmune = false;
+        }
+
+        if (hitboxL != null)
+        {
+            hitboxL.SetIgnoreInvincible(false);
+            hitboxL.SetCustomInvincibleTime(-1f);
+        }
+        if (hitboxR != null)
+        {
+            hitboxR.SetIgnoreInvincible(false);
+            hitboxR.SetCustomInvincibleTime(-1f);
         }
 
         ForceResetToIdle();

@@ -328,9 +328,13 @@ public class SwordCombat : MonoBehaviour
 
         if (hitbox != null)
         {
-            hitbox.transform.localScale = originalHitboxScale;
             hitbox.SetCanCutBullets(false);
             hitbox.SetDamage(data.damage);
+            // 3段目の大振りのみボスの無敵を貫通
+            hitbox.SetIgnoreInvincible(comboStep == 3);
+
+            // 1〜2段目はコンボが繋がるよう無敵時間を0.05秒に抑え、3段目フィニッシュでボスの本来の長い無敵（-1f）を発生！
+            hitbox.SetCustomInvincibleTime(comboStep == 3 ? -1f : 0.05f);
         }
 
         if (data.lockMovement && mover != null)
@@ -400,6 +404,8 @@ public class SwordCombat : MonoBehaviour
             hitbox.transform.localScale = scale;
             hitbox.SetDamage(data.damage);
             hitbox.SetCanCutBullets(true);
+            hitbox.SetIgnoreInvincible(true); // チャージ技は無敵貫通
+            hitbox.SetCustomInvincibleTime(-1f); // チャージ大技なのでボスの長い無敵を発生
         }
 
         if (data.lockMovement && mover != null)
@@ -426,9 +432,11 @@ public class SwordCombat : MonoBehaviour
 
         if (hitbox != null)
         {
-            hitbox.transform.localPosition = originalHitboxPos; // 初期位置復帰
-            hitbox.transform.localScale = originalHitboxScale;
+            hitbox.transform.localPosition = originalHitboxPos;   // 位置を初期位置へ戻す
+            hitbox.transform.localScale = originalHitboxScale;     // サイズ（スケール）を正常に戻す！
             hitbox.SetCanCutBullets(false);
+            hitbox.SetIgnoreInvincible(false);
+            hitbox.SetCustomInvincibleTime(-1f);
             hitbox.Deactivate();
         }
 

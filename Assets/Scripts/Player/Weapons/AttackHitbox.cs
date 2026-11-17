@@ -17,6 +17,8 @@ public class AttackHitbox : MonoBehaviour
     [SerializeField] private int damage = 1;
     [SerializeField] private float hitStopDuration = 0.08f;
     [SerializeField] private bool canCutBullets = false;
+    private bool ignoreInvincible = false;
+    private float customInvincibleTime = -1f;
 
     private Collider2D col;
 
@@ -34,6 +36,12 @@ public class AttackHitbox : MonoBehaviour
     // 弾消し能力の有効フラグ設定
     public void SetCanCutBullets(bool enable) => canCutBullets = enable;
 
+    // 無敵無視フラグの設定
+    public void SetIgnoreInvincible(bool enable) => ignoreInvincible = enable;
+
+    // 敵に付与する無敵時間の設定（-1なら敵本来の無敵時間を使用）
+    public void SetCustomInvincibleTime(float duration) => customInvincibleTime = duration;
+
     // 当たり判定の有効化
     public void Activate()
     {
@@ -47,22 +55,13 @@ public class AttackHitbox : MonoBehaviour
         if (col != null) col.enabled = false;
     }
 
-    // 敵および敵弾との接触判定
+    // 敵および敵弾との接触判定（個別無敵時間をEnemyBaseへ伝達）
     void OnTriggerEnter2D(Collider2D other)
     {
-        // 雑魚敵へのダメージ
-        var enemy = other.GetComponent<DummyEnemy>();
+        var enemy = other.GetComponent<EnemyBase>();
         if (enemy != null)
         {
-            enemy.TakeDamage(damage, hitStopDuration);
-            return;
-        }
-
-        // ボスへのダメージ
-        var boss = other.GetComponent<SimpleBoss>();
-        if (boss != null)
-        {
-            boss.TakeDamage(damage, hitStopDuration);
+            enemy.TakeDamage(damage, hitStopDuration, ignoreInvincible, customInvincibleTime);
             return;
         }
 
