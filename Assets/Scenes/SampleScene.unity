@@ -9457,7 +9457,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ff91896b478c7ed47b34b9b599d0ff06, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ShieldEnemy
-  maxHp: 6
+  maxHp: 10
   contactDamage: 2
   invincibleDuration: 0.05
   defaultHitStopDuration: 0.08
