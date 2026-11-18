@@ -36,6 +36,8 @@ public class FlakBullet : ProjectileBase
         {
             GameObject exp = Instantiate(explosionPrefab, transform.position, Quaternion.identity);
             exp.transform.localScale = Vector3.one * 0.8f;
+            var fe = exp.GetComponent<FighterExplosion>();
+            if (fe != null) fe.SetAttackProperty(AttackProperty.Normal); // フラック爆風は正面ガードされる
         }
         Destroy(gameObject);
     }

@@ -203,7 +203,7 @@ public class SwordCombat : MonoBehaviour
             hitbox.transform.localScale = originalHitboxScale * 1.3f;
             hitbox.SetDamage(mirageSlashDamage);
             hitbox.SetCanCutBullets(true);
-            hitbox.SetAttackProperty(AttackProperty.GuardBypass);
+            hitbox.SetAttackProperty(AttackProperty.Normal); // 正面は盾に防がれる（背後から当たれば通る）
         }
     }
 

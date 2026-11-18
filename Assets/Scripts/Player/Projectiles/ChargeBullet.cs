@@ -30,21 +30,12 @@ public class ChargeBullet : ProjectileBase
     private float orbitRadiusX = 0.15f;
     private float orbitSpeed = 720f;
 
-    // Lv1およびLv2は壁抜け貫通
-    protected override bool CanPierceWall => (chargeLevel == 1 || chargeLevel == 2);
-    // Lv2（青）およびLv3（赤）の大技はボスの被弾無敵を貫通！
-    protected override bool IgnoreEnemyInvincible => (chargeLevel >= 2);
-
-    // バスターLv1・Lv2は盾貫通、Lv3は盾破壊、Lv0・拡散弾は通常（弾かれる）
-    protected override AttackProperty BulletAttackProperty
-    {
-        get
-        {
-            if (chargeLevel == 1 || chargeLevel == 2) return AttackProperty.GuardBypass;
-            if (chargeLevel == 3) return AttackProperty.GuardBreak;
-            return AttackProperty.Normal;
-        }
-    }
+    // フルチャージ（Lv2）のみ壁を貫通
+    protected override bool CanPierceWall => (chargeLevel == 2);
+    // セミ（Lv1）とフル（Lv2）は敵を貫通
+    protected override bool CanPierceEnemy => (chargeLevel == 1 || chargeLevel == 2);
+    // Lv2・Lv3は盾破壊、Lv0・Lv1・拡散弾は通常（正面の盾に弾かれる）
+    protected override AttackProperty BulletAttackProperty => (chargeLevel >= 2) ? AttackProperty.GuardBreak : AttackProperty.Normal;
 
     protected override float HitStopDuration => (chargeLevel >= 2) ? 0.05f : 0f;
 
@@ -177,15 +168,20 @@ public class ChargeBullet : ProjectileBase
         base.OnHitWall(hit);
     }
 
-    // 敵命中時（跳弾・盾破壊・Lv3拡散に対応）
+    // 敵命中時（1ヒット記録・跳弾・盾破壊・Lv3拡散・貫通を完結）
     protected override void OnHitEnemy(Collider2D enemyCol)
     {
         var enemy = enemyCol.GetComponent<EnemyBase>();
         if (enemy != null)
         {
+            // 既にヒット済みの敵ならスキップ（貫通中の多段ヒットや盾破壊後の追い打ち防止）
+            if (hitEnemies.Contains(enemy)) return;
+            hitEnemies.Add(enemy);
+
             Vector2 hitSource = (Vector2)transform.position - moveDirection * 0.5f;
             DamageResult result = enemy.TakeDamage(damage, HitStopDuration, IgnoreEnemyInvincible, -1f, hitSource, BulletAttackProperty);
 
+            // 正面の盾に防がれたら斜め上へ跳弾
             if (result == DamageResult.Blocked)
             {
                 Deflect();
@@ -193,13 +189,18 @@ public class ChargeBullet : ProjectileBase
             }
         }
 
+        // Lv3つよチャージは着弾で4方向へ拡散して消滅
         if (chargeLevel == 3)
         {
             ExplodeAndSpread();
             return;
         }
 
-        Destroy(gameObject);
+        // Lv1・Lv2の貫通弾でなければ消滅
+        if (!CanPierceEnemy)
+        {
+            Destroy(gameObject);
+        }
     }
 
     // Lv3着弾時の消滅および斜め4方向拡散

@@ -28,7 +28,9 @@ public class RocketBullet : ProjectileBase
     {
         if (explosionPrefab != null)
         {
-            Instantiate(explosionPrefab, transform.position, Quaternion.identity);
+            GameObject exp = Instantiate(explosionPrefab, transform.position, Quaternion.identity);
+            var fe = exp.GetComponent<FighterExplosion>();
+            if (fe != null) fe.SetAttackProperty(AttackProperty.GuardBreak); // ロケラン爆風は盾破壊
         }
         Destroy(gameObject);
     }

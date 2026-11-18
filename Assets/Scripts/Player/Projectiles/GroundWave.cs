@@ -40,7 +40,7 @@ public class GroundWave : MonoBehaviour
         var enemy = other.GetComponent<EnemyBase>();
         if (enemy != null)
         {
-            enemy.TakeDamage(damage, hitStop: 0.08f, ignoreInvincible: true, -1f, transform.position, AttackProperty.GuardBypass);
+            enemy.TakeDamage(damage, hitStop: 0.08f, ignoreInvincible: true, -1f, transform.position, AttackProperty.GuardBreak);
         }
     }
 }

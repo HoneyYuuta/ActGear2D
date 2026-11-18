@@ -30,8 +30,8 @@ public abstract class ProjectileBase : MonoBehaviour
     protected SpriteRenderer sr;
     protected float lifeTimer = 0f;
     protected float groundIgnoreTimer = 0f;
-
-    public bool IsDeflected { get; protected set; } = false;
+    // 敵貫通弾が同じ敵に多段ヒットしないための記録リスト
+    protected readonly System.Collections.Generic.HashSet<EnemyBase> hitEnemies = new System.Collections.Generic.HashSet<EnemyBase>(); public bool IsDeflected { get; protected set; } = false;
 
     protected virtual bool CanPierceWall => false;
     protected virtual bool CanPierceEnemy => false;
@@ -156,24 +156,26 @@ public abstract class ProjectileBase : MonoBehaviour
     protected virtual void OnLifeTimeExpired() => Destroy(gameObject);
     protected virtual void OnOutOfScreen() => Destroy(gameObject);
 
-    // 敵命中処理（飛来方向座標と攻撃属性を伝達し、防がれたら斜め上へ跳弾！）
+    // 敵命中処理（貫通弾の同一個体多段ヒット防止 ＆ 盾弾かれ時の跳弾）
     protected virtual void OnHitEnemy(Collider2D enemyCol)
     {
         var enemy = enemyCol.GetComponent<EnemyBase>();
-        if (enemy != null)
+        if (enemy == null) return;
+
+        // 既にこの弾がヒット済みの敵ならスキップ（貫通時の多段ヒット・盾破壊後の追い打ち防止）
+        if (hitEnemies.Contains(enemy)) return;
+        hitEnemies.Add(enemy);
+
+        Vector2 hitSource = (Vector2)transform.position - moveDirection * 0.5f;
+        DamageResult result = enemy.TakeDamage(damage, HitStopDuration, IgnoreEnemyInvincible, -1f, hitSource, BulletAttackProperty);
+
+        if (result == DamageResult.Blocked)
         {
-            // 弾自身の進行方向少し手前を「飛来元座標」として渡す（裏回り拡散弾等も正確に判定）
-            Vector2 hitSource = (Vector2)transform.position - moveDirection * 0.5f;
-            DamageResult result = enemy.TakeDamage(damage, HitStopDuration, IgnoreEnemyInvincible, -1f, hitSource, BulletAttackProperty);
-
-            if (result == DamageResult.Blocked)
-            {
-                Deflect();
-                return;
-            }
-
-            if (!CanPierceEnemy) Destroy(gameObject);
+            Deflect();
+            return;
         }
+
+        if (!CanPierceEnemy) Destroy(gameObject);
     }
 
     // 盾に防がれた時のロックマン風「カキン！」斜め上跳弾演出

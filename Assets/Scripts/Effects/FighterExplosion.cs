@@ -21,6 +21,10 @@ public class FighterExplosion : MonoBehaviour
     [SerializeField] private int damage = 5;
     [Tooltip("爆風が消滅するまでの寿命（秒）")]
     [SerializeField] private float lifeTime = 0.25f;
+    [SerializeField] private AttackProperty attackProperty = AttackProperty.GuardBreak;
+
+    // 爆発の対盾属性を外部から設定（ロケランはGuardBreak、フラックはNormal等）
+    public void SetAttackProperty(AttackProperty prop) => attackProperty = prop;
 
     // コンポーネントの初期化と重力無視設定
     void Awake()
@@ -39,13 +43,13 @@ public class FighterExplosion : MonoBehaviour
         Destroy(gameObject, lifeTime);
     }
 
-    // 爆風に巻き込まれたすべての敵（EnemyBase継承）へ盾貫通・無敵貫通ダメージを与える
+    // 爆風に巻き込まれた敵へ設定された属性でダメージを与える
     void OnTriggerEnter2D(Collider2D other)
     {
         var enemy = other.GetComponent<EnemyBase>();
         if (enemy != null)
         {
-            enemy.TakeDamage(damage, hitStop: 0.08f, ignoreInvincible: true, -1f, transform.position, AttackProperty.GuardBypass);
+            enemy.TakeDamage(damage, hitStop: 0.08f, ignoreInvincible: true, -1f, transform.position, attackProperty);
         }
     }
 }
