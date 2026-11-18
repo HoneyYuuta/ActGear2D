@@ -1,9 +1,0 @@
-fileFormatVersion: 2
-guid: 05c3bd24c318c4f1294b9543df73987f
-AssetOrigin:
-  serializedVersion: 1
-  productId: 148396
-  packageName: SiTiMaG - Simple tilemap generator
-  packageVersion: 1.3
-  assetPath: Assets/AnKoPub/SiTiMaG/Scripts/RectIntersectionFinder.cs
-  uploadId: 917060
