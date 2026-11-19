@@ -128,6 +128,11 @@ public class SimpleBoss : EnemyBase
 
         OnBossDefeated?.Invoke();
 
+        if (EffectManager.Instance != null)
+        {
+            EffectManager.Instance.Play(EffectType.EnemyExplosion, transform.position, 1.8f);
+        }
+
         if (sr != null)
         {
             Sequence dieSeq = DOTween.Sequence();

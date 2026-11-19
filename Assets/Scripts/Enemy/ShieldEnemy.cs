@@ -196,7 +196,8 @@ public class ShieldEnemy : EnemyBase
         bool ignoreInvincible = false,
         float customInvincibleTime = -1f,
         Vector2? hitSourcePos = null,
-        AttackProperty attackProperty = AttackProperty.Normal)
+        AttackProperty attackProperty = AttackProperty.Normal,
+        Vector2? hitEffectPos = null)
     {
         if (currentHp <= 0) return DamageResult.Ignored;
 
@@ -205,20 +206,22 @@ public class ShieldEnemy : EnemyBase
         // 盾が有効で、貫通攻撃でなく、かつ正面からの攻撃ならガード判定へ
         if (isShieldActive && attackProperty != AttackProperty.GuardBypass && IsFrontAttack(hitSourcePos))
         {
+            Vector2 shieldEffectPos = hitEffectPos ?? (shieldTransform != null ? (Vector2)shieldTransform.position : (Vector2)transform.position);
+
             // 盾破壊属性（フィニッシュ・大技等）：盾を吹き飛ばして無防備にする（本体は0ダメージ）
             if (attackProperty == AttackProperty.GuardBreak)
             {
-                BreakShield(hitSourcePos);
+                BreakShield(hitSourcePos, shieldEffectPos);
                 return DamageResult.GuardBroken;
             }
 
             // 通常属性：正面から防いで弾を跳ね返す
-            PlayShieldDeflectEffect();
+            PlayShieldDeflectEffect(shieldEffectPos);
             return DamageResult.Blocked;
         }
 
         // 無防備時・背後攻撃・貫通攻撃・盾破壊済みは通常通りダメージ適用
-        return base.TakeDamage(damage, hitStop, ignoreInvincible, customInvincibleTime, hitSourcePos, attackProperty);
+        return base.TakeDamage(damage, hitStop, ignoreInvincible, customInvincibleTime, hitSourcePos, attackProperty, hitEffectPos);
     }
 
     // 攻撃が正面（盾がある側）から来たかどうかを判定
@@ -226,6 +229,61 @@ public class ShieldEnemy : EnemyBase
     {
         if (!hitSourcePos.HasValue) return true;
         return (hitSourcePos.Value.x - transform.position.x) * facingDir >= 0f;
+    }
+
+    // 盾をクルクル回転させて吹き飛ばし、永続ガード不能化（ギミック型：0ダメージ）
+    private void BreakShield(Vector2? hitSourcePos, Vector2 effectPos)
+    {
+        isShieldBroken = true;
+        HitStopManager.Play(0.08f);
+
+        if (EffectManager.Instance != null)
+        {
+            Vector3 breakPos = shieldTransform != null ? shieldTransform.position : (Vector3)effectPos;
+            EffectManager.Instance.Play(EffectType.GuardBreak, breakPos, 1f);
+        }
+
+        if (shieldTransform != null)
+        {
+            shieldTransform.DOKill();
+            shieldTransform.SetParent(null); // 本体と切り離して吹き飛ばす
+
+            float flyDir = (hitSourcePos.HasValue) ? Mathf.Sign(transform.position.x - hitSourcePos.Value.x) : -facingDir;
+            Vector3 targetPos = shieldTransform.position + new Vector3(flyDir * 2.5f, -1.0f, 0f);
+
+            shieldTransform.DOJump(targetPos, 2.2f, 1, 0.45f).SetEase(Ease.OutQuad);
+            shieldTransform.DORotate(new Vector3(0f, 0f, flyDir * 720f), 0.45f, RotateMode.FastBeyond360);
+
+            if (shieldSr != null)
+            {
+                shieldSr.DOFade(0f, 0.45f).OnComplete(() => Destroy(shieldTransform.gameObject));
+            }
+            else
+            {
+                Destroy(shieldTransform.gameObject, 0.45f);
+            }
+        }
+    }
+
+    // 盾だけがキランと光って振動する防御演出
+    private void PlayShieldDeflectEffect(Vector2 effectPos)
+    {
+        if (EffectManager.Instance != null)
+        {
+            EffectManager.Instance.Play(EffectType.ShieldDeflect, effectPos, 1f);
+        }
+
+        if (shieldTransform == null) return;
+
+        shieldTransform.DOKill(complete: true);
+        shieldTransform.DOPunchPosition(new Vector3(-0.12f, 0f, 0f), 0.1f, vibrato: 1);
+
+        if (shieldSr != null)
+        {
+            shieldSr.DOKill();
+            shieldSr.color = new Color(0.5f, 0.9f, 1f);
+            shieldSr.DOColor(originalShieldColor, 0.1f);
+        }
     }
 
     // 盾をクルクル回転させて吹き飛ばし、永続ガード不能化（ギミック型：0ダメージ）

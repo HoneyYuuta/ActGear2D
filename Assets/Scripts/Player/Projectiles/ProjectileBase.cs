@@ -152,7 +152,16 @@ public abstract class ProjectileBase : MonoBehaviour
                (Mathf.Abs(transform.position.y - camPos.y) > h + outOfScreenMargin);
     }
 
-    protected virtual void OnHitWall(RaycastHit2D hit) => Destroy(gameObject);
+    // 壁着弾エフェクトを生成して弾を破棄
+    protected virtual void OnHitWall(RaycastHit2D hit)
+    {
+        if (EffectManager.Instance != null)
+        {
+            Vector2 wallPos = (hit.collider != null) ? hit.point : (Vector2)transform.position;
+            EffectManager.Instance.Play(EffectType.WallHit, wallPos, 1f);
+        }
+        Destroy(gameObject);
+    }
     protected virtual void OnLifeTimeExpired() => Destroy(gameObject);
     protected virtual void OnOutOfScreen() => Destroy(gameObject);
 
@@ -167,8 +176,7 @@ public abstract class ProjectileBase : MonoBehaviour
         hitEnemies.Add(enemy);
 
         Vector2 hitSource = (Vector2)transform.position - moveDirection * 0.5f;
-        DamageResult result = enemy.TakeDamage(damage, HitStopDuration, IgnoreEnemyInvincible, -1f, hitSource, BulletAttackProperty);
-
+        DamageResult result = enemy.TakeDamage(damage, HitStopDuration, IgnoreEnemyInvincible, -1f, hitSource, BulletAttackProperty, transform.position);
         if (result == DamageResult.Blocked)
         {
             Deflect();

@@ -171,5 +171,14 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ChargeBullet
   speed: 20
+  damage: 1
   lifeTime: 1.5
-  groundIgnoreDuration: 0.08
+  bulletRadius: 0.15
+  groundLayer:
+    serializedVersion: 2
+    m_Bits: 0
+  outOfScreenMargin: 2.5
+  mainDamage: 5
+  spreadDamage: 2
+  spreadSpeed: 22
+  spreadLifeTime: 0.35

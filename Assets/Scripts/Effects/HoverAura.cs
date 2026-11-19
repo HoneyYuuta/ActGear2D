@@ -62,7 +62,8 @@ public class HoverAura : MonoBehaviour
         var enemy = other.GetComponent<EnemyBase>();
         if (enemy != null)
         {
-            enemy.TakeDamage(damage, hitStop: 0.02f);
+            Vector2 effectPos = other.ClosestPoint(transform.position);
+            enemy.TakeDamage(damage, hitStop: 0.02f, hitEffectPos: effectPos);
             hitTimer = damageInterval;
         }
     }

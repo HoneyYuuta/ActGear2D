@@ -57,7 +57,8 @@ public class AttackHitbox : MonoBehaviour
         if (enemy != null)
         {
             Vector2 sourcePos = playerRoot != null ? (Vector2)playerRoot.position : (Vector2)transform.position;
-            enemy.TakeDamage(damage, hitStopDuration, ignoreInvincible, customInvincibleTime, sourcePos, attackProperty);
+            Vector2 effectPos = other.ClosestPoint(transform.position);
+            enemy.TakeDamage(damage, hitStopDuration, ignoreInvincible, customInvincibleTime, sourcePos, attackProperty, effectPos);
             return;
         }
 

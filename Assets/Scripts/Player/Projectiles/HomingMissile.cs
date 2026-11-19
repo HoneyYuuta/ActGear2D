@@ -93,11 +93,10 @@ public class HomingMissile : MonoBehaviour
         var enemy = other.GetComponent<EnemyBase>();
         if (enemy != null)
         {
-            enemy.TakeDamage(damage, hitStop: 0f);
+            enemy.TakeDamage(damage, hitStop: 0f, hitEffectPos: transform.position);
             Explode();
             return;
         }
-
         if (other.gameObject.layer == LayerMask.NameToLayer("Ground"))
         {
             Explode();

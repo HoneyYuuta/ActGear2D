@@ -114,13 +114,15 @@ public abstract class EnemyBase : MonoBehaviour
     }
 
     // 被弾ダメージ処理（攻撃元座標・攻撃属性・個別無敵時間に対応）
+    // 被弾ダメージ処理（攻撃元座標・攻撃属性・個別無敵時間・エフェクト座標に対応）
     public virtual DamageResult TakeDamage(
         int damage,
         float hitStop = -1f,
         bool ignoreInvincible = false,
         float customInvincibleTime = -1f,
         Vector2? hitSourcePos = null,
-        AttackProperty attackProperty = AttackProperty.Normal)
+        AttackProperty attackProperty = AttackProperty.Normal,
+        Vector2? hitEffectPos = null)
     {
         if (!ignoreInvincible && invincibleTimer > 0f) return DamageResult.Ignored;
         if (currentHp <= 0) return DamageResult.Ignored;
@@ -134,6 +136,14 @@ public abstract class EnemyBase : MonoBehaviour
         if (actualHitStop > 0f)
         {
             HitStopManager.Play(actualHitStop);
+        }
+
+        // ダメージ量と属性に応じてヒット火花のサイズを自動調整して再生
+        if (EffectManager.Instance != null)
+        {
+            Vector3 sparkPos = hitEffectPos.HasValue ? (Vector3)hitEffectPos.Value : transform.position;
+            float sparkScale = (attackProperty == AttackProperty.GuardBreak || damage >= 3) ? 1.4f : (damage <= 1 ? 0.75f : 1.0f);
+            EffectManager.Instance.Play(EffectType.HitSpark, sparkPos, sparkScale);
         }
 
         PlayWhiteFlash();
@@ -198,6 +208,11 @@ public abstract class EnemyBase : MonoBehaviour
     protected virtual void Die()
     {
         GameSessionData.EnemiesDefeated++;
+        if (EffectManager.Instance != null)
+        {
+            EffectManager.Instance.Play(EffectType.EnemyExplosion, transform.position, 1f);
+        }
+
         transform.DOScale(Vector3.zero, 0.15f).SetUpdate(true).OnComplete(() =>
         {
             Destroy(gameObject);

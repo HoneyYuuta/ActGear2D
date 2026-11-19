@@ -316,8 +316,10 @@ public class FighterCombat : MonoBehaviour
                 var enemy = counterTarget.GetComponent<EnemyBase>();
                 if (enemy != null)
                 {
+                    Collider2D targetCol = counterTarget.GetComponent<Collider2D>();
+                    Vector2 effectPos = (targetCol != null) ? targetCol.ClosestPoint(playerRoot.position) : (Vector2)counterTarget.position;
                     // カウンターアッパーは盾破壊属性・無敵貫通でダメージを与える
-                    enemy.TakeDamage(counterDamage, hitStop: 0.2f, ignoreInvincible: true, -1f, playerRoot.position, AttackProperty.GuardBreak);
+                    enemy.TakeDamage(counterDamage, hitStop: 0.2f, ignoreInvincible: true, -1f, playerRoot.position, AttackProperty.GuardBreak, effectPos);
                 }
 
                 if (explosionPrefab != null)

@@ -63,7 +63,8 @@ public class FirePillar : MonoBehaviour
             var enemy = other.GetComponent<EnemyBase>();
             if (enemy != null)
             {
-                enemy.TakeDamage(damagePerHit, hitStop: 0.04f, false, -1f, transform.position, AttackProperty.Normal);
+                Vector2 effectPos = other.ClosestPoint(transform.position);
+                enemy.TakeDamage(damagePerHit, hitStop: 0.04f, false, -1f, transform.position, AttackProperty.Normal, effectPos);
                 hitTimer = damageInterval;
             }
         }

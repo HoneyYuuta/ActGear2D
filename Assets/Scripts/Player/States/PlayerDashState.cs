@@ -304,9 +304,9 @@ public class PlayerDashState : PlayerState
             if (enemy != null)
             {
                 tackleHitEnemies.Add(col);
+                Vector2 effectPos = col.ClosestPoint(checkPos);
                 // シールドタックルは盾破壊属性で正面の盾を吹き飛ばす
-                enemy.TakeDamage(tackleDamage, hitStop: 0.12f, ignoreInvincible: true, -1f, mover.transform.position, AttackProperty.GuardBreak);
-
+                enemy.TakeDamage(tackleDamage, hitStop: 0.12f, ignoreInvincible: true, -1f, mover.transform.position, AttackProperty.GuardBreak, effectPos);
                 // カチ上げ可能な雑魚敵（DummyEnemyや歩行敵など）なら物理初速で吹っ飛ばす
                 if (enemy.CanBeLaunched && enemy.CurrentHp > 0)
                 {
@@ -357,9 +357,9 @@ public class PlayerDashState : PlayerState
             var enemy = col.GetComponent<EnemyBase>();
             if (enemy != null)
             {
+                Vector2 effectPos = col.ClosestPoint(checkPos);
                 // アーマー×バランスの最高速突進体当たりは盾破壊属性
-                enemy.TakeDamage(ramDamage, hitStop: 0.08f, ignoreInvincible: true, -1f, mover.transform.position, AttackProperty.GuardBreak);
-                hitTimer = ramHitCooldown;
+                enemy.TakeDamage(ramDamage, hitStop: 0.08f, ignoreInvincible: true, -1f, mover.transform.position, AttackProperty.GuardBreak, effectPos); hitTimer = ramHitCooldown;
                 return;
             }
         }
