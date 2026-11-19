@@ -179,8 +179,9 @@ public class ChargeBullet : ProjectileBase
             hitEnemies.Add(enemy);
 
             Vector2 hitSource = (Vector2)transform.position - moveDirection * 0.5f;
-            DamageResult result = enemy.TakeDamage(damage, HitStopDuration, IgnoreEnemyInvincible, -1f, hitSource, BulletAttackProperty, transform.position);
-            // 正面の盾に防がれたら斜め上へ跳弾
+            float bulletAngle = Mathf.Atan2(moveDirection.y, moveDirection.x) * Mathf.Rad2Deg;
+            Color? effectColor = (sr != null) ? sr.color : (Color?)null;
+            DamageResult result = enemy.TakeDamage(damage, HitStopDuration, IgnoreEnemyInvincible, -1f, hitSource, BulletAttackProperty, transform.position, HitEffectType, bulletAngle, effectColor);            // 正面の盾に防がれたら斜め上へ跳弾
             if (result == DamageResult.Blocked)
             {
                 Deflect();

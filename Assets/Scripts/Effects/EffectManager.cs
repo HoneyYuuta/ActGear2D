@@ -9,7 +9,10 @@ public enum EffectType
     ShieldDeflect,  // 盾弾き火花
     GuardBreak,     // 盾破壊
     EnemyExplosion, // 敵撃破爆発
-    WallHit         // 壁着弾
+    WallHit,        // 壁着弾
+    SwordSlash,     // 剣の斬撃閃光
+    BulletHit,      // 射撃の後方拡散火花
+    KiExplosion     // 気功弾の粘り気爆発
 }
 
 [Serializable]
@@ -106,15 +109,15 @@ public class EffectManager : MonoBehaviour
         return pooled;
     }
 
-    // 指定した種別・座標・スケール倍率でエフェクトを再生
-    public void Play(EffectType type, Vector3 position, float scale = 1f)
+    // 指定した種別・座標・スケール・角度・色でエフェクトを再生
+    public void Play(EffectType type, Vector3 position, float scale = 1f, float angle = 0f, Color? colorOverride = null)
     {
         if (!poolDict.ContainsKey(type)) return;
 
         Queue<PooledEffect> queue = poolDict[type];
         PooledEffect effect = (queue.Count > 0) ? queue.Dequeue() : CreateNewEffect(type);
 
-        effect.Play(position, scale);
+        effect.Play(position, scale, angle, colorOverride);
     }
 
     // 再生が終わったエフェクトをプールへ返却

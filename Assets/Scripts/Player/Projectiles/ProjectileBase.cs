@@ -38,6 +38,8 @@ public abstract class ProjectileBase : MonoBehaviour
     protected virtual float HitStopDuration => 0f;
     protected virtual bool IgnoreEnemyInvincible => false;
     protected virtual AttackProperty BulletAttackProperty => AttackProperty.Normal;
+    protected virtual EffectType HitEffectType => EffectType.BulletHit;
+    protected virtual bool UseBulletColorForEffect => true;
 
     // コンポーネント初期化
     protected virtual void Awake()
@@ -176,8 +178,9 @@ public abstract class ProjectileBase : MonoBehaviour
         hitEnemies.Add(enemy);
 
         Vector2 hitSource = (Vector2)transform.position - moveDirection * 0.5f;
-        DamageResult result = enemy.TakeDamage(damage, HitStopDuration, IgnoreEnemyInvincible, -1f, hitSource, BulletAttackProperty, transform.position);
-        if (result == DamageResult.Blocked)
+        float bulletAngle = Mathf.Atan2(moveDirection.y, moveDirection.x) * Mathf.Rad2Deg;
+        Color? effectColor = (UseBulletColorForEffect && sr != null) ? sr.color : (Color?)null;
+        DamageResult result = enemy.TakeDamage(damage, HitStopDuration, IgnoreEnemyInvincible, -1f, hitSource, BulletAttackProperty, transform.position, HitEffectType, bulletAngle, effectColor); if (result == DamageResult.Blocked)
         {
             Deflect();
             return;

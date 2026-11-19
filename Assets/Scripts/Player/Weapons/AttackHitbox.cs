@@ -17,6 +17,9 @@ public class AttackHitbox : MonoBehaviour
     private bool ignoreInvincible = false;
     private float customInvincibleTime = -1f;
     private AttackProperty attackProperty = AttackProperty.Normal;
+    private EffectType? customEffectType = null;
+    private float baseEffectAngle = 0f;
+    private float randomAngleRange = 0f;
     private Collider2D col;
     private Transform playerRoot;
 
@@ -36,6 +39,14 @@ public class AttackHitbox : MonoBehaviour
     public void SetIgnoreInvincible(bool enable) => ignoreInvincible = enable;
     public void SetCustomInvincibleTime(float duration) => customInvincibleTime = duration;
     public void SetAttackProperty(AttackProperty prop) => attackProperty = prop;
+
+    // ヒット時に再生する固有エフェクトの種類・基準角度・揺らぎ幅を設定
+    public void SetHitEffect(EffectType? type, float angle = 0f, float randomRange = 0f)
+    {
+        customEffectType = type;
+        baseEffectAngle = angle;
+        randomAngleRange = randomRange;
+    }
 
     // 判定有効化
     public void Activate()
@@ -58,7 +69,8 @@ public class AttackHitbox : MonoBehaviour
         {
             Vector2 sourcePos = playerRoot != null ? (Vector2)playerRoot.position : (Vector2)transform.position;
             Vector2 effectPos = other.ClosestPoint(transform.position);
-            enemy.TakeDamage(damage, hitStopDuration, ignoreInvincible, customInvincibleTime, sourcePos, attackProperty, effectPos);
+            float finalAngle = baseEffectAngle + Random.Range(-randomAngleRange, randomAngleRange);
+            enemy.TakeDamage(damage, hitStopDuration, ignoreInvincible, customInvincibleTime, sourcePos, attackProperty, effectPos, customEffectType, finalAngle);
             return;
         }
 

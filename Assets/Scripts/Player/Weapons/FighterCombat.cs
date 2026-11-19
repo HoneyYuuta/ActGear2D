@@ -87,6 +87,10 @@ public class FighterCombat : MonoBehaviour
     [Header("演出設定")]
     [SerializeField] private float stepForwardForce = 0.12f;
 
+    [Header("闘気覚醒：手元の炎エフェクト")]
+    [SerializeField] private ParticleSystem buffFlameL;
+    [SerializeField] private ParticleSystem buffFlameR;
+
     [Header("サブバランス専用：空中ボディブロー設定")]
     [SerializeField] private string airBlowAnimName = "Fighter_AirBlow";
     [SerializeField] private int airBlowDamage = 2;
@@ -150,29 +154,40 @@ public class FighterCombat : MonoBehaviour
             if (fistRSr != null) originalFistColor = fistRSr.color;
         }
 
+        SetBuffFlamesActive(false);
+
         if (gearManager != null)
         {
             gearManager.OnGearChanged += (gear) => CancelAttack(resetCharge: true);
         }
     }
 
-    // オブジェクト有効化時に状態をリセット
+    // オブジェクト有効化時に状態をリセットし、バフ中なら手元の炎を再開
     void OnEnable()
     {
         ForceResetToIdle();
         ResetCharge();
+        SetBuffFlamesActive(IsBuffActive);
     }
 
-    // 闘気覚醒バフタイマーの開始
+    // 闘気覚醒バフタイマーの開始と手元炎の点火
     public void ActivateAuraBuff(float duration)
     {
         buffTimer = duration;
+        SetBuffFlamesActive(true);
     }
 
-    // 更新ループ（ダッシュ中のチャージ維持対応）
+    // 更新ループ（ダッシュ中のチャージ維持およびバフ炎の終了監視）
     void Update()
     {
-        if (buffTimer > 0f) buffTimer -= Time.deltaTime;
+        if (buffTimer > 0f)
+        {
+            buffTimer -= Time.deltaTime;
+            if (buffTimer <= 0f)
+            {
+                SetBuffFlamesActive(false);
+            }
+        }
 
         if (isInCounterWindow)
         {
@@ -833,5 +848,26 @@ public class FighterCombat : MonoBehaviour
         chargeTimer = 0f;
         currentChargeLevel = 0;
         if (fistRSr != null) fistRSr.color = originalFistColor;
+    }
+
+    // 闘気覚醒バフ用の手元炎パーティクルの表示切り替え
+    private void SetBuffFlamesActive(bool active)
+    {
+        UpdateSingleFlame(buffFlameL, active);
+        UpdateSingleFlame(buffFlameR, active);
+    }
+
+    // 個別炎パーティクルの再生・停止制御
+    private void UpdateSingleFlame(ParticleSystem flame, bool active)
+    {
+        if (flame == null) return;
+        if (active)
+        {
+            if (!flame.isPlaying) flame.Play(true);
+        }
+        else
+        {
+            flame.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        }
     }
 }

@@ -21,6 +21,7 @@ public class KiBullet : ProjectileBase
 
     private bool isFullChargeBullet = false;
     protected override AttackProperty BulletAttackProperty => isFullChargeBullet ? AttackProperty.GuardBreak : AttackProperty.Normal;
+    protected override EffectType HitEffectType => EffectType.KiExplosion;
 
     // 気功弾の発射初期化
     public void Launch(Vector2 direction, bool isFullCharge)

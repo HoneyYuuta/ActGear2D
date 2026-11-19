@@ -203,7 +203,8 @@ public class SwordCombat : MonoBehaviour
             hitbox.transform.localScale = originalHitboxScale * 1.3f;
             hitbox.SetDamage(mirageSlashDamage);
             hitbox.SetCanCutBullets(true);
-            hitbox.SetAttackProperty(AttackProperty.Normal); // 正面は盾に防がれる（背後から当たれば通る）
+            hitbox.SetAttackProperty(AttackProperty.Normal);
+            hitbox.SetHitEffect(EffectType.SwordSlash, 0f, 12f);
         }
     }
 
@@ -270,7 +271,7 @@ public class SwordCombat : MonoBehaviour
         currentActionDuration = airSpinDuration;
         hasBufferedNextAttack = false;
 
-        // ここから追加（壁ずり中なら壁と逆方向を向いて回転斬り）
+        // 壁ずり中なら壁と逆方向を向いて回転斬り
         if (mover != null && mover.IsWallSliding)
         {
             mover.transform.localScale = new Vector3(-mover.WallDirection, 1f, 1f);
@@ -285,12 +286,14 @@ public class SwordCombat : MonoBehaviour
             anim.Play("Sword_Slash2", 0, 0f);
         }
 
-        // ダメージ設定と弾消し付与
+        // ダメージ設定と弾消し付与（斜め斬撃エフェクト）
         if (hitbox != null)
         {
+            float diagAngle = (mover != null && mover.FacingDirection < 0) ? 135f : 45f;
             hitbox.SetDamage(airSpinDamage);
             hitbox.SetCanCutBullets(true);
             hitbox.SetAttackProperty(AttackProperty.Normal);
+            hitbox.SetHitEffect(EffectType.SwordSlash, diagAngle, 12f);
             hitbox.Activate();
         }
     }
@@ -332,12 +335,12 @@ public class SwordCombat : MonoBehaviour
         {
             hitbox.SetCanCutBullets(false);
             hitbox.SetDamage(data.damage);
-            // 3段目の大振りのみボスの無敵を貫通
             hitbox.SetIgnoreInvincible(comboStep == 3);
-
-            // 1〜2段目はコンボが繋がるよう無敵時間を0.05秒に抑え、3段目フィニッシュでボスの本来の長い無敵（-1f）を発生！
             hitbox.SetCustomInvincibleTime(comboStep == 3 ? -1f : 0.05f);
             hitbox.SetAttackProperty(comboStep == 3 ? AttackProperty.GuardBreak : AttackProperty.Normal);
+            // 1段目は横斬り、2〜3段目は縦斬りエフェクトを設定
+            float slashAngle = (comboStep == 1) ? 0f : 90f;
+            hitbox.SetHitEffect(EffectType.SwordSlash, slashAngle, 12f);
         }
 
         if (data.lockMovement && mover != null)
@@ -407,9 +410,10 @@ public class SwordCombat : MonoBehaviour
             hitbox.transform.localScale = scale;
             hitbox.SetDamage(data.damage);
             hitbox.SetCanCutBullets(true);
-            hitbox.SetIgnoreInvincible(true); // チャージ技は無敵貫通
-            hitbox.SetCustomInvincibleTime(-1f); // チャージ大技なのでボスの長い無敵を発生
+            hitbox.SetIgnoreInvincible(true);
+            hitbox.SetCustomInvincibleTime(-1f);
             hitbox.SetAttackProperty(AttackProperty.GuardBreak);
+            hitbox.SetHitEffect(EffectType.SwordSlash, 90f, 12f);
         }
 
         if (data.lockMovement && mover != null)

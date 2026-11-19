@@ -197,7 +197,10 @@ public class ShieldEnemy : EnemyBase
         float customInvincibleTime = -1f,
         Vector2? hitSourcePos = null,
         AttackProperty attackProperty = AttackProperty.Normal,
-        Vector2? hitEffectPos = null)
+        Vector2? hitEffectPos = null,
+        EffectType? overrideEffectType = null,
+        float effectAngle = 0f,
+        Color? effectColor = null)
     {
         if (currentHp <= 0) return DamageResult.Ignored;
 
@@ -221,7 +224,7 @@ public class ShieldEnemy : EnemyBase
         }
 
         // 無防備時・背後攻撃・貫通攻撃・盾破壊済みは通常通りダメージ適用
-        return base.TakeDamage(damage, hitStop, ignoreInvincible, customInvincibleTime, hitSourcePos, attackProperty, hitEffectPos);
+        return base.TakeDamage(damage, hitStop, ignoreInvincible, customInvincibleTime, hitSourcePos, attackProperty, hitEffectPos, overrideEffectType, effectAngle, effectColor);
     }
 
     // 攻撃が正面（盾がある側）から来たかどうかを判定
