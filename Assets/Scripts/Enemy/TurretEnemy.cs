@@ -17,12 +17,14 @@ public class TurretEnemy : EnemyBase
     [Header("砲台索敵・射撃設定")]
     [SerializeField] private float detectionRange = 9.5f;
     [SerializeField] private float shootInterval = 2.0f;
+    [SerializeField] private float aimLeadTime = 0.35f;
     [SerializeField] private bool aimAtPlayer = true;
     [SerializeField] private LayerMask groundLayer;
 
-    [Header("弾パーツ")]
+    [Header("弾パーツ・銃演出")]
     [SerializeField] private GameObject enemyBulletPrefab;
     [SerializeField] private Transform firePoint;
+    [SerializeField] private EnemyGunController gunController;
 
     private float shootTimer = 0f;
     private Transform playerTransform;
@@ -41,6 +43,10 @@ public class TurretEnemy : EnemyBase
         {
             groundLayer = LayerMask.GetMask("Ground");
         }
+        if (gunController == null)
+        {
+            gunController = GetComponentInChildren<EnemyGunController>();
+        }
     }
 
     // プレイヤー参照の取得
@@ -51,34 +57,53 @@ public class TurretEnemy : EnemyBase
         if (player != null) playerTransform = player.transform;
     }
 
-    // 索敵・視線チェックおよび射撃タイマー更新
+    // 索敵・視線チェックおよび銃追従〜突き出し〜発射サイクル制御
     protected override void Update()
     {
         base.Update();
 
         if (currentHp <= 0 || playerTransform == null) return;
 
-        Vector3 spawnPos = firePoint != null ? firePoint.position : transform.position;
+        Vector3 pivotPos = (gunController != null) ? gunController.PivotTransform.position : (firePoint != null ? firePoint.position : transform.position);
         float distance = Vector2.Distance(transform.position, playerTransform.position);
 
         // 索敵範囲内かつ壁に遮られていない時のみターゲットを捉える
-        if (distance <= detectionRange && !IsBlockedByWall(spawnPos, playerTransform.position))
+        if (distance <= detectionRange && !IsBlockedByWall(pivotPos, playerTransform.position))
         {
-            // プレイヤーの方を向く
+            // 本体をプレイヤーの左右方向へ反転
             float dirX = (playerTransform.position.x >= transform.position.x) ? 1f : -1f;
             transform.localScale = new Vector3(Mathf.Abs(transform.localScale.x) * dirX, transform.localScale.y, 1f);
 
+            Vector2 aimDir = aimAtPlayer
+                ? ((Vector2)playerTransform.position - (Vector2)pivotPos).normalized
+                : new Vector2(dirX, 0f);
+
+            // 範囲内は常にプレイヤー（または水平）へ銃を向けて追従
+            if (gunController != null)
+            {
+                gunController.TrackTarget(aimDir);
+            }
+
             shootTimer -= Time.deltaTime;
+
+            // 発射前の構えタイミングに入ったら銃を突き出す
+            if (gunController != null && shootTimer <= aimLeadTime)
+            {
+                gunController.ThrustOut();
+            }
+
             if (shootTimer <= 0f)
             {
-                Shoot(spawnPos, dirX);
+                Shoot(pivotPos, dirX);
+                if (gunController != null) gunController.PlayShootRecoilAndRetract();
                 shootTimer = shootInterval;
             }
         }
         else
         {
-            // 見失っている間は即撃てるように少し手前で待機
-            shootTimer = Mathf.Min(shootTimer, 0.4f);
+            // 見失っている間は銃を引いて真横へ戻し、再発見後すぐ構えられる待機時間で待つ
+            if (gunController != null) gunController.RetractToIdle();
+            shootTimer = Mathf.Clamp(shootTimer, aimLeadTime + 0.1f, aimLeadTime + 0.25f);
         }
     }
 
@@ -89,14 +114,26 @@ public class TurretEnemy : EnemyBase
         return hit.collider != null;
     }
 
-    // 敵弾の発射（撃ち主に自身を渡して逆探知カウンター対応）
-    private void Shoot(Vector3 spawnPos, float dirX)
+    // 敵弾の発射（銃口と銃向きを反映し、逆探知カウンター対応）
+    private void Shoot(Vector3 fallbackOrigin, float dirX)
     {
         if (enemyBulletPrefab == null) return;
 
-        Vector2 shootDir = aimAtPlayer
-            ? ((Vector2)playerTransform.position - (Vector2)spawnPos).normalized
-            : new Vector2(dirX, 0f);
+        Vector3 spawnPos = (gunController != null)
+            ? gunController.FirePoint.position
+            : (firePoint != null ? firePoint.position : fallbackOrigin);
+
+        Vector2 shootDir;
+        if (gunController != null)
+        {
+            shootDir = gunController.GetFireDirection();
+        }
+        else
+        {
+            shootDir = aimAtPlayer
+                ? ((Vector2)playerTransform.position - (Vector2)spawnPos).normalized
+                : new Vector2(dirX, 0f);
+        }
 
         GameObject bulletObj = Instantiate(enemyBulletPrefab, spawnPos, Quaternion.identity);
         var bullet = bulletObj.GetComponent<EnemyBullet>();

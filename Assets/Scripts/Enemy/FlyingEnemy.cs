@@ -21,11 +21,13 @@ public class FlyingEnemy : EnemyBase
     [Header("索敵・射撃設定")]
     [SerializeField] private float detectionRange = 9.5f;
     [SerializeField] private float shootInterval = 1.8f;
+    [SerializeField] private float aimLeadTime = 0.35f;
     [SerializeField] private LayerMask groundLayer;
 
-    [Header("弾パーツ")]
+    [Header("弾パーツ・銃演出")]
     [SerializeField] private GameObject enemyBulletPrefab;
     [SerializeField] private Transform firePoint;
+    [SerializeField] private EnemyGunController gunController;
 
     private Vector3 startPos;
     private float patrolTimer = 0f;
@@ -44,6 +46,10 @@ public class FlyingEnemy : EnemyBase
         if (groundLayer == 0)
         {
             groundLayer = LayerMask.GetMask("Ground");
+        }
+        if (gunController == null)
+        {
+            gunController = GetComponentInChildren<EnemyGunController>();
         }
     }
 
@@ -78,18 +84,34 @@ public class FlyingEnemy : EnemyBase
             float dirX = (playerTransform.position.x >= transform.position.x) ? 1f : -1f;
             transform.localScale = new Vector3(Mathf.Abs(transform.localScale.x) * dirX, transform.localScale.y, 1f);
 
-            // 狙って弾を撃つ
+            // 発見中はずっと銃口をプレイヤー方向へ追従させる
+            if (gunController != null)
+            {
+                Vector3 pivotPos = gunController.PivotTransform.position;
+                Vector2 aimDir = ((Vector2)playerTransform.position - (Vector2)pivotPos).normalized;
+                gunController.TrackTarget(aimDir);
+            }
+
             shootTimer -= Time.deltaTime;
+
+            // 発射前の構えタイミングに入ったら銃を突き出す
+            if (gunController != null && shootTimer <= aimLeadTime)
+            {
+                gunController.ThrustOut();
+            }
+
             if (shootTimer <= 0f)
             {
                 Shoot();
+                if (gunController != null) gunController.PlayShootRecoilAndRetract();
                 shootTimer = shootInterval;
             }
         }
         else
         {
-            // 発見していない時：初期位置を中心にパトロール往復移動
-            shootTimer = Mathf.Min(shootTimer, 0.5f);
+            // 発見していない時：銃を引いて真横へ戻し、パトロール往復移動
+            if (gunController != null) gunController.RetractToIdle();
+            shootTimer = Mathf.Clamp(shootTimer, aimLeadTime + 0.1f, aimLeadTime + 0.25f);
 
             if (rb != null && rb.linearVelocity.magnitude < 10f)
             {
@@ -126,8 +148,13 @@ public class FlyingEnemy : EnemyBase
     {
         if (enemyBulletPrefab == null || playerTransform == null) return;
 
-        Vector3 spawnPos = firePoint != null ? firePoint.position : transform.position;
-        Vector2 shootDir = ((Vector2)playerTransform.position - (Vector2)spawnPos).normalized;
+        Vector3 spawnPos = (gunController != null)
+            ? gunController.FirePoint.position
+            : (firePoint != null ? firePoint.position : transform.position);
+
+        Vector2 shootDir = (gunController != null)
+            ? gunController.GetFireDirection()
+            : ((Vector2)playerTransform.position - (Vector2)spawnPos).normalized;
 
         GameObject bulletObj = Instantiate(enemyBulletPrefab, spawnPos, Quaternion.identity);
         var bullet = bulletObj.GetComponent<EnemyBullet>();

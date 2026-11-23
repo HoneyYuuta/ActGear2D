@@ -36,9 +36,10 @@ public class ShieldEnemy : EnemyBase
     [SerializeField] private float shieldOpenOffsetY = 0.85f;
     [SerializeField] private float shieldTweenDuration = 0.12f;
 
-    [Header("射撃パーツ")]
+    [Header("射撃パーツ・銃演出")]
     [SerializeField] private GameObject enemyBulletPrefab;
     [SerializeField] private Transform firePoint;
+    [SerializeField] private EnemyGunController gunController;
 
     private ShieldState currentState = ShieldState.Guarding;
     private float stateTimer = 0f;
@@ -65,6 +66,10 @@ public class ShieldEnemy : EnemyBase
             shieldDefaultLocalPos = shieldTransform.localPosition;
             shieldSr = shieldTransform.GetComponent<SpriteRenderer>();
             if (shieldSr != null) originalShieldColor = shieldSr.color;
+        }
+        if (gunController == null)
+        {
+            gunController = GetComponentInChildren<EnemyGunController>();
         }
 
         facingDir = startFacingRight ? 1 : -1;
@@ -116,6 +121,7 @@ public class ShieldEnemy : EnemyBase
                     }
                     else
                     {
+                        if (gunController != null) gunController.RetractToIdle();
                         currentState = ShieldState.Closing;
                         stateTimer = postShootDelay;
                     }
@@ -132,9 +138,14 @@ public class ShieldEnemy : EnemyBase
         }
     }
 
-    // 盾を上にパカッと開く（盾破壊済みなら即射撃へ）
+    // 盾を上にパカッと開くと同時に銃を真横へ突き出す（盾破壊済みなら即射撃へ）
     private void StartOpeningShield()
     {
+        if (gunController != null)
+        {
+            gunController.ThrustOut();
+        }
+
         if (isShieldBroken || shieldTransform == null)
         {
             StartShooting();
@@ -156,17 +167,25 @@ public class ShieldEnemy : EnemyBase
         stateTimer = 0.05f;
     }
 
-    // 前方水平への敵弾発射
+    // 前方水平への敵弾発射と連射反動
     private void FireHorizontalBullet()
     {
         if (enemyBulletPrefab == null) return;
 
-        Vector3 spawnPos = firePoint != null ? firePoint.position : (transform.position + new Vector3(facingDir * 0.5f, 0f, 0f));
+        Vector3 spawnPos = (gunController != null)
+            ? gunController.FirePoint.position
+            : (firePoint != null ? firePoint.position : (transform.position + new Vector3(facingDir * 0.5f, 0f, 0f)));
+
         GameObject b = Instantiate(enemyBulletPrefab, spawnPos, Quaternion.identity);
         var bullet = b.GetComponent<EnemyBullet>();
         if (bullet != null)
         {
             bullet.Launch(new Vector2(facingDir, 0f), transform);
+        }
+
+        if (gunController != null)
+        {
+            gunController.PlayBurstRecoil();
         }
     }
 
