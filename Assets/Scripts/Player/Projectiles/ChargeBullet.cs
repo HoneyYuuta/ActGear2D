@@ -6,9 +6,9 @@ using UnityEngine;
 /// バランスギアのサブ武器「水鉄砲バスター弾」クラス。
 /// 
 /// 主な担当機能：
-/// 1. 黒枠のない発光グラデーションスプライトの自動生成と二重発光コア制御
-/// 2. Lv0（控えめな豆弾）〜Lv3までの段階的な光弾サイズと滑らかな軌道残像演出
-/// 3. Lv3専用：細長光弾2本の螺旋追従 ➔ 着弾時の斜め4方向拡散
+/// 1. 引き締まった白コア＋鮮明な発光色の二重光弾ビジュアル制御
+/// 2. Lv1〜Lv3・拡散弾への「途切れないスプライト残像」適用（Lv0豆は残像なし）
+/// 3. Lv3専用：途切れない残像付き細長光弾2本の螺旋追従 ➔ 着弾時の斜め4方向拡散
 /// =========================================================================================
 /// </summary>
 public class ChargeBullet : ProjectileBase
@@ -21,15 +21,15 @@ public class ChargeBullet : ProjectileBase
 
     [Header("各レベルの見た目スケール（直径1ユニット基準）")]
     [SerializeField] private Vector2 lv0Scale = new Vector2(0.20f, 0.11f);
-    [SerializeField] private Vector2 lv1Scale = new Vector2(0.52f, 0.21f);
-    [SerializeField] private Vector2 lv2Scale = new Vector2(0.95f, 0.50f);
-    [SerializeField] private Vector2 lv3Scale = new Vector2(1.05f, 0.56f);
-    [SerializeField] private Vector2 spreadScale = new Vector2(0.38f, 0.17f);
+    [SerializeField] private Vector2 lv1Scale = new Vector2(0.68f, 0.28f);
+    [SerializeField] private Vector2 lv2Scale = new Vector2(1.22f, 0.64f);
+    [SerializeField] private Vector2 lv3Scale = new Vector2(1.36f, 0.72f);
+    [SerializeField] private Vector2 spreadScale = new Vector2(0.46f, 0.21f);
 
-    [Header("光弾・軌道パーツ")]
+    [Header("光弾パーツ")]
     [Tooltip("中心で白く光るコアのSpriteRenderer")]
     [SerializeField] private SpriteRenderer coreRenderer;
-    [Tooltip("軌道残像用のTrailRenderer")]
+    [Tooltip("旧軌道残像用のTrailRenderer（自動無効化用）")]
     [SerializeField] private TrailRenderer trailRenderer;
 
     [Header("Lv3追従オーブ設定")]
@@ -37,17 +37,14 @@ public class ChargeBullet : ProjectileBase
     [SerializeField] private float orbitRadiusX = 0.16f;
     [SerializeField] private float orbitSpeed = 760f;
 
-
-
-    private static Sprite cachedGlowSprite;
-
     private int chargeLevel = 0;
-    private float baseTrailWidth = 0f;
 
     private GameObject orb1;
     private GameObject orb2;
     private SpriteRenderer orbSr1;
     private SpriteRenderer orbSr2;
+    private Vector3 lastOrb1Pos;
+    private Vector3 lastOrb2Pos;
     private float orbitAngle = 0f;
 
     // フルチャージ（Lv2）のみ壁を貫通
@@ -65,6 +62,12 @@ public class ChargeBullet : ProjectileBase
         base.Awake();
 
         if (trailRenderer == null) trailRenderer = GetComponent<TrailRenderer>();
+        if (trailRenderer != null)
+        {
+            trailRenderer.Clear();
+            trailRenderer.emitting = false;
+            trailRenderer.enabled = false;
+        }
 
         if (coreRenderer == null)
         {
@@ -73,39 +76,16 @@ public class ChargeBullet : ProjectileBase
         }
 
         Sprite glowSprite = GetGlowSprite();
-        if (sr != null) sr.sprite = glowSprite;
+        if (sr != null)
+        {
+            sr.sprite = glowSprite;
+            if (additiveMaterial != null) sr.sharedMaterial = additiveMaterial;
+        }
         if (coreRenderer != null)
         {
             coreRenderer.sprite = glowSprite;
+            if (additiveMaterial != null) coreRenderer.sharedMaterial = additiveMaterial;
         }
-    }
-
-    // 黒縁のない輪郭クッキリ・外縁発光グラデーションスプライトを生成・共有
-    private static Sprite GetGlowSprite()
-    {
-        if (cachedGlowSprite != null) return cachedGlowSprite;
-
-        int size = 64;
-        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-        tex.wrapMode = TextureWrapMode.Clamp;
-        tex.filterMode = FilterMode.Bilinear;
-
-        float center = (size - 1) * 0.5f;
-        for (int y = 0; y < size; y++)
-        {
-            for (int x = 0; x < size; x++)
-            {
-                float dx = (x - center) / center;
-                float dy = (y - center) / center;
-                float dist = Mathf.Sqrt(dx * dx + dy * dy);
-                float alpha = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(0.45f, 1.0f, dist));
-                tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
-            }
-        }
-        tex.Apply();
-
-        cachedGlowSprite = Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), size);
-        return cachedGlowSprite;
     }
 
     // チャージレベルに応じた発射初期化
@@ -139,14 +119,14 @@ public class ChargeBullet : ProjectileBase
                 damage = 3;
                 bulletRadius = 0.32f;
                 targetScale = lv2Scale;
-                bulletColor = new Color(0.15f, 0.65f, 1f);
+                bulletColor = new Color(0.12f, 0.60f, 1f);
                 break;
 
             case 3:
                 damage = mainDamage;
                 bulletRadius = 0.36f;
                 targetScale = lv3Scale;
-                bulletColor = new Color(1f, 0.15f, 0.15f);
+                bulletColor = new Color(1f, 0.12f, 0.15f);
                 break;
         }
 
@@ -155,7 +135,7 @@ public class ChargeBullet : ProjectileBase
         if (sr != null) sr.color = bulletColor;
 
         base.Launch(direction);
-        ApplyChargeVisuals(chargeLevel, bulletColor, targetScale);
+        ApplyChargeVisuals(chargeLevel);
 
         if (chargeLevel == 3)
         {
@@ -178,40 +158,15 @@ public class ChargeBullet : ProjectileBase
         if (sr != null) sr.color = spreadColor;
 
         base.Launch(direction);
-        ApplyChargeVisuals(chargeLevel, spreadColor, spreadScale);
+        ApplyChargeVisuals(chargeLevel);
     }
 
-    // 見た目スケール拡大による当たり判定の肥大化を防ぎ、本来の半径へ正規化
-    private void SyncColliderSize(Vector2 scale)
-    {
-        if (col == null) return;
-
-        if (col is CircleCollider2D circleCol)
-        {
-            float maxScale = Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y));
-            if (maxScale > 0.001f)
-            {
-                circleCol.radius = bulletRadius / maxScale;
-            }
-        }
-        else if (col is BoxCollider2D boxCol)
-        {
-            float sx = Mathf.Abs(scale.x);
-            float sy = Mathf.Abs(scale.y);
-            if (sx > 0.001f && sy > 0.001f)
-            {
-                boxCol.size = new Vector2((bulletRadius * 2f) / sx, (bulletRadius * 2f) / sy);
-            }
-        }
-    }
-
-    // チャージ段階に応じた二重発光コアと滑らかな軌道残像を設定
-    private void ApplyChargeVisuals(int level, Color bulletColor, Vector2 currentScale)
+    // チャージ段階に応じた白コアと途切れない半透明ベール残像を設定
+    private void ApplyChargeVisuals(int level)
     {
         if (coreRenderer != null)
         {
             coreRenderer.enabled = true;
-            // 豆バスターは白コアの主張を抑え、チャージ弾は芯を強く発光させる
             if (level == 0)
             {
                 coreRenderer.transform.localScale = new Vector3(0.45f, 0.45f, 1f);
@@ -219,79 +174,32 @@ public class ChargeBullet : ProjectileBase
             }
             else
             {
-                coreRenderer.transform.localScale = new Vector3(0.65f, 0.58f, 1f);
+                coreRenderer.transform.localScale = new Vector3(0.58f, 0.54f, 1f);
                 coreRenderer.color = Color.white;
             }
         }
 
-        // 軌道残像（Lv0は無し、Lv1〜Lv3は段階的に太く長くなる滑らかな尾）
-        if (trailRenderer != null)
+        switch (level)
         {
-            trailRenderer.Clear();
-
-            if (level == 0)
-            {
-                trailRenderer.emitting = false;
-                trailRenderer.enabled = false;
-                baseTrailWidth = 0f;
-            }
-            else
-            {
-                trailRenderer.enabled = true;
-                trailRenderer.emitting = true;
-                trailRenderer.numCapVertices = 6;
-                if (sr != null)
-                {
-                    trailRenderer.sortingLayerID = sr.sortingLayerID;
-                    trailRenderer.sortingOrder = sr.sortingOrder - 1;
-                }
-
-                float trailTime = level switch
-                {
-                    1 => 0.07f,
-                    2 => 0.105f,
-                    3 => 0.125f,
-                    _ => 0.055f
-                };
-                float widthRatio = level switch
-                {
-                    1 => 0.65f,
-                    2 => 0.68f,
-                    3 => 0.72f,
-                    _ => 0.65f
-                };
-                baseTrailWidth = currentScale.y * widthRatio;
-
-                trailRenderer.time = trailTime;
-                trailRenderer.widthMultiplier = baseTrailWidth;
-                trailRenderer.widthCurve = new AnimationCurve(
-                    new Keyframe(0f, 0.85f),
-                    new Keyframe(0.25f, 1.0f),
-                    new Keyframe(0.7f, 0.35f),
-                    new Keyframe(1f, 0f)
-                );
-
-                Gradient grad = new Gradient();
-                grad.SetKeys(
-                    new GradientColorKey[]
-                    {
-                        new GradientColorKey(Color.Lerp(bulletColor, Color.white, 0.4f), 0f),
-                        new GradientColorKey(bulletColor, 0.35f),
-                        new GradientColorKey(bulletColor, 1f)
-                    },
-                    new GradientAlphaKey[]
-                    {
-                        new GradientAlphaKey(0.75f, 0f),
-                        new GradientAlphaKey(0.4f, 0.5f),
-                        new GradientAlphaKey(0f, 1f)
-                    }
-                );
-                trailRenderer.colorGradient = grad;
-            }
+            case 0:
+                InitContinuousTrail(0f);
+                break;
+            case 1:
+                InitContinuousTrail(duration: 0.08f, stepDistance: 0.055f, startAlpha: 0.07f, endScaleRatio: 0.25f);
+                break;
+            case 2:
+                InitContinuousTrail(duration: 0.11f, stepDistance: 0.065f, startAlpha: 0.08f, endScaleRatio: 0.20f);
+                break;
+            case 3:
+                InitContinuousTrail(duration: 0.13f, stepDistance: 0.07f, startAlpha: 0.085f, endScaleRatio: 0.20f);
+                break;
+            default:
+                InitContinuousTrail(duration: 0.065f, stepDistance: 0.05f, startAlpha: 0.07f, endScaleRatio: 0.25f);
+                break;
         }
     }
 
-    // 毎フレームの螺旋公転およびエネルギー尾の微細な揺らぎ更新
+    // 毎フレームの螺旋公転と追従オーブ用途切れない残像の生成
     protected override void OnUpdate()
     {
         if (chargeLevel == 3)
@@ -300,30 +208,19 @@ public class ChargeBullet : ProjectileBase
             float rad1 = orbitAngle * Mathf.Deg2Rad;
             float rad2 = (orbitAngle + 180f) * Mathf.Deg2Rad;
 
-            UpdateOrb(orb1, orbSr1, rad1);
-            UpdateOrb(orb2, orbSr2, rad2);
-        }
-
-        if (trailRenderer != null && trailRenderer.enabled && baseTrailWidth > 0f)
-        {
-            float flicker = 1f + Mathf.Sin(Time.time * 50f) * 0.08f;
-            trailRenderer.widthMultiplier = baseTrailWidth * flicker;
+            UpdateOrb(orb1, orbSr1, rad1, ref lastOrb1Pos);
+            UpdateOrb(orb2, orbSr2, rad2, ref lastOrb2Pos);
         }
     }
 
-    // 盾に弾かれた際は軌道残像を止めて跳弾する
-    protected override void Deflect()
-    {
-        if (trailRenderer != null) trailRenderer.emitting = false;
-        base.Deflect();
-    }
-
-    // Lv3専用：細長光弾＋白コア＋黄色トレイル付きの螺旋追従オーブ2本を生成
+    // Lv3専用：細長光弾＋白コアの螺旋追従オーブ2本を生成
     private void CreateOrbitingOrbs()
     {
         if (sr == null || sr.sprite == null) return;
         orb1 = CreateSingleOrb("OrbitOrb1", out orbSr1);
         orb2 = CreateSingleOrb("OrbitOrb2", out orbSr2);
+        lastOrb1Pos = orb1.transform.position;
+        lastOrb2Pos = orb2.transform.position;
     }
 
     private GameObject CreateSingleOrb(string orbName, out SpriteRenderer orbSr)
@@ -337,6 +234,7 @@ public class ChargeBullet : ProjectileBase
         orbSr = orb.AddComponent<SpriteRenderer>();
         orbSr.sprite = GetGlowSprite();
         orbSr.color = new Color(1f, 0.85f, 0.1f, 0.95f);
+        if (additiveMaterial != null) orbSr.sharedMaterial = additiveMaterial;
         orbSr.sortingLayerID = sr.sortingLayerID;
         orbSr.sortingOrder = sr.sortingOrder + 1;
 
@@ -344,52 +242,19 @@ public class ChargeBullet : ProjectileBase
         orbCore.transform.SetParent(orb.transform);
         orbCore.transform.localPosition = Vector3.zero;
         orbCore.transform.localRotation = Quaternion.identity;
-        orbCore.transform.localScale = new Vector3(0.65f, 0.65f, 1f);
+        orbCore.transform.localScale = new Vector3(0.5f, 0.5f, 1f);
         var coreSr = orbCore.AddComponent<SpriteRenderer>();
         coreSr.sprite = GetGlowSprite();
         coreSr.color = Color.white;
+        if (additiveMaterial != null) coreSr.sharedMaterial = additiveMaterial;
         coreSr.sortingLayerID = sr.sortingLayerID;
         coreSr.sortingOrder = sr.sortingOrder + 2;
-
-        var orbTrail = orb.AddComponent<TrailRenderer>();
-        if (trailRenderer != null && trailRenderer.sharedMaterial != null)
-        {
-            orbTrail.sharedMaterial = trailRenderer.sharedMaterial;
-        }
-        else if (sr.sharedMaterial != null)
-        {
-            orbTrail.sharedMaterial = sr.sharedMaterial;
-        }
-        orbTrail.sortingLayerID = sr.sortingLayerID;
-        orbTrail.sortingOrder = sr.sortingOrder;
-        orbTrail.numCapVertices = 6;
-        orbTrail.time = 0.10f;
-        orbTrail.widthMultiplier = transform.localScale.y * 0.16f;
-        orbTrail.widthCurve = new AnimationCurve(
-            new Keyframe(0f, 0.8f),
-            new Keyframe(0.3f, 1f),
-            new Keyframe(1f, 0f)
-        );
-
-        Gradient orbGrad = new Gradient();
-        orbGrad.SetKeys(
-            new GradientColorKey[]
-            {
-                new GradientColorKey(new Color(1f, 0.95f, 0.5f), 0f),
-                new GradientColorKey(new Color(1f, 0.7f, 0.05f), 1f)
-            },
-            new GradientAlphaKey[]
-            {
-                new GradientAlphaKey(0.85f, 0f),
-                new GradientAlphaKey(0f, 1f)
-            }
-        );
-        orbTrail.colorGradient = orbGrad;
 
         return orb;
     }
 
-    private void UpdateOrb(GameObject orb, SpriteRenderer orbSr, float rad)
+    // オーブの公転移動およびワールド座標ベースでの残像発生
+    private void UpdateOrb(GameObject orb, SpriteRenderer orbSr, float rad, ref Vector3 lastPos)
     {
         if (orb == null || orbSr == null) return;
 
@@ -402,6 +267,32 @@ public class ChargeBullet : ProjectileBase
         float sizeFactor = (zDepth > 0) ? Mathf.Lerp(1.0f, 1.25f, zDepth) : Mathf.Lerp(1.0f, 0.72f, -zDepth);
         orb.transform.localScale = new Vector3(0.32f * sizeFactor, 0.24f * sizeFactor, 1f);
         orbSr.sortingOrder = (zDepth > 0) ? (sr.sortingOrder + 3) : (sr.sortingOrder - 1);
+
+        // 追従オーブ自身のワールドスケールを計算して途切れない残像を放出
+        Vector3 worldScale = new Vector3(
+            transform.lossyScale.x * orb.transform.localScale.x,
+            transform.lossyScale.y * orb.transform.localScale.y,
+            1f
+        );
+
+        Material orbGhostMat = (additiveMaterial != null) ? additiveMaterial : sr.sharedMaterial;
+        BulletGhost.EmitInterpolatedTrail(
+            lastPos,
+            orb.transform.position,
+            orb.transform.rotation,
+            worldScale,
+            orbSr.sprite,
+            orbSr.color,
+            orbGhostMat,
+            orbSr.sortingLayerID,
+            sr.sortingOrder,
+            duration: 0.09f,
+            stepDistance: 0.05f,
+            startAlpha: 0.08f,
+            endScaleRatio: 0.2f
+        );
+
+        lastPos = orb.transform.position;
     }
 
     // 壁接触時

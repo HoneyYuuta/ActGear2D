@@ -170,14 +170,23 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 749cfa1400fd1684da461ebd2d1932a9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::KiBullet
+  speed: 20
+  damage: 1
+  lifeTime: 2
+  bulletRadius: 0.15
+  groundLayer:
+    serializedVersion: 2
+    m_Bits: 0
+  outOfScreenMargin: 2.5
+  additiveMaterial: {fileID: 2100000, guid: c63dfbc518ec60142962d343756bfb24, type: 2}
   semiSpeed: 12
   semiDamage: 2
   semiLifeTime: 0.5
-  semiScale: {x: 0.4, y: 0.4, z: 1}
-  semiColor: {r: 0.4, g: 0.9, b: 1, a: 1}
+  semiVisualScale: {x: 0.46, y: 0.38}
+  semiOuterColor: {r: 0.25, g: 0.9, b: 1, a: 1}
   fullSpeed: 6
   fullDamage: 4
   fullLifeTime: 1
-  fullScale: {x: 0.9, y: 0.9, z: 1}
-  fullColor: {r: 0.2, g: 0.6, b: 1, a: 1}
-  groundIgnoreDuration: 0.08
+  fullVisualScale: {x: 0.9, y: 0.76}
+  fullOuterColor: {r: 0.15, g: 0.55, b: 1, a: 1}
+  auraParticles: {fileID: 0}

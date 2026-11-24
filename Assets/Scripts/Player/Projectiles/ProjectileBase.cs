@@ -24,6 +24,9 @@ public abstract class ProjectileBase : MonoBehaviour
     [SerializeField] protected LayerMask groundLayer;
     [SerializeField] protected float outOfScreenMargin = 2.5f;
 
+    [Tooltip("加算合成（Additive）用の発光マテリアル（未設定時は通常マテリアル）")]
+    [SerializeField] protected Material additiveMaterial;
+
     protected Vector2 moveDirection = Vector2.right;
     protected Rigidbody2D rb;
     protected Collider2D col;
@@ -32,6 +35,17 @@ public abstract class ProjectileBase : MonoBehaviour
     protected float groundIgnoreTimer = 0f;
     // 敵貫通弾が同じ敵に多段ヒットしないための記録リスト
     protected readonly System.Collections.Generic.HashSet<EnemyBase> hitEnemies = new System.Collections.Generic.HashSet<EnemyBase>(); public bool IsDeflected { get; protected set; } = false;
+
+    private static Sprite cachedGlowSprite;
+    protected TrailRenderer cachedTrail;
+    protected SpriteRenderer coreVisualSr;
+
+    private bool useContinuousGhostTrail = false;
+    private float ghostDuration = 0.1f;
+    private float ghostStepDistance = 0.06f;
+    private float ghostStartAlpha = 0.3f;
+    private float ghostEndScaleRatio = 0.2f;
+    private Vector3 lastGhostPos;
 
     protected virtual bool CanPierceWall => false;
     protected virtual bool CanPierceEnemy => false;
@@ -133,7 +147,29 @@ public abstract class ProjectileBase : MonoBehaviour
             }
         }
 
+        Vector3 prevPos = transform.position;
         transform.position += (Vector3)(moveDirection * moveDist);
+
+        if (useContinuousGhostTrail && !IsDeflected && sr != null)
+        {
+            Material ghostMat = (additiveMaterial != null) ? additiveMaterial : sr.sharedMaterial;
+            BulletGhost.EmitInterpolatedTrail(
+                lastGhostPos,
+                transform.position,
+                transform.rotation,
+                transform.localScale,
+                sr.sprite,
+                sr.color,
+                ghostMat,
+                sr.sortingLayerID,
+                sr.sortingOrder - 1,
+                ghostDuration,
+                ghostStepDistance,
+                ghostStartAlpha,
+                ghostEndScaleRatio
+            );
+            lastGhostPos = transform.position;
+        }
 
         OnUpdate();
     }
@@ -193,6 +229,7 @@ public abstract class ProjectileBase : MonoBehaviour
     protected virtual void Deflect()
     {
         IsDeflected = true;
+        useContinuousGhostTrail = false;
         if (col != null) col.enabled = false;
 
         float reverseX = (moveDirection.x != 0) ? -Mathf.Sign(moveDirection.x) : -1f;
@@ -221,5 +258,170 @@ public abstract class ProjectileBase : MonoBehaviour
         {
             OnHitWall(default);
         }
+    }
+
+    // 黒縁のない輪郭クッキリ・外縁発光グラデーションスプライトを生成・共有
+    protected static Sprite GetGlowSprite()
+    {
+        if (cachedGlowSprite != null) return cachedGlowSprite;
+
+        int size = 64;
+        Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        tex.wrapMode = TextureWrapMode.Clamp;
+        tex.filterMode = FilterMode.Bilinear;
+
+        float center = (size - 1) * 0.5f;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dx = (x - center) / center;
+                float dy = (y - center) / center;
+                float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                float alpha = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(0.45f, 1.0f, dist));
+                tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
+            }
+        }
+        tex.Apply();
+
+        cachedGlowSprite = Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), size);
+        return cachedGlowSprite;
+    }
+
+    // 見た目スケール拡大による当たり判定の肥大化を防ぎ、本来のbulletRadius基準へ正規化
+    protected void SyncColliderSize(Vector2 scale)
+    {
+        if (col == null) return;
+
+        if (col is CircleCollider2D circleCol)
+        {
+            float maxScale = Mathf.Max(Mathf.Abs(scale.x), Mathf.Abs(scale.y));
+            if (maxScale > 0.001f)
+            {
+                circleCol.radius = bulletRadius / maxScale;
+            }
+        }
+        else if (col is BoxCollider2D boxCol)
+        {
+            float sx = Mathf.Abs(scale.x);
+            float sy = Mathf.Abs(scale.y);
+            if (sx > 0.001f && sy > 0.001f)
+            {
+                boxCol.size = new Vector2((bulletRadius * 2f) / sx, (bulletRadius * 2f) / sy);
+            }
+        }
+    }
+
+    // 二重発光コアとトレイル（または残像なし）を自動セットアップ
+    protected void ApplyGlowVisuals(Color outerColor, Color coreColor, Vector2 coreScaleRatio, bool enableTrail, float trailTime = 0.06f, float trailWidth = 0.15f)
+    {
+        Sprite glow = GetGlowSprite();
+
+        if (sr != null)
+        {
+            sr.sprite = glow;
+            sr.color = outerColor;
+            if (additiveMaterial != null) sr.sharedMaterial = additiveMaterial;
+        }
+
+        // 中心コアが未配置なら自動生成し、既存があれば再利用
+        if (coreVisualSr == null)
+        {
+            Transform coreTr = transform.Find("CoreVisual");
+            if (coreTr == null)
+            {
+                GameObject coreObj = new GameObject("CoreVisual");
+                coreObj.transform.SetParent(transform);
+                coreObj.transform.localPosition = Vector3.zero;
+                coreObj.transform.localRotation = Quaternion.identity;
+                coreTr = coreObj.transform;
+            }
+            coreVisualSr = coreTr.GetComponent<SpriteRenderer>();
+            if (coreVisualSr == null) coreVisualSr = coreTr.gameObject.AddComponent<SpriteRenderer>();
+        }
+
+        coreVisualSr.enabled = true;
+        coreVisualSr.sprite = glow;
+        coreVisualSr.color = coreColor;
+        coreVisualSr.transform.localScale = new Vector3(coreScaleRatio.x, coreScaleRatio.y, 1f);
+        if (additiveMaterial != null) coreVisualSr.sharedMaterial = additiveMaterial;
+        if (sr != null)
+        {
+            coreVisualSr.sortingLayerID = sr.sortingLayerID;
+            coreVisualSr.sortingOrder = sr.sortingOrder + 1;
+        }
+
+        // トレイル設定（無効時は確実に停止）
+        if (cachedTrail == null) cachedTrail = GetComponent<TrailRenderer>();
+        if (!enableTrail)
+        {
+            if (cachedTrail != null)
+            {
+                cachedTrail.Clear();
+                cachedTrail.emitting = false;
+                cachedTrail.enabled = false;
+            }
+            return;
+        }
+
+        if (cachedTrail == null)
+        {
+            cachedTrail = gameObject.AddComponent<TrailRenderer>();
+        }
+
+        if (additiveMaterial != null)
+        {
+            cachedTrail.sharedMaterial = additiveMaterial;
+        }
+        else if (cachedTrail.sharedMaterial == null && sr != null && sr.sharedMaterial != null)
+        {
+            cachedTrail.sharedMaterial = sr.sharedMaterial;
+        }
+
+        cachedTrail.Clear();
+        cachedTrail.enabled = true;
+        cachedTrail.emitting = true;
+        cachedTrail.numCapVertices = 6;
+        if (sr != null)
+        {
+            cachedTrail.sortingLayerID = sr.sortingLayerID;
+            cachedTrail.sortingOrder = sr.sortingOrder - 1;
+        }
+
+        cachedTrail.time = trailTime;
+        cachedTrail.widthMultiplier = trailWidth;
+        cachedTrail.widthCurve = new AnimationCurve(
+            new Keyframe(0f, 0.88f),
+            new Keyframe(0.35f, 0.42f),
+            new Keyframe(1f, 0f)
+        );
+
+        Gradient grad = new Gradient();
+        grad.SetKeys(
+            new GradientColorKey[]
+            {
+                new GradientColorKey(Color.Lerp(outerColor, Color.white, 0.4f), 0f),
+                new GradientColorKey(outerColor, 0.35f),
+                new GradientColorKey(outerColor, 1f)
+            },
+            new GradientAlphaKey[]
+            {
+                new GradientAlphaKey(0.75f, 0f),
+                new GradientAlphaKey(0.38f, 0.5f),
+                new GradientAlphaKey(0f, 1f)
+            }
+        );
+        cachedTrail.colorGradient = grad;
+    }
+
+    // 途切れないスプライト残像のパラメータを設定して開始位置を記録
+    protected void InitContinuousTrail(float duration, float stepDistance = 0.06f, float startAlpha = 0.3f, float endScaleRatio = 0.2f)
+    {
+        useContinuousGhostTrail = (duration > 0f);
+        ghostDuration = duration;
+        ghostStepDistance = stepDistance;
+        ghostStartAlpha = startAlpha;
+        ghostEndScaleRatio = endScaleRatio;
+        lastGhostPos = transform.position;
     }
 }

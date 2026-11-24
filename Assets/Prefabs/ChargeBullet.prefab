@@ -272,15 +272,16 @@ MonoBehaviour:
     serializedVersion: 2
     m_Bits: 0
   outOfScreenMargin: 2.5
+  additiveMaterial: {fileID: 2100000, guid: c63dfbc518ec60142962d343756bfb24, type: 2}
   mainDamage: 5
   spreadDamage: 2
   spreadSpeed: 22
   spreadLifeTime: 0.35
   lv0Scale: {x: 0.2, y: 0.11}
-  lv1Scale: {x: 0.52, y: 0.21}
-  lv2Scale: {x: 0.95, y: 0.5}
-  lv3Scale: {x: 1.05, y: 0.56}
-  spreadScale: {x: 0.38, y: 0.17}
+  lv1Scale: {x: 0.68, y: 0.28}
+  lv2Scale: {x: 1.22, y: 0.64}
+  lv3Scale: {x: 1.36, y: 0.72}
+  spreadScale: {x: 0.46, y: 0.21}
   coreRenderer: {fileID: 4976295845992699116}
   trailRenderer: {fileID: 437376024993197634}
   orbitRadiusY: 0.45
@@ -346,8 +347,8 @@ TrailRenderer:
       - serializedVersion: 3
         time: 0
         value: 1
-        inSlope: -0.9957081
-        outSlope: -0.9957081
+        inSlope: -1.01
+        outSlope: -1.01
         tangentMode: 0
         weightedMode: 0
         inWeight: 0.33333334

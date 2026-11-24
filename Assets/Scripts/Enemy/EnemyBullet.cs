@@ -4,18 +4,28 @@ using UnityEngine;
 /// =========================================================================================
 /// 【クラスの役割・担当】
 /// 敵およびボスが発射する専用弾クラス。
-/// 撃ち主の記憶によるジャスト回避逆探知ワープ対応、およびプレイヤー被弾処理を担当。
+/// 撃ち主の記憶によるジャスト回避逆探知ワープ対応、プレイヤー被弾処理、
+/// および高視認性・残像なしの丸光弾ビジュアルを担当。
 /// =========================================================================================
 /// </summary>
 public class EnemyBullet : ProjectileBase
 {
+    [Header("敵弾ビジュアル設定（視認性重視・残像なし）")]
+    [SerializeField] private Vector2 bulletVisualScale = new Vector2(0.36f, 0.36f);
+    [SerializeField] private Color outerColor = new Color(1f, 0.1f, 0.48f);
+
     public Transform ShooterTransform { get; private set; }
 
-    // 発射初期化（撃ち主を記憶）
+    // 発射初期化（撃ち主の記憶と高視認性光弾の適用）
     public void Launch(Vector2 direction, Transform shooter = null)
     {
         ShooterTransform = shooter;
+
+        transform.localScale = new Vector3(bulletVisualScale.x, bulletVisualScale.y, 1f);
+        SyncColliderSize(bulletVisualScale);
+
         base.Launch(direction);
+        ApplyGlowVisuals(outerColor, Color.white, new Vector2(0.55f, 0.55f), enableTrail: false);
     }
 
     // プレイヤー命中判定
