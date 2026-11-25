@@ -12918,7 +12918,17 @@ MonoBehaviour:
   rocketPrefab: {fileID: 6112397686315181756, guid: 3043acb8c940fe7409bf467d703a25a4, type: 3}
   napalmPrefab: {fileID: 6112397686315181756, guid: 0d11830fe5d282f4c9374ebdf75df4da, type: 3}
   flakPrefab: {fileID: 6112397686315181756, guid: fe441ea172b35d64aaab187891e672c4, type: 3}
-  beamExplosionPrefab: {fileID: 933955126296250261, guid: 0e74befd8c0da704ead7e3e29b522af3, type: 3}
+  cannonAdditiveMaterial: {fileID: 2100000, guid: c63dfbc518ec60142962d343756bfb24, type: 2}
+  beamLength: 22
+  beamHeight: 5
+  beamExtendDuration: 0.05
+  beamWidenDuration: 0.07
+  cannonChargeDelay: 0.5
+  cannonFireDuration: 1.5
+  cannonRecoveryDuration: 0.25
+  cannonHitCount: 5
+  cannonDamagePerHit: 2
+  cannonShakeAmplitude: 3
   cannonFirePoint: {fileID: 1563565257}
   subActionDuration: 0.35
 --- !u!1 &1446363307
@@ -13150,6 +13160,16 @@ MonoBehaviour:
     damage: 6
     actionDuration: 3
     lockMovement: 1
+  semiDiveAnimName: Fighter_Punch2
+  semiHopForce: 7.5
+  semiHopDuration: 0.11
+  semiDiveSpeed: 24
+  semiPostLandDuration: 0.18
+  shockwavePrefab: {fileID: 3145520255044558523, guid: c4844d077f9bb884ab1b94ac0d180cc8, type: 3}
+  shockwaveSpeed: 14
+  shockwaveLifeTime: 0.15
+  buffShockwaveLifeTime: 0.22
+  shockwaveScale: {x: 0.6, y: 0.55, z: 1}
   strongChargeAnimName: Fighter_Punch2
   counterDamage: 7
   slowMotionDuration: 1
@@ -13170,6 +13190,8 @@ MonoBehaviour:
   strongChargeTime: 2.5
   explosionPrefab: {fileID: 933955126296250261, guid: 0e74befd8c0da704ead7e3e29b522af3, type: 3}
   miniExplosionPrefab: {fileID: 933955126296250261, guid: 0e74befd8c0da704ead7e3e29b522af3, type: 3}
+  finisherExplosionDelay: 0.18
+  buffExpiringWarningTime: 2
   stepForwardForce: 0.12
   buffFlameL: {fileID: 138250307}
   buffFlameR: {fileID: 1995005055}

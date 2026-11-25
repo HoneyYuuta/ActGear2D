@@ -5,11 +5,14 @@ using DG.Tweening;
 /// =========================================================================================
 /// 【クラスの役割・担当】
 /// アーマーギアのサブ武器（R1 / 右クリック）の換装重火器システムを統括するクラス。
-/// SubWeaponBaseを継承し、ロケラン・ナパーム・対空散弾DOTween・ギガ粒子砲の発射制御に特化。
+/// SubWeaponBaseを継承し、ロケラン・ナパーム・対空散弾DOTween・
+/// ハイパー・メガ・キャノン（極太多段照射ビーム）の発射制御に特化。
 /// =========================================================================================
 /// </summary>
 public class ArmorSubWeapon : SubWeaponBase
 {
+    private enum CannonPhase { None, Charging, Firing, Recovering }
+
     [Header("砲台（バックパック）DOTween回転設定")]
     [SerializeField] private Transform backpackTransform;
     [SerializeField] private float defaultCannonAngle = -20f;
@@ -21,25 +24,52 @@ public class ArmorSubWeapon : SubWeaponBase
     [SerializeField] private GameObject rocketPrefab;
     [SerializeField] private GameObject napalmPrefab;
     [SerializeField] private GameObject flakPrefab;
-    [SerializeField] private GameObject beamExplosionPrefab;
+
+    [Header("ハイパー・メガ・キャノン（Lv3）調整")]
+    [SerializeField] private Material cannonAdditiveMaterial;
+    [SerializeField] private float beamLength = 22f;
+    [SerializeField] private float beamHeight = 1.8f;
+    [SerializeField] private float beamExtendDuration = 0.05f;
+    [SerializeField] private float beamWidenDuration = 0.07f;
+    [SerializeField] private float cannonChargeDelay = 0.18f;
+    [SerializeField] private float cannonFireDuration = 1.5f;
+    [SerializeField] private float cannonRecoveryDuration = 0.25f;
+    [SerializeField] private int cannonHitCount = 5;
+    [SerializeField] private int cannonDamagePerHit = 2;
+    [SerializeField] private float cannonShakeAmplitude = 0.28f;
 
     [Header("砲台・銃口の位置")]
     [SerializeField] private Transform cannonFirePoint;
 
-    [Header("後隙設定")]
+    [Header("通常兵装の後隙設定")]
     [SerializeField] private float subActionDuration = 0.4f;
 
     private float recoveryTimer = 0f;
     private Sequence flakSequence;
 
-    protected override bool CanCharge => recoveryTimer <= 0f;
+    private CannonPhase cannonPhase = CannonPhase.None;
+    private float cannonTimer = 0f;
+    private HyperMegaCannon activeCannon;
+
+    protected override bool CanCharge => recoveryTimer <= 0f && cannonPhase == CannonPhase.None;
 
     // ギアチェンジイベント登録
     protected override void OnInit()
     {
         if (gearManager != null)
         {
-            gearManager.OnGearChanged += (gear) => CancelSubAttack();
+            gearManager.OnGearChanged += HandleMainGearChanged;
+            gearManager.OnSubGearChanged += HandleSubGearChanged;
+        }
+    }
+
+    // 破棄時のイベント解除
+    void OnDestroy()
+    {
+        if (gearManager != null)
+        {
+            gearManager.OnGearChanged -= HandleMainGearChanged;
+            gearManager.OnSubGearChanged -= HandleSubGearChanged;
         }
     }
 
@@ -50,10 +80,30 @@ public class ArmorSubWeapon : SubWeaponBase
         ResetCharge();
     }
 
-    // 後隙タイマーの減算
+    // メインギア変更時はキャノン含むすべてを中断
+    private void HandleMainGearChanged(GearType gear)
+    {
+        CancelSubAttack();
+    }
+
+    // サブギア変更時：キャノン発射・構え中ならその時点で後隙へ移行
+    private void HandleSubGearChanged(GearType subGear)
+    {
+        if (subGear != GearType.Armor && (cannonPhase == CannonPhase.Charging || cannonPhase == CannonPhase.Firing))
+        {
+            TransitionCannonToRecovery();
+        }
+    }
+
+    // 後隙タイマーおよびハイパー・メガ・キャノン進行管理
     protected override void PreUpdate()
     {
         if (recoveryTimer > 0f) recoveryTimer -= Time.deltaTime;
+
+        if (cannonPhase != CannonPhase.None)
+        {
+            UpdateCannonPhase();
+        }
     }
 
     // チャージ段階に応じた砲台兵器の発射（壁ずり反転対応）
@@ -66,6 +116,12 @@ public class ArmorSubWeapon : SubWeaponBase
         }
 
         Vector3 spawnPos = cannonFirePoint != null ? cannonFirePoint.position : (transform.position + new Vector3(dir * 0.2f, 0.4f, 0f));
+
+        if (currentChargeLevel == 3)
+        {
+            StartHyperMegaCannon(dir, spawnPos);
+            return;
+        }
 
         recoveryTimer = subActionDuration;
         if (mover != null) mover.ApplyRecovery(subActionDuration);
@@ -97,20 +153,106 @@ public class ArmorSubWeapon : SubWeaponBase
             case 2:
                 ExecuteFlakCannonWithDOTween(dir, spawnPos);
                 break;
-
-            case 3:
-                if (beamExplosionPrefab != null)
-                {
-                    Vector3 beamPos = transform.position + new Vector3(dir * 2.2f, 0f, 0f);
-                    GameObject exp = Instantiate(beamExplosionPrefab, beamPos, Quaternion.identity);
-                    exp.transform.localScale = new Vector3(4.5f * dir, 1.5f, 1f);
-                }
-                break;
         }
 
         if (mover != null && !mover.IsWallSliding)
         {
             mover.transform.DOPunchPosition(Vector3.left * (0.15f * dir), 0.12f, vibrato: 1);
+        }
+    }
+
+    // ハイパー・メガ・キャノンの前隙予兆と空中静止を開始
+    private void StartHyperMegaCannon(float dir, Vector3 spawnPos)
+    {
+        cannonPhase = CannonPhase.Charging;
+        cannonTimer = cannonChargeDelay;
+
+        if (mover != null)
+        {
+            mover.StartActionFreeze();
+            mover.ApplyRecovery(999f);
+        }
+
+        GameObject cannonObj = new GameObject("HyperMegaCannon");
+        cannonObj.transform.position = spawnPos;
+        activeCannon = cannonObj.AddComponent<HyperMegaCannon>();
+        activeCannon.Setup(
+            beamLength,
+            beamHeight,
+            beamExtendDuration,
+            beamWidenDuration,
+            cannonFireDuration,
+            cannonHitCount,
+            cannonDamagePerHit,
+            cannonShakeAmplitude,
+            dir,
+            cannonAdditiveMaterial
+        );
+        activeCannon.PlayChargeTelegraph(cannonChargeDelay);
+    }
+
+    // ハイパー・メガ・キャノンの前隙 ➔ 照射 ➔ 後隙 ➔ 重力復帰を制御
+    private void UpdateCannonPhase()
+    {
+        if (mover != null && mover.IsKnockedBack)
+        {
+            CancelSubAttack();
+            return;
+        }
+
+        if (mover != null) mover.MaintainActionFreeze();
+
+        cannonTimer -= Time.deltaTime;
+
+        switch (cannonPhase)
+        {
+            case CannonPhase.Charging:
+                if (cannonTimer <= 0f)
+                {
+                    cannonPhase = CannonPhase.Firing;
+                    cannonTimer = cannonFireDuration;
+                    if (activeCannon != null) activeCannon.StartFiring();
+                }
+                break;
+
+            case CannonPhase.Firing:
+                if (cannonTimer <= 0f)
+                {
+                    TransitionCannonToRecovery();
+                }
+                break;
+
+            case CannonPhase.Recovering:
+                if (cannonTimer <= 0f)
+                {
+                    FinishCannonRecovery();
+                }
+                break;
+        }
+    }
+
+    // キャノン照射を止めて後隙フェーズへ移行
+    private void TransitionCannonToRecovery()
+    {
+        if (activeCannon != null)
+        {
+            activeCannon.StopFiring();
+            activeCannon = null;
+        }
+
+        cannonPhase = CannonPhase.Recovering;
+        cannonTimer = cannonRecoveryDuration;
+    }
+
+    // キャノン後隙終了：重力復帰および操作再開
+    private void FinishCannonRecovery()
+    {
+        cannonPhase = CannonPhase.None;
+        cannonTimer = 0f;
+        if (mover != null)
+        {
+            mover.CancelRecovery();
+            mover.StopActionFreeze();
         }
     }
 
@@ -165,8 +307,21 @@ public class ArmorSubWeapon : SubWeaponBase
     {
         flakSequence?.Kill();
         ResetCannonRotation();
+
+        if (activeCannon != null)
+        {
+            activeCannon.StopFiring();
+            activeCannon = null;
+        }
+        cannonPhase = CannonPhase.None;
+        cannonTimer = 0f;
+
         recoveryTimer = 0f;
         ResetCharge();
-        if (mover != null) mover.CancelRecovery();
+        if (mover != null)
+        {
+            mover.CancelRecovery();
+            mover.StopActionFreeze();
+        }
     }
 }

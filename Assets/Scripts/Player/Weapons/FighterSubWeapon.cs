@@ -109,8 +109,10 @@ public class FighterSubWeapon : SubWeaponBase
 
         if (fighterCombat != null && fighterCombat.IsBuffActive && currentChargeLevel == 0)
         {
-            float auraBlink = Mathf.PingPong(Time.time * 8f, 1f);
-            fistLSr.color = Color.Lerp(originalFistLColor, new Color(0.3f, 0.7f, 1f), auraBlink);
+            float blinkSpeed = fighterCombat.IsBuffExpiring ? 24f : 8f;
+            Color auraColor = fighterCombat.IsBuffExpiring ? new Color(0.85f, 0.95f, 1f) : new Color(0.3f, 0.7f, 1f);
+            float auraBlink = Mathf.PingPong(Time.time * blinkSpeed, 1f);
+            fistLSr.color = Color.Lerp(originalFistLColor, auraColor, auraBlink);
             return;
         }
 

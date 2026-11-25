@@ -88,6 +88,8 @@ public class PlayerMover : MonoBehaviour
     public bool IsPreparingAction { get; private set; }
     public bool IsInRecovery => recoveryTimer > 0f || knockbackTimer > 0f || dashStepTimer > 0f;
     public bool IsKnockedBack => knockbackTimer > 0f;
+    public bool IsDivingAttack { get; private set; }
+    public bool IsActionFreezeActive { get; private set; }
 
     // コンポーネント参照の取得と初期化
     void Awake()
@@ -198,12 +200,16 @@ public class PlayerMover : MonoBehaviour
         knockbackTimer = 0f;
         dashStepTimer = 0f;
         isShoryukenAscending = false;
+        IsDivingAttack = false;
+        if (IsActionFreezeActive) StopActionFreeze();
     }
 
     // 被弾ノックバック初速の付与
     public void ApplyKnockback(Vector2 force, float duration = 0.2f)
     {
         knockbackTimer = duration;
+        IsDivingAttack = false;
+        if (IsActionFreezeActive) StopActionFreeze();
         rb.linearVelocity = force;
     }
 
@@ -224,10 +230,10 @@ public class PlayerMover : MonoBehaviour
         rb.linearVelocity = new Vector2(FacingDirection * forwardForce, upwardForce);
     }
 
-    // ジャンプボタン離し時の上昇速度カット（ノックバック中および昇竜中は保護）
+    // ジャンプボタン離し時の上昇速度カット（ノックバック中・昇竜中・急降下ホップ中は保護）
     public void CutJump()
     {
-        if (isShoryukenAscending || IsInRecovery) return;
+        if (isShoryukenAscending || IsInRecovery || IsDivingAttack) return;
         if (rb.linearVelocity.y > 0)
         {
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, 0f);
@@ -373,5 +379,49 @@ public class PlayerMover : MonoBehaviour
 
         Gizmos.color = Color.green;
         Gizmos.DrawWireCube(targetCenter, boxSize);
+    }
+
+    // セミチャ用：ちょんとホップ上昇を開始
+    public void StartDiveHop(float hopForce)
+    {
+        recoveryTimer = 0f;
+        dashStepTimer = 0f;
+        IsDivingAttack = true;
+        rb.linearVelocity = new Vector2(0f, hopForce);
+    }
+
+    // セミチャ用：真下への急降下速度を適用
+    public void SetDiveFall(float fallSpeed)
+    {
+        rb.linearVelocity = new Vector2(0f, -Mathf.Abs(fallSpeed));
+    }
+
+    // セミチャ用：急降下状態の終了
+    public void EndDiveAttack()
+    {
+        IsDivingAttack = false;
+    }
+
+    // 必殺技用の空中・地上完全停止開始
+    public void StartActionFreeze()
+    {
+        IsActionFreezeActive = true;
+        rb.gravityScale = 0f;
+        rb.linearVelocity = Vector2.zero;
+    }
+
+    // 必殺技中の重力ゼロ・静止維持
+    public void MaintainActionFreeze()
+    {
+        if (!IsActionFreezeActive) return;
+        rb.gravityScale = 0f;
+        rb.linearVelocity = Vector2.zero;
+    }
+
+    // 必殺技終了による重力復帰
+    public void StopActionFreeze()
+    {
+        IsActionFreezeActive = false;
+        rb.gravityScale = defaultGravityScale;
     }
 }

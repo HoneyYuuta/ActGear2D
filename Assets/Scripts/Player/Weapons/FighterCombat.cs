@@ -51,6 +51,18 @@ public class FighterCombat : MonoBehaviour
     [SerializeField] private FighterActionData fullCharge = new FighterActionData { hand = PunchHand.Left, damage = 4, actionDuration = 0.45f, lockMovement = false };
     [SerializeField] private FighterActionData strongCharge = new FighterActionData { hand = PunchHand.Right, damage = 6, actionDuration = 0.5f, lockMovement = true };
 
+    [Header("セミチャ：ホップ＆急降下スマッシュ設定")]
+    [SerializeField] private string semiDiveAnimName = "Fighter_Punch2";
+    [SerializeField] private float semiHopForce = 7.5f;
+    [SerializeField] private float semiHopDuration = 0.11f;
+    [SerializeField] private float semiDiveSpeed = 24f;
+    [SerializeField] private float semiPostLandDuration = 0.18f;
+    [SerializeField] private GameObject shockwavePrefab;
+    [SerializeField] private float shockwaveSpeed = 14f;
+    [SerializeField] private float shockwaveLifeTime = 0.15f;
+    [SerializeField] private float buffShockwaveLifeTime = 0.22f;
+    [SerializeField] private Vector3 shockwaveScale = new Vector3(0.6f, 0.55f, 1f);
+
     [Header("つよつよチャージ専用モーション設定")]
     [Tooltip("つよつよチャージ時に再生するアニメーションステート名")]
     [SerializeField] private string strongChargeAnimName = "Fighter_Punch2";
@@ -83,6 +95,10 @@ public class FighterCombat : MonoBehaviour
     [Header("爆発エフェクトプレハブ")]
     [SerializeField] private GameObject explosionPrefab;
     [SerializeField] private GameObject miniExplosionPrefab;
+    [Tooltip("5段目アッパーの終わり際に爆発を遅らせる時間（秒）")]
+    [SerializeField] private float finisherExplosionDelay = 0.18f;
+    [Tooltip("バフ終了の何秒前から拳を高速点滅させるか")]
+    [SerializeField] private float buffExpiringWarningTime = 2.0f;
 
     [Header("演出設定")]
     [SerializeField] private float stepForwardForce = 0.12f;
@@ -119,7 +135,15 @@ public class FighterCombat : MonoBehaviour
 
     private float buffTimer = 0f;
     public bool IsBuffActive => buffTimer > 0f;
+    public bool IsBuffExpiring => buffTimer > 0f && buffTimer <= buffExpiringWarningTime;
     public bool IsAttacking => isAttacking;
+
+    private enum SemiDivePhase { None, Hopping, Diving, Landing }
+    private SemiDivePhase semiDivePhase = SemiDivePhase.None;
+    private float semiDiveTimer = 0f;
+    private int pendingSemiDamage = 2;
+    private bool isWaitingShoryuApexExplosion = false;
+    private Tween finisherExplosionTween;
 
     private Transform fistLTransform;
     private Transform fistRTransform;
@@ -159,12 +183,49 @@ public class FighterCombat : MonoBehaviour
         if (gearManager != null)
         {
             gearManager.OnGearChanged += (gear) => CancelAttack(resetCharge: true);
+            gearManager.OnSubGearChanged += HandleSubGearChanged;
         }
+    }
+
+    // 破棄時のイベント解除と予約Tween停止
+    void OnDestroy()
+    {
+        finisherExplosionTween?.Kill();
+        if (gearManager != null)
+        {
+            gearManager.OnSubGearChanged -= HandleSubGearChanged;
+        }
+    }
+
+    // 無効化時に予約された爆発や昇竜監視を停止
+    void OnDisable()
+    {
+        finisherExplosionTween?.Kill();
+        isWaitingShoryuApexExplosion = false;
+    }
+
+    // サブギアがアーマー以外へ切り替わったら闘気纏いバフを即座に強制終了
+    private void HandleSubGearChanged(GearType subGear)
+    {
+        if (subGear != GearType.Armor && IsBuffActive)
+        {
+            EndAuraBuff();
+        }
+    }
+
+    // 闘気纏いバフの強制終了および炎・発光の解除
+    private void EndAuraBuff()
+    {
+        buffTimer = 0f;
+        isWaitingShoryuApexExplosion = false;
+        SetBuffFlamesActive(false);
+        UpdateGlowColor();
     }
 
     // オブジェクト有効化時に状態をリセットし、バフ中なら手元の炎を再開
     void OnEnable()
     {
+        isWaitingShoryuApexExplosion = false;
         ForceResetToIdle();
         ResetCharge();
         SetBuffFlamesActive(IsBuffActive);
@@ -177,7 +238,7 @@ public class FighterCombat : MonoBehaviour
         SetBuffFlamesActive(true);
     }
 
-    // 更新ループ（ダッシュ中のチャージ維持およびバフ炎の終了監視）
+    // 更新ループ（チャージ維持・バフ炎終了・昇竜てっぺん爆発を監視）
     void Update()
     {
         if (buffTimer > 0f)
@@ -185,7 +246,22 @@ public class FighterCombat : MonoBehaviour
             buffTimer -= Time.deltaTime;
             if (buffTimer <= 0f)
             {
-                SetBuffFlamesActive(false);
+                EndAuraBuff();
+            }
+        }
+
+        if (!isCharging)
+        {
+            UpdateGlowColor();
+        }
+
+        // 昇竜拳が上昇頂点に達した瞬間に蒼い広範囲爆発を発生
+        if (isWaitingShoryuApexExplosion && mover != null && mover.CurrentVelocityY <= 0f)
+        {
+            isWaitingShoryuApexExplosion = false;
+            if (IsBuffActive)
+            {
+                SpawnBuffExplosion(PunchHand.Left, isFinisher: true, scaleMultiplier: 1.85f);
             }
         }
 
@@ -208,6 +284,12 @@ public class FighterCombat : MonoBehaviour
 
         if (isAttacking)
         {
+            if (semiDivePhase != SemiDivePhase.None)
+            {
+                UpdateSemiDivePhase();
+                return;
+            }
+
             actionTimer += Time.deltaTime;
 
             bool isAirSpecial = mover != null && !mover.IsGrounded && IsSubBalance();
@@ -420,6 +502,10 @@ public class FighterCombat : MonoBehaviour
         anim.Play("Fighter_Punch2", 0, 0f);
         ApplyHitboxDamage(PunchHand.Right, dashAttackDamage);
         if (hitboxR != null) hitboxR.SetAttackProperty(AttackProperty.Normal);
+        if (IsBuffActive)
+        {
+            SpawnBuffExplosion(PunchHand.Right, isFinisher: false, scaleMultiplier: 1.15f);
+        }
         StartHoldingPose(0.2f, false);
     }
 
@@ -485,13 +571,13 @@ public class FighterCombat : MonoBehaviour
             anim.Play("Fighter_Punch1", 0, 0f);
         }
 
-        int finalDamage = airBlowDamage + (IsBuffActive ? 1 : 0);
+        int finalDamage = airBlowDamage;
         ApplyHitboxDamage(PunchHand.Right, finalDamage);
         if (hitboxR != null) hitboxR.SetAttackProperty(AttackProperty.Normal);
 
         if (IsBuffActive)
         {
-            SpawnMiniExplosion(PunchHand.Right);
+            SpawnBuffExplosion(PunchHand.Right, isFinisher: false, scaleMultiplier: 1.15f);
         }
     }
 
@@ -530,7 +616,7 @@ public class FighterCombat : MonoBehaviour
             mover.transform.localScale = new Vector3(-mover.WallDirection, 1f, 1f);
         }
 
-        int finalDamage = data.damage + (IsBuffActive ? 1 : 0);
+        int finalDamage = data.damage;
         ApplyHitboxDamage(data.hand, finalDamage);
 
         // 5段目のフィニッシュブローのみボスの無敵を貫通
@@ -549,17 +635,21 @@ public class FighterCombat : MonoBehaviour
 
         if (IsBuffActive)
         {
-            if (comboStep == 5)
+            bool isFinisher = (comboStep == 5);
+            if (isFinisher)
             {
-                if (explosionPrefab != null && fistLTransform != null)
+                finisherExplosionTween?.Kill();
+                finisherExplosionTween = DOVirtual.DelayedCall(finisherExplosionDelay, () =>
                 {
-                    GameObject exp = Instantiate(explosionPrefab, fistLTransform.position, Quaternion.identity, fistLTransform);
-                    exp.transform.localPosition = Vector3.zero;
-                }
+                    if (IsBuffActive)
+                    {
+                        SpawnBuffExplosion(data.hand, isFinisher: true, scaleMultiplier: 1.65f);
+                    }
+                });
             }
             else
             {
-                SpawnMiniExplosion(data.hand);
+                SpawnBuffExplosion(data.hand, isFinisher: false, scaleMultiplier: 1.15f);
             }
         }
 
@@ -597,25 +687,12 @@ public class FighterCombat : MonoBehaviour
         actionTimer = 0f;
         currentActionDuration = data.actionDuration;
 
-        int finalDamage = data.damage + (IsBuffActive ? 2 : 0);
+        int finalDamage = data.damage;
 
         switch (currentChargeLevel)
         {
             case 1:
-                anim.Play("Fighter_Punch2", 0, 0f);
-                ApplyHitboxDamage(data.hand, finalDamage);
-                if (IsBuffActive) SpawnMiniExplosion(data.hand);
-
-                float speed = isGrounded ? (groundStepSpeed > 0 ? groundStepSpeed : 16f) : (airStepSpeed > 0 ? airStepSpeed : 10f);
-                if (mover != null)
-                {
-                    mover.DashStep(speed, data.actionDuration);
-                }
-
-                if (playerHealth != null)
-                {
-                    playerHealth.TriggerInvincible(data.actionDuration);
-                }
+                StartSemiDiveAttack(finalDamage);
                 break;
 
             case 2:
@@ -629,10 +706,9 @@ public class FighterCombat : MonoBehaviour
                     mover.LaunchShoryuken(up, forward);
                 }
 
-                if (IsBuffActive && explosionPrefab != null && fistLTransform != null)
+                if (IsBuffActive)
                 {
-                    GameObject exp = Instantiate(explosionPrefab, fistLTransform.position, Quaternion.identity, fistLTransform);
-                    exp.transform.localPosition = Vector3.zero;
+                    isWaitingShoryuApexExplosion = true;
                 }
                 break;
 
@@ -653,12 +729,16 @@ public class FighterCombat : MonoBehaviour
 
                 if (explosionPrefab != null && punchFist != null)
                 {
-                    GameObject exp = Instantiate(explosionPrefab, punchFist.position, Quaternion.identity, punchFist);
-                    exp.transform.localPosition = Vector3.zero;
-
+                    float dir = mover != null ? mover.FacingDirection : 1f;
+                    Vector3 expPos = punchFist.position + new Vector3(dir * 0.35f, 0f, 0f);
+                    GameObject exp = Instantiate(explosionPrefab, expPos, Quaternion.identity);
                     if (IsBuffActive)
                     {
-                        exp.transform.localScale *= 1.7f;
+                        var fe = exp.GetComponent<FighterExplosion>();
+                        if (fe != null)
+                        {
+                            fe.SetupCustom(2, 0.08f, true, -1f, AttackProperty.GuardBreak, 1.85f, new Color(0.25f, 0.78f, 1f));
+                        }
                     }
                 }
                 break;
@@ -684,17 +764,149 @@ public class FighterCombat : MonoBehaviour
         }
     }
 
-    // 拳の先端からの小型爆発生成
-    private void SpawnMiniExplosion(PunchHand hand)
+    // セミチャ（Lv1）開始：ちょんとホップして急降下へ移行
+    private void StartSemiDiveAttack(int finalDamage)
     {
-        GameObject prefabToSpawn = miniExplosionPrefab != null ? miniExplosionPrefab : explosionPrefab;
+        semiDivePhase = SemiDivePhase.Hopping;
+        semiDiveTimer = semiHopDuration;
+        pendingSemiDamage = finalDamage;
+        currentActionDuration = 999f;
+
+        if (mover != null && mover.IsWallSliding)
+        {
+            mover.transform.localScale = new Vector3(-mover.WallDirection, 1f, 1f);
+        }
+
+        if (anim != null && anim.HasState(0, Animator.StringToHash(semiDiveAnimName)))
+        {
+            anim.Play(semiDiveAnimName, 0, 0f);
+        }
+
+        ApplyHitboxDamage(semiCharge.hand, finalDamage);
+        if (mover != null) mover.StartDiveHop(semiHopForce);
+    }
+
+    // 急降下スマッシュのホップ ➔ 真下落下 ➔ 着地叩きつけ衝撃波の進行制御
+    private void UpdateSemiDivePhase()
+    {
+        semiDiveTimer -= Time.deltaTime;
+
+        switch (semiDivePhase)
+        {
+            case SemiDivePhase.Hopping:
+                if (semiDiveTimer <= 0f)
+                {
+                    semiDivePhase = SemiDivePhase.Diving;
+                    if (hitboxR != null) hitboxR.Activate();
+                    if (mover != null) mover.SetDiveFall(semiDiveSpeed);
+                }
+                break;
+
+            case SemiDivePhase.Diving:
+                if (mover != null)
+                {
+                    mover.SetDiveFall(semiDiveSpeed);
+                    if (mover.IsGrounded)
+                    {
+                        ExecuteSemiDiveLanding();
+                    }
+                }
+                break;
+
+            case SemiDivePhase.Landing:
+                if (semiDiveTimer <= 0f)
+                {
+                    ReturnToIdle();
+                }
+                break;
+        }
+    }
+
+    // 地面着地時の叩きつけ攻撃および超短射程衝撃波（闘気纏い時は前後2方向）の発射
+    private void ExecuteSemiDiveLanding()
+    {
+        semiDivePhase = SemiDivePhase.Landing;
+        semiDiveTimer = semiPostLandDuration;
+
+        if (mover != null)
+        {
+            mover.EndDiveAttack();
+            mover.ApplyRecovery(semiPostLandDuration);
+            mover.transform.DOKill(complete: true);
+            mover.transform.DOPunchPosition(Vector3.down * 0.12f, 0.1f, vibrato: 1);
+        }
+
+        if (anim != null && anim.HasState(0, Animator.StringToHash(semiDiveAnimName)))
+        {
+            anim.Play(semiDiveAnimName, 0, 0f);
+        }
+
+        if (hitboxR != null) hitboxR.Activate();
+
+        SpawnSemiShockwaves(pendingSemiDamage);
+
+        if (IsBuffActive)
+        {
+            SpawnBuffExplosion(semiCharge.hand, isFinisher: false, scaleMultiplier: 1.25f);
+        }
+    }
+
+    // セミチャ用・地面滑走型の小型衝撃波を生成（闘気纏い時は後方にも発射し射程延長）
+    private void SpawnSemiShockwaves(int dmg)
+    {
+        if (shockwavePrefab == null) return;
+
+        float dir = mover != null ? mover.FacingDirection : 1f;
+        float life = IsBuffActive ? buffShockwaveLifeTime : shockwaveLifeTime;
+        Color? waveColor = IsBuffActive ? new Color(0.3f, 0.8f, 1f) : (Color?)null;
+
+        SpawnSingleShockwave(dir, dmg, life, waveColor);
+
+        if (IsBuffActive)
+        {
+            SpawnSingleShockwave(-dir, dmg, life, waveColor);
+        }
+    }
+
+    // 指定方向へ1本の衝撃波を生成して発射
+    private void SpawnSingleShockwave(float dir, int dmg, float life, Color? waveColor)
+    {
+        Vector3 spawnPos = transform.position + new Vector3(dir * 0.4f, -0.3f, 0f);
+        GameObject waveObj = Instantiate(shockwavePrefab, spawnPos, Quaternion.identity);
+        var wave = waveObj.GetComponent<GroundWave>();
+        if (wave != null)
+        {
+            wave.LaunchCustom(dir, dmg, shockwaveSpeed, life, shockwaveScale, waveColor);
+        }
+    }
+
+    // 闘気纏い時の範囲補強用・蒼い爆風を生成（拳の先へ少し広げてリーチを補う）
+    private void SpawnBuffExplosion(PunchHand hand, bool isFinisher, float scaleMultiplier)
+    {
+        GameObject prefabToSpawn = isFinisher
+            ? (explosionPrefab != null ? explosionPrefab : miniExplosionPrefab)
+            : (miniExplosionPrefab != null ? miniExplosionPrefab : explosionPrefab);
         if (prefabToSpawn == null) return;
 
         Transform fist = (hand == PunchHand.Right) ? fistRTransform : fistLTransform;
-        if (fist != null)
+        if (fist == null) fist = transform;
+
+        float dir = mover != null ? mover.FacingDirection : 1f;
+        Vector3 spawnPos = fist.position + new Vector3(dir * 0.45f, 0f, 0f);
+
+        GameObject expObj = Instantiate(prefabToSpawn, spawnPos, Quaternion.identity);
+        var fe = expObj.GetComponent<FighterExplosion>();
+        if (fe != null)
         {
-            GameObject mini = Instantiate(prefabToSpawn, fist.position, Quaternion.identity);
-            mini.transform.localScale = Vector3.one * 0.6f;
+            Color blueAura = new Color(0.25f, 0.78f, 1f);
+            if (isFinisher)
+            {
+                fe.SetupCustom(2, 0.06f, true, -1f, AttackProperty.GuardBreak, scaleMultiplier, blueAura);
+            }
+            else
+            {
+                fe.SetupCustom(1, 0f, false, 0.05f, AttackProperty.Normal, scaleMultiplier, blueAura);
+            }
         }
     }
 
@@ -731,6 +943,9 @@ public class FighterCombat : MonoBehaviour
         comboStep = 0;
         actionTimer = 0f;
         hasBufferedNextAttack = false;
+        semiDivePhase = SemiDivePhase.None;
+        semiDiveTimer = 0f;
+        if (mover != null) mover.EndDiveAttack();
 
         if (isExecutingCounter)
         {
@@ -761,6 +976,8 @@ public class FighterCombat : MonoBehaviour
     // 攻撃の中断（チャージ保持を指定可能）
     public void CancelAttack(bool resetCharge = true)
     {
+        finisherExplosionTween?.Kill();
+        isWaitingShoryuApexExplosion = false;
         EndCounterWindow();
         ReturnToIdle();
         if (resetCharge) ResetCharge();
@@ -817,8 +1034,10 @@ public class FighterCombat : MonoBehaviour
 
         if (IsBuffActive && currentChargeLevel == 0)
         {
-            float auraBlink = Mathf.PingPong(Time.time * 8f, 1f);
-            fistRSr.color = Color.Lerp(originalFistColor, new Color(0.3f, 0.7f, 1f), auraBlink);
+            float blinkSpeed = IsBuffExpiring ? 24f : 8f;
+            Color auraColor = IsBuffExpiring ? new Color(0.85f, 0.95f, 1f) : new Color(0.3f, 0.7f, 1f);
+            float auraBlink = Mathf.PingPong(Time.time * blinkSpeed, 1f);
+            fistRSr.color = Color.Lerp(originalFistColor, auraColor, auraBlink);
             return;
         }
 
