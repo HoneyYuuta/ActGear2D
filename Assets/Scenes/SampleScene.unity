@@ -12921,14 +12921,14 @@ MonoBehaviour:
   cannonAdditiveMaterial: {fileID: 2100000, guid: c63dfbc518ec60142962d343756bfb24, type: 2}
   beamLength: 22
   beamHeight: 5
-  beamExtendDuration: 0.05
-  beamWidenDuration: 0.07
+  beamExtendDuration: 0.1
+  beamWidenDuration: 0.2
   cannonChargeDelay: 0.5
-  cannonFireDuration: 1.5
-  cannonRecoveryDuration: 0.25
-  cannonHitCount: 5
+  cannonFireDuration: 1.8
+  cannonRecoveryDuration: 0.8
+  cannonHitCount: 8
   cannonDamagePerHit: 2
-  cannonShakeAmplitude: 3
+  cannonShakeAmplitude: 10
   cannonFirePoint: {fileID: 1563565257}
   subActionDuration: 0.35
 --- !u!1 &1446363307
