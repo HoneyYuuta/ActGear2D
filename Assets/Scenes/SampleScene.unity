@@ -402,7 +402,7 @@ Transform:
   m_GameObject: {fileID: 48454952}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: -0, z: 0.9063079, w: -0.42261827}
-  m_LocalPosition: {x: 0.5, y: 0, z: 0}
+  m_LocalPosition: {x: 0.5, y: 0.4, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -483,15 +483,15 @@ MonoBehaviour:
   hitbox: {fileID: 48454957}
   slash1:
     damage: 1
-    actionDuration: 0.2
+    actionDuration: 0.367
     lockMovement: 1
   slash2:
     damage: 1
-    actionDuration: 0.2
+    actionDuration: 0.417
     lockMovement: 1
   slash3:
     damage: 2
-    actionDuration: 0.35
+    actionDuration: 0.583
     lockMovement: 1
   semiCharge:
     damage: 2
@@ -505,6 +505,7 @@ MonoBehaviour:
     damage: 6
     actionDuration: 0.6
     lockMovement: 1
+  mirageSlashAnimName: Sword_MirageSlash
   mirageSlashDamage: 3
   mirageSlashDuration: 0.25
   semiChargeTime: 0.4
@@ -514,7 +515,7 @@ MonoBehaviour:
   stepForwardForce: 0.15
   airSpinAnimName: Sword_AirSpin
   airSpinDamage: 2
-  airSpinDuration: 0.35
+  airSpinDuration: 0.38
   airSpinScaleMultiplier: 1.9
 --- !u!95 &48454956
 Animator:
@@ -591,11 +592,12 @@ EdgeCollider2D:
   m_EdgeRadius: 0
   m_Points:
   - {x: -0.056068875, y: 0.029140439}
-  - {x: 0.027053101, y: -0.059250005}
+  - {x: 0.23526514, y: 0.32974365}
+  - {x: 0.32435504, y: 0.24654427}
   - {x: -0.14306875, y: -0.23307645}
-  - {x: -0.48979926, y: -0.5622735}
-  - {x: -0.59864575, y: -0.59647584}
-  - {x: -0.5711971, y: -0.50725055}
+  - {x: -0.18600646, y: -0.26980883}
+  - {x: -0.31964403, y: -0.3248134}
+  - {x: -0.27300858, y: -0.19132465}
   - {x: -0.23933335, y: -0.14877854}
   - {x: -0.055824768, y: 0.029132977}
   m_AdjacentStartPoint: {x: 0, y: 0}
@@ -10369,7 +10371,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!4 &741975854
 Transform:
   m_ObjectHideFlags: 0
@@ -12928,7 +12930,7 @@ MonoBehaviour:
   cannonRecoveryDuration: 0.8
   cannonHitCount: 8
   cannonDamagePerHit: 2
-  cannonShakeAmplitude: 10
+  cannonShakeAmplitude: 0.1
   cannonFirePoint: {fileID: 1563565257}
   subActionDuration: 0.35
 --- !u!1 &1446363307
@@ -13088,7 +13090,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &1533719162
 Transform:
   m_ObjectHideFlags: 0
@@ -13146,7 +13148,7 @@ MonoBehaviour:
     actionDuration: 0.45
     lockMovement: 1
   semiCharge:
-    hand: 1
+    hand: 0
     damage: 2
     actionDuration: 0.25
     lockMovement: 1
@@ -13157,8 +13159,8 @@ MonoBehaviour:
     lockMovement: 1
   strongCharge:
     hand: 1
-    damage: 6
-    actionDuration: 3
+    damage: 10
+    actionDuration: 2
     lockMovement: 1
   semiDiveAnimName: Fighter_Punch2
   semiHopForce: 7.5
@@ -13170,7 +13172,8 @@ MonoBehaviour:
   shockwaveLifeTime: 0.15
   buffShockwaveLifeTime: 0.22
   shockwaveScale: {x: 0.6, y: 0.55, z: 1}
-  strongChargeAnimName: Fighter_Punch2
+  strongChargeAnimName: Fighter_HyperCharge
+  majinkenExplosionDelay: 1.5
   counterDamage: 7
   slowMotionDuration: 1
   counterRushSpeed: 22
@@ -13178,6 +13181,7 @@ MonoBehaviour:
   groundLayer:
     serializedVersion: 2
     m_Bits: 0
+  dashAttackAnimName: Fighter_DashAttack
   dashAttackDamage: 3
   groundStepSpeed: 15
   groundShoryuUp: 16
@@ -14297,6 +14301,8 @@ MonoBehaviour:
   invincibleDuration: 1.5
   damageReduction: 0.5
   knockbackForce: {x: 5, y: 6}
+  damagedSprite: {fileID: 0}
+  damagedSpriteDuration: 0.2
 --- !u!1001 &1995005053
 PrefabInstance:
   m_ObjectHideFlags: 0

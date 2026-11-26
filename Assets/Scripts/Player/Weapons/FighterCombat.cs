@@ -66,6 +66,8 @@ public class FighterCombat : MonoBehaviour
     [Header("つよつよチャージ専用モーション設定")]
     [Tooltip("つよつよチャージ時に再生するアニメーションステート名")]
     [SerializeField] private string strongChargeAnimName = "Fighter_Punch2";
+    [Tooltip("魔神拳で溜めてから爆発が発生するまでの遅延時間（秒）")]
+    [SerializeField] private float majinkenExplosionDelay = 0.15f;
 
     [Header("瞬動カウンター設定")]
     [SerializeField] private int counterDamage = 7;
@@ -75,6 +77,7 @@ public class FighterCombat : MonoBehaviour
     [SerializeField] private LayerMask groundLayer;
 
     [Header("ダッシュ攻撃設定")]
+    [SerializeField] private string dashAttackAnimName = "Fighter_DashAttack";
     [SerializeField] private int dashAttackDamage = 3;
 
     [Header("地上での移動・跳躍力")]
@@ -144,6 +147,7 @@ public class FighterCombat : MonoBehaviour
     private int pendingSemiDamage = 2;
     private bool isWaitingShoryuApexExplosion = false;
     private Tween finisherExplosionTween;
+    private Tween majinkenExplosionTween;
 
     private Transform fistLTransform;
     private Transform fistRTransform;
@@ -191,6 +195,7 @@ public class FighterCombat : MonoBehaviour
     void OnDestroy()
     {
         finisherExplosionTween?.Kill();
+        majinkenExplosionTween?.Kill();
         if (gearManager != null)
         {
             gearManager.OnSubGearChanged -= HandleSubGearChanged;
@@ -201,6 +206,7 @@ public class FighterCombat : MonoBehaviour
     void OnDisable()
     {
         finisherExplosionTween?.Kill();
+        majinkenExplosionTween?.Kill();
         isWaitingShoryuApexExplosion = false;
     }
 
@@ -499,7 +505,18 @@ public class FighterCombat : MonoBehaviour
         CancelAttack(resetCharge: false);
         EndCounterWindow();
 
-        anim.Play("Fighter_Punch2", 0, 0f);
+        if (anim != null)
+        {
+            if (anim.HasState(0, Animator.StringToHash(dashAttackAnimName)))
+            {
+                anim.Play(dashAttackAnimName, 0, 0f);
+            }
+            else
+            {
+                anim.Play("Fighter_Punch2", 0, 0f);
+            }
+        }
+
         ApplyHitboxDamage(PunchHand.Right, dashAttackDamage);
         if (hitboxR != null) hitboxR.SetAttackProperty(AttackProperty.Normal);
         if (IsBuffActive)
@@ -724,22 +741,19 @@ public class FighterCombat : MonoBehaviour
 
                 ApplyHitboxDamage(data.hand, finalDamage);
 
-                Transform punchFist = (data.hand == PunchHand.Right) ? fistRTransform : fistLTransform;
-                if (punchFist == null) punchFist = fistRTransform != null ? fistRTransform : transform;
-
-                if (explosionPrefab != null && punchFist != null)
+                majinkenExplosionTween?.Kill();
+                if (majinkenExplosionDelay <= 0f)
                 {
-                    float dir = mover != null ? mover.FacingDirection : 1f;
-                    Vector3 expPos = punchFist.position + new Vector3(dir * 0.35f, 0f, 0f);
-                    GameObject exp = Instantiate(explosionPrefab, expPos, Quaternion.identity);
-                    if (IsBuffActive)
+                    SpawnMajinkenExplosion(data.hand);
+                }
+                else
+                {
+                    bool useBuffed = IsBuffActive;
+                    majinkenExplosionTween = DOVirtual.DelayedCall(majinkenExplosionDelay, () =>
                     {
-                        var fe = exp.GetComponent<FighterExplosion>();
-                        if (fe != null)
-                        {
-                            fe.SetupCustom(2, 0.08f, true, -1f, AttackProperty.GuardBreak, 1.85f, new Color(0.25f, 0.78f, 1f));
-                        }
-                    }
+                        if (!gameObject.activeInHierarchy) return;
+                        SpawnMajinkenExplosion(data.hand, useBuffed || IsBuffActive);
+                    });
                 }
                 break;
         }
@@ -761,6 +775,28 @@ public class FighterCombat : MonoBehaviour
             hitboxR.SetIgnoreInvincible(true);
             hitboxR.SetCustomInvincibleTime(-1f);
             hitboxR.SetAttackProperty(AttackProperty.GuardBreak);
+        }
+    }
+
+    // 魔神拳の現在の拳先位置に大爆発を生成
+    private void SpawnMajinkenExplosion(PunchHand hand, bool forceBuffed = false)
+    {
+        if (explosionPrefab == null) return;
+
+        Transform punchFist = (hand == PunchHand.Right) ? fistRTransform : fistLTransform;
+        if (punchFist == null) punchFist = fistRTransform != null ? fistRTransform : transform;
+
+        float dir = mover != null ? mover.FacingDirection : 1f;
+        Vector3 expPos = punchFist.position + new Vector3(dir * 0.35f, 0f, 0f);
+        GameObject exp = Instantiate(explosionPrefab, expPos, Quaternion.identity);
+
+        if (forceBuffed || IsBuffActive)
+        {
+            var fe = exp.GetComponent<FighterExplosion>();
+            if (fe != null)
+            {
+                fe.SetupCustom(2, 0.08f, true, -1f, AttackProperty.GuardBreak, 1.85f, new Color(0.25f, 0.78f, 1f));
+            }
         }
     }
 
@@ -977,6 +1013,7 @@ public class FighterCombat : MonoBehaviour
     public void CancelAttack(bool resetCharge = true)
     {
         finisherExplosionTween?.Kill();
+        majinkenExplosionTween?.Kill();
         isWaitingShoryuApexExplosion = false;
         EndCounterWindow();
         ReturnToIdle();

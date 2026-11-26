@@ -33,12 +33,11 @@ public class HyperMegaCannon : MonoBehaviour
     private SpriteRenderer muzzleFlashSr;
     private ParticleSystem beamParticles;
 
-    private CinemachineImpulseSource impulseSource;
+    private CameraShakeExtension cameraShake;
     private float fireTimer = 0f;
     private float hitInterval = 0.3f;
     private float hitTimer = 0f;
     private int remainingHits = 0;
-    private float shakeTimer = 0f;
     private bool isFiring = false;
     private bool isShuttingDown = false;
 
@@ -47,6 +46,7 @@ public class HyperMegaCannon : MonoBehaviour
 
     private static Sprite cachedBeamGradSprite;
     private static Sprite cachedGlowCircleSprite;
+
 
     // 外部（ArmorSubWeapon）からパラメータを受け取って初期化
     public void Setup(
@@ -127,10 +127,13 @@ public class HyperMegaCannon : MonoBehaviour
         remainingHits = totalHitCount;
         hitInterval = fireDuration / totalHitCount;
         hitTimer = 0.03f;
-        shakeTimer = 0f;
 
         BuildBeamVisuals();
-        TriggerShake(1.4f);
+        if (cameraShake != null && shakeAmplitude > 0f)
+        {
+            cameraShake.PlayBurst(shakeAmplitude * 1.4f, 0.18f);
+            cameraShake.SetContinuous(shakeAmplitude);
+        }
     }
 
     // 照射終了またはサブギア切替時の強制停止（細く収束して消滅）
@@ -140,6 +143,11 @@ public class HyperMegaCannon : MonoBehaviour
 
         isFiring = false;
         isShuttingDown = true;
+
+        if (cameraShake != null)
+        {
+            cameraShake.SetContinuous(0f);
+        }
 
         if (beamParticles != null)
         {
@@ -156,6 +164,15 @@ public class HyperMegaCannon : MonoBehaviour
         else
         {
             Destroy(gameObject);
+        }
+    }
+
+    // オブジェクト破棄時にカメラ揺れが残らないよう安全停止
+    void OnDestroy()
+    {
+        if (cameraShake != null)
+        {
+            cameraShake.SetContinuous(0f);
         }
     }
 
@@ -181,14 +198,6 @@ public class HyperMegaCannon : MonoBehaviour
                 remainingHits--;
                 hitTimer = hitInterval;
             }
-        }
-
-        // 照射中の継続画面揺れ
-        shakeTimer -= Time.deltaTime;
-        if (shakeTimer <= 0f)
-        {
-            TriggerShake(1f);
-            shakeTimer = 0.08f;
         }
     }
 
@@ -342,29 +351,10 @@ public class HyperMegaCannon : MonoBehaviour
         }
     }
 
-    // Cinemachine 3.x のカメラ振動コンポーネント（ImpulseSource＆Listener）を自動確保
+    // Cinemachine 3.xのカメラ揺れ拡張を自動確保
     private void SetupCameraShake()
     {
-        var cam = FindAnyObjectByType<CinemachineCamera>();
-        if (cam != null && cam.GetComponent<CinemachineImpulseListener>() == null)
-        {
-            cam.gameObject.AddComponent<CinemachineImpulseListener>();
-        }
-
-        impulseSource = GetComponent<CinemachineImpulseSource>();
-        if (impulseSource == null) impulseSource = gameObject.AddComponent<CinemachineImpulseSource>();
-
-        impulseSource.ImpulseDefinition.ImpulseShape = CinemachineImpulseDefinition.ImpulseShapes.Explosion;
-        impulseSource.ImpulseDefinition.ImpulseType = CinemachineImpulseDefinition.ImpulseTypes.Uniform;
-        impulseSource.ImpulseDefinition.ImpulseDuration = 0.16f;
-    }
-
-    // ランダム方向への短いカメラ振動インパルスを発生
-    private void TriggerShake(float multiplier)
-    {
-        if (impulseSource == null || shakeAmplitude <= 0f) return;
-        Vector3 dir = new Vector3(Random.Range(-1f, 1f), Random.Range(-1f, 1f), 0f).normalized;
-        impulseSource.GenerateImpulse(dir * (shakeAmplitude * multiplier));
+        cameraShake = CameraShakeExtension.EnsureAttached();
     }
 
     // 上下側面が滑らかに溶け先端側が丸く尖るピボット左端(0, 0.5)のビームテクスチャを生成

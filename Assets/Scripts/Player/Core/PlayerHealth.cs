@@ -29,6 +29,10 @@ public class PlayerHealth : MonoBehaviour
     [SerializeField] private float damageReduction = 0.5f;
     [SerializeField] private Vector2 knockbackForce = new Vector2(5f, 6f);
 
+    [Header("被弾やられ画像設定")]
+    [SerializeField] private Sprite damagedSprite;
+    [SerializeField] private float damagedSpriteDuration = 0.2f;
+
     private int currentHp;
     private bool isInvincible = false;
     private Vector3 spawnPosition;
@@ -39,7 +43,10 @@ public class PlayerHealth : MonoBehaviour
     private GearManager gearManager;
     private IPlayerInput playerInput;
     private SpriteRenderer[] allRenderers;
+    private SpriteRenderer bodySr;
+    private Sprite normalSprite;
     private Coroutine invincibilityCoroutine;
+    private Coroutine damagedSpriteCoroutine;
 
     private float justEvadeTimer = 0f;
 
@@ -62,6 +69,8 @@ public class PlayerHealth : MonoBehaviour
         gearManager = GetComponent<GearManager>();
         playerInput = GetComponent<IPlayerInput>();
         allRenderers = GetComponentsInChildren<SpriteRenderer>();
+        bodySr = GetComponent<SpriteRenderer>();
+        if (bodySr != null) normalSprite = bodySr.sprite;
         currentHp = maxHp;
     }
 
@@ -157,6 +166,7 @@ public class PlayerHealth : MonoBehaviour
             float knockDir = (transform.position.x > hitSourcePos.x) ? 1f : -1f;
             Vector2 force = new Vector2(knockDir * knockbackForce.x, knockbackForce.y);
             mover.ApplyKnockback(force, 0.2f);
+            TriggerDamagedSprite();
         }
 
         TriggerInvincible(invincibleDuration);
@@ -293,18 +303,43 @@ public class PlayerHealth : MonoBehaviour
         }
     }
 
+    // ノックバック中のみ一時的にやられ画像へ切り替え
+    private void TriggerDamagedSprite()
+    {
+        if (bodySr == null || damagedSprite == null) return;
+
+        if (damagedSpriteCoroutine != null) StopCoroutine(damagedSpriteCoroutine);
+        damagedSpriteCoroutine = StartCoroutine(DamagedSpriteRoutine());
+    }
+
+    // 指定時間経過後に通常の顔スプライトへ戻すコルーチン
+    private IEnumerator DamagedSpriteRoutine()
+    {
+        bodySr.sprite = damagedSprite;
+        yield return new WaitForSeconds(damagedSpriteDuration);
+        RestoreNormalSprite();
+        damagedSpriteCoroutine = null;
+    }
+
+    // 通常画像への即時復元
+    private void RestoreNormalSprite()
+    {
+        if (bodySr != null && normalSprite != null)
+        {
+            bodySr.sprite = normalSprite;
+        }
+    }
+
     // 死亡演出とリスポーン
     private void Die()
     {
-        OnDied?.Invoke();
-
-        transform.DOScale(Vector3.zero, 0.2f).OnComplete(() =>
+        if (damagedSpriteCoroutine != null)
         {
-            transform.position = spawnPosition;
-            currentHp = maxHp;
-            transform.localScale = Vector3.one;
-            OnHpChanged?.Invoke(currentHp, maxHp);
-            TriggerInvincible(invincibleDuration);
-        });
+            StopCoroutine(damagedSpriteCoroutine);
+            damagedSpriteCoroutine = null;
+        }
+        RestoreNormalSprite();
+
+        OnDied?.Invoke();
     }
 }

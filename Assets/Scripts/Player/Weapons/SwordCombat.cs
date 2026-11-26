@@ -41,6 +41,7 @@ public class SwordCombat : MonoBehaviour
     [SerializeField] private AttackActionData strongCharge = new AttackActionData { damage = 6, actionDuration = 0.55f, lockMovement = true };
 
     [Header("ミラージュ・スラッシュ設定")]
+    [SerializeField] private string mirageSlashAnimName = "Sword_MirageSlash";
     [SerializeField] private int mirageSlashDamage = 3;
     [SerializeField] private float mirageSlashDuration = 0.25f;
 
@@ -196,7 +197,17 @@ public class SwordCombat : MonoBehaviour
         isMirageSlashing = true;
         mirageSlashTimer = mirageSlashDuration;
 
-        if (anim != null) anim.Play("Sword_Slash1", 0, 0f);
+        if (anim != null)
+        {
+            if (anim.HasState(0, Animator.StringToHash(mirageSlashAnimName)))
+            {
+                anim.Play(mirageSlashAnimName, 0, 0f);
+            }
+            else
+            {
+                anim.Play("Sword_Slash1", 0, 0f);
+            }
+        }
 
         if (hitbox != null)
         {

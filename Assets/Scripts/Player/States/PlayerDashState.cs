@@ -331,10 +331,16 @@ public class PlayerDashState : PlayerState
     // タックル終了時のパラメータ初期化
     private void EndTackle()
     {
+        bool wasTackling = isTackling;
         isTackling = false;
         isTackleStartup = false;
         tackleTimer = 0f;
         tackleHitEnemies.Clear();
+
+        if (wasTackling && armorCombat != null)
+        {
+            armorCombat.CancelAttack();
+        }
 
         if (playerHealth != null)
         {

@@ -51,11 +51,25 @@ public class ArmorSubWeapon : SubWeaponBase
     private float cannonTimer = 0f;
     private HyperMegaCannon activeCannon;
 
-    protected override bool CanCharge => recoveryTimer <= 0f && cannonPhase == CannonPhase.None;
+    private SpriteRenderer[] backpackRenderers;
+    private Color[] originalBackpackColors;
 
-    // ギアチェンジイベント登録
+    protected override bool CanCharge => recoveryTimer <= 0f && cannonPhase == CannonPhase.None;
+    protected override Transform ChargeFeedbackTarget => backpackTransform != null ? backpackTransform : transform;
+
+    // ギアチェンジイベント登録および砲台レンダラーのキャッシュ
     protected override void OnInit()
     {
+        if (backpackTransform != null)
+        {
+            backpackRenderers = backpackTransform.GetComponentsInChildren<SpriteRenderer>(true);
+            originalBackpackColors = new Color[backpackRenderers.Length];
+            for (int i = 0; i < backpackRenderers.Length; i++)
+            {
+                originalBackpackColors[i] = backpackRenderers[i].color;
+            }
+        }
+
         if (gearManager != null)
         {
             gearManager.OnGearChanged += HandleMainGearChanged;
@@ -103,6 +117,42 @@ public class ArmorSubWeapon : SubWeaponBase
         if (cannonPhase != CannonPhase.None)
         {
             UpdateCannonPhase();
+        }
+    }
+
+    // チャージ段階に応じた砲台の点滅発光（緑 ➔ 青 ➔ 赤）
+    protected override void OnUpdateGlowColor()
+    {
+        if (backpackRenderers == null) return;
+
+        Color targetColor = currentChargeLevel switch
+        {
+            1 => Color.green,
+            2 => new Color(0.2f, 0.8f, 1f),
+            3 => Color.red,
+            _ => Color.white
+        };
+
+        float blink = Mathf.PingPong(Time.time * 12f, 1f);
+        for (int i = 0; i < backpackRenderers.Length; i++)
+        {
+            if (backpackRenderers[i] == null) continue;
+            backpackRenderers[i].color = (currentChargeLevel > 0)
+                ? Color.Lerp(originalBackpackColors[i], targetColor, blink)
+                : originalBackpackColors[i];
+        }
+    }
+
+    // 砲台カラーの元の色への復元
+    protected override void OnResetCharge()
+    {
+        if (backpackRenderers == null) return;
+
+        for (int i = 0; i < backpackRenderers.Length; i++)
+        {
+            if (backpackRenderers[i] == null) continue;
+            backpackRenderers[i].DOKill();
+            backpackRenderers[i].color = originalBackpackColors[i];
         }
     }
 
@@ -261,7 +311,7 @@ public class ArmorSubWeapon : SubWeaponBase
     {
         if (backpackTransform != null)
         {
-            backpackTransform.DOKill();
+            backpackTransform.DOKill(complete: true);
 
             flakSequence = DOTween.Sequence();
             flakSequence.Append(backpackTransform.DOLocalRotate(new Vector3(0f, 0f, aimUpCannonAngle), rotateUpDuration).SetEase(Ease.OutQuad))
@@ -297,7 +347,7 @@ public class ArmorSubWeapon : SubWeaponBase
     {
         if (backpackTransform != null)
         {
-            backpackTransform.DOKill();
+            backpackTransform.DOKill(complete: true);
             backpackTransform.localRotation = Quaternion.Euler(0f, 0f, defaultCannonAngle);
         }
     }

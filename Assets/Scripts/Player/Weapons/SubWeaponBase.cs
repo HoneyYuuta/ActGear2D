@@ -31,6 +31,7 @@ public abstract class SubWeaponBase : MonoBehaviour
 
     // 子クラスで上書き可能なチャージ受付可否フラグ
     protected virtual bool CanCharge => true;
+    protected virtual Transform ChargeFeedbackTarget => transform;
 
     // 共通参照の取得と子クラス固有初期化
     protected virtual void Awake()
@@ -85,8 +86,12 @@ public abstract class SubWeaponBase : MonoBehaviour
 
         if (currentChargeLevel > prevLevel)
         {
-            transform.DOKill(complete: true);
-            transform.DOPunchScale(Vector3.one * 0.2f, 0.12f, vibrato: 1);
+            Transform target = ChargeFeedbackTarget;
+            if (target != null && target.gameObject.activeInHierarchy)
+            {
+                target.DOKill(complete: true);
+                target.DOPunchScale(target.localScale * 0.2f, 0.12f, vibrato: 1);
+            }
         }
 
         OnUpdateGlowColor();
