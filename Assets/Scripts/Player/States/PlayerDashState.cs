@@ -135,6 +135,13 @@ public class PlayerDashState : PlayerState
             return;
         }
 
+        // ジャスト回避成立・カウンター中はダッシュ状態を即座に抜けてダッシュ攻撃誤爆を防ぐ
+        if (fighterCombat != null && fighterCombat.IsInCounterOrExecuting)
+        {
+            stateMachine.ChangeState(mover.IsGrounded ? (PlayerState)player.GroundedState : player.AirborneState);
+            return;
+        }
+
         if (isTackling)
         {
             tackleTimer -= Time.deltaTime;
@@ -307,6 +314,7 @@ public class PlayerDashState : PlayerState
         if (playerHealth != null)
         {
             playerHealth.IsSuperArmor = true;
+            playerHealth.IsContactDamageImmune = true;
         }
 
         Transform root = mover.transform;
@@ -376,9 +384,10 @@ public class PlayerDashState : PlayerState
             armorCombat.CancelAttack();
         }
 
-        if (playerHealth != null)
+        if (wasTackling && playerHealth != null)
         {
             playerHealth.IsSuperArmor = false;
+            playerHealth.IsContactDamageImmune = false;
         }
 
         mover.transform.localScale = new Vector3(dashDir, 1f, 1f);

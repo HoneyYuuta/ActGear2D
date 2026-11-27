@@ -149,7 +149,8 @@ public class FighterCombat : MonoBehaviour
     private float buffTimer = 0f;
     public bool IsBuffActive => buffTimer > 0f;
     public bool IsBuffExpiring => buffTimer > 0f && buffTimer <= buffExpiringWarningTime;
-    public bool IsAttacking => isAttacking;
+    public bool IsInCounterOrExecuting => isInCounterWindow || isExecutingCounter;
+    public bool IsAttacking => isAttacking || isInCounterWindow || isExecutingCounter;
 
     private enum SemiDivePhase { None, Hopping, Diving, Landing }
     private SemiDivePhase semiDivePhase = SemiDivePhase.None;
@@ -158,6 +159,7 @@ public class FighterCombat : MonoBehaviour
     private enum DashKickPhase { None, Hopping, Kicking }
     private DashKickPhase dashKickPhase = DashKickPhase.None;
     private float dashKickTimer = 0f;
+    private bool isDashKickContactImmune = false;
     private bool isWaitingShoryuApexExplosion = false;
     private Tween finisherExplosionTween;
     private Tween majinkenExplosionTween;
@@ -583,6 +585,9 @@ public class FighterCombat : MonoBehaviour
 
         dashKickPhase = DashKickPhase.Hopping;
         dashKickTimer = dashKickHopDuration;
+
+        isDashKickContactImmune = true;
+        if (playerHealth != null) playerHealth.IsContactDamageImmune = true;
 
         ApplyHitboxDamage(PunchHand.Right, dashAttackDamage);
         if (hitboxR != null)
@@ -1115,6 +1120,12 @@ public class FighterCombat : MonoBehaviour
         {
             mover.EndDiveAttack();
             mover.EndDashKick(mover.IsGrounded);
+        }
+
+        if (isDashKickContactImmune)
+        {
+            isDashKickContactImmune = false;
+            if (playerHealth != null) playerHealth.IsContactDamageImmune = false;
         }
 
         if (isExecutingCounter)
