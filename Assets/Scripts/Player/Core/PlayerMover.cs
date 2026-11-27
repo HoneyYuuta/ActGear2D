@@ -90,6 +90,7 @@ public class PlayerMover : MonoBehaviour
     public bool IsKnockedBack => knockbackTimer > 0f;
     public bool IsDivingAttack { get; private set; }
     public bool IsActionFreezeActive { get; private set; }
+    public bool IsDashKickActive { get; private set; }
 
     // コンポーネント参照の取得と初期化
     void Awake()
@@ -202,6 +203,7 @@ public class PlayerMover : MonoBehaviour
         isShoryukenAscending = false;
         IsDivingAttack = false;
         if (IsActionFreezeActive) StopActionFreeze();
+        if (IsDashKickActive) EndDashKick(IsGrounded);
     }
 
     // 被弾ノックバック初速の付与
@@ -210,6 +212,7 @@ public class PlayerMover : MonoBehaviour
         knockbackTimer = duration;
         IsDivingAttack = false;
         if (IsActionFreezeActive) StopActionFreeze();
+        if (IsDashKickActive) EndDashKick(false);
         rb.linearVelocity = force;
     }
 
@@ -230,10 +233,10 @@ public class PlayerMover : MonoBehaviour
         rb.linearVelocity = new Vector2(FacingDirection * forwardForce, upwardForce);
     }
 
-    // ジャンプボタン離し時の上昇速度カット（ノックバック中・昇竜中・急降下ホップ中は保護）
+    // ジャンプボタン離し時の上昇速度カット（ノックバック中・昇竜中・急降下中・飛び蹴り中は保護）
     public void CutJump()
     {
-        if (isShoryukenAscending || IsInRecovery || IsDivingAttack) return;
+        if (isShoryukenAscending || IsInRecovery || IsDivingAttack || IsDashKickActive) return;
         if (rb.linearVelocity.y > 0)
         {
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, 0f);
@@ -423,5 +426,46 @@ public class PlayerMover : MonoBehaviour
     {
         IsActionFreezeActive = false;
         rb.gravityScale = defaultGravityScale;
+    }
+
+    // 飛び蹴りダッシュ攻撃：ちょいジャンプ（ホップ）開始
+    public void StartDashKickHop(float hopSpeedX, float hopForceY)
+    {
+        recoveryTimer = 0f;
+        dashStepTimer = 0f;
+        IsDashKickActive = true;
+        rb.gravityScale = defaultGravityScale;
+        rb.linearVelocity = new Vector2(FacingDirection * hopSpeedX, hopForceY);
+    }
+
+    // 飛び蹴りホップ中の水平速度維持
+    public void MaintainDashKickHop(float hopSpeedX)
+    {
+        if (!IsDashKickActive) return;
+        rb.linearVelocity = new Vector2(FacingDirection * hopSpeedX, rb.linearVelocity.y);
+    }
+
+    // 飛び蹴り突進：重力ゼロで斜め下前方への超スピードを適用
+    public void SetDashKickVelocity(float speedX, float fallSpeedY)
+    {
+        if (!IsDashKickActive) return;
+        rb.gravityScale = 0f;
+        rb.linearVelocity = new Vector2(FacingDirection * speedX, -Mathf.Abs(fallSpeedY));
+    }
+
+    // 飛び蹴り終了：重力復帰および着地時の滑り停止
+    public void EndDashKick(bool resetHorizontalOnGround)
+    {
+        if (!IsDashKickActive) return;
+        IsDashKickActive = false;
+        rb.gravityScale = defaultGravityScale;
+        if (resetHorizontalOnGround)
+        {
+            rb.linearVelocity = Vector2.zero;
+        }
+        else
+        {
+            rb.linearVelocity = new Vector2(rb.linearVelocity.x * 0.4f, Mathf.Min(rb.linearVelocity.y, 0f));
+        }
     }
 }

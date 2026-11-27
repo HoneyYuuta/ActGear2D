@@ -21,15 +21,21 @@ public abstract class SubWeaponBase : MonoBehaviour
     [SerializeField] protected float fullChargeTime = 0.9f;
     [SerializeField] protected float strongChargeTime = 1.5f;
 
+    [Header("先行入力設定")]
+    [SerializeField] protected float inputBufferWindow = 0.2f;
+
     protected IPlayerInput playerInput;
     protected PlayerMover mover;
     protected GearManager gearManager;
+    protected PlayerController playerController;
 
     protected float chargeTimer = 0f;
     protected int currentChargeLevel = 0;
     protected bool isCharging = false;
+    private float pendingExecutionTimer = 0f;
+    private int pendingChargeLevel = 0;
 
-    // 子クラスで上書き可能なチャージ受付可否フラグ
+    // 子クラスで上書き可能なチャージ受付可否および演出対象
     protected virtual bool CanCharge => true;
     protected virtual Transform ChargeFeedbackTarget => transform;
 
@@ -39,6 +45,7 @@ public abstract class SubWeaponBase : MonoBehaviour
         playerInput = GetComponentInParent<IPlayerInput>();
         mover = GetComponentInParent<PlayerMover>();
         gearManager = GetComponentInParent<GearManager>();
+        playerController = GetComponentInParent<PlayerController>();
 
         OnInit();
     }
@@ -46,18 +53,54 @@ public abstract class SubWeaponBase : MonoBehaviour
     // オブジェクト無効化時の安全なチャージリセット
     protected virtual void OnDisable()
     {
+        pendingExecutionTimer = 0f;
+        pendingChargeLevel = 0;
         ResetCharge();
     }
 
-    // 毎フレームの入力監視とチャージ計測ループ
+    // 毎フレームの入力監視と期限付き先行入力・チャージ計測ループ
     protected virtual void Update()
     {
         PreUpdate();
 
-        if (playerInput == null || !CanCharge) return;
+        if (playerInput == null) return;
+
+        if (pendingExecutionTimer > 0f)
+        {
+            pendingExecutionTimer -= Time.deltaTime;
+            if (pendingExecutionTimer <= 0f)
+            {
+                pendingChargeLevel = 0;
+            }
+        }
+
+        // 自身の硬直中はチャージ不可だが、終了間際の押下は先行入力として記録
+        if (!CanCharge)
+        {
+            if (playerInput.SubAttackPressed)
+            {
+                pendingExecutionTimer = inputBufferWindow;
+                pendingChargeLevel = 0;
+            }
+            return;
+        }
+
+        bool isMainBusy = (playerController != null && playerController.IsMainAttacking);
+
+        // 有効期限内の先行入力があり、かつメイン硬直が明けていれば即発動
+        if (pendingExecutionTimer > 0f && !isMainBusy)
+        {
+            currentChargeLevel = pendingChargeLevel;
+            pendingExecutionTimer = 0f;
+            pendingChargeLevel = 0;
+            ExecuteSubWeapon();
+            ResetCharge();
+            return;
+        }
 
         if (playerInput.SubAttackHeld)
         {
+            pendingExecutionTimer = 0f;
             isCharging = true;
             float chargeMultiplier = (gearManager != null) ? gearManager.ChargeSpeedMultiplier : 1.0f;
             chargeTimer += Time.deltaTime * chargeMultiplier;
@@ -67,8 +110,20 @@ public abstract class SubWeaponBase : MonoBehaviour
         {
             if (isCharging)
             {
-                ExecuteSubWeapon();
-                ResetCharge();
+                if (isMainBusy)
+                {
+                    pendingExecutionTimer = inputBufferWindow;
+                    pendingChargeLevel = currentChargeLevel;
+                    isCharging = false;
+                    chargeTimer = 0f;
+                    currentChargeLevel = 0;
+                    OnResetCharge();
+                }
+                else
+                {
+                    ExecuteSubWeapon();
+                    ResetCharge();
+                }
             }
         }
     }
@@ -101,6 +156,8 @@ public abstract class SubWeaponBase : MonoBehaviour
     protected void ResetCharge()
     {
         isCharging = false;
+        pendingExecutionTimer = 0f;
+        pendingChargeLevel = 0;
         chargeTimer = 0f;
         currentChargeLevel = 0;
         OnResetCharge();

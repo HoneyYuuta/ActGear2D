@@ -102,6 +102,12 @@ public class PlayerDashState : PlayerState
         mover.SetIsDashing(false);
         EndTackle();
 
+        if (mover.IsDashKickActive)
+        {
+            if (fighterCombat != null) fighterCombat.CancelAttack(resetCharge: false);
+            else mover.EndDashKick(mover.IsGrounded);
+        }
+
         if (playerHealth != null)
         {
             playerHealth.IsContactDamageImmune = false;
@@ -121,6 +127,13 @@ public class PlayerDashState : PlayerState
         base.LogicUpdate();
 
         if (!isLaunched) return;
+
+        // 被弾ノックバック発生時はダッシュ・ダッシュ攻撃を中断して空中へ移行
+        if (mover.IsKnockedBack)
+        {
+            stateMachine.ChangeState(player.AirborneState);
+            return;
+        }
 
         if (isTackling)
         {
@@ -144,6 +157,17 @@ public class PlayerDashState : PlayerState
 
         if (hitTimer > 0f) hitTimer -= Time.deltaTime;
 
+        bool isExecutingDashAttack = hasExecutedDashAttack &&
+                                     ((swordCombat != null && swordCombat.IsAttacking) ||
+                                      (fighterCombat != null && fighterCombat.IsAttacking));
+
+        // ダッシュ攻撃の持続中はボタン離し・ジャンプ・時間切れ・反転を無視して出し切る
+        if (isExecutingDashAttack)
+        {
+            if (!IsArmorBalance()) dashTimer -= Time.deltaTime;
+            return;
+        }
+
         if (input.AttackPressed)
         {
             if (playerHealth != null)
@@ -164,11 +188,13 @@ public class PlayerDashState : PlayerState
                         if (swordCombat == null) swordCombat = player.GetComponentInChildren<SwordCombat>();
                         if (playerHealth != null) playerHealth.IsContactDamageImmune = true;
                         if (swordCombat != null) swordCombat.PerformMirageSlash();
+                        return;
                     }
                     else if (gearManager.CurrentMainGear.gearType == GearType.Fighter)
                     {
                         if (fighterCombat == null) fighterCombat = player.GetComponentInChildren<FighterCombat>();
                         if (fighterCombat != null) fighterCombat.PerformFighterDashAttack();
+                        return;
                     }
                     else if (gearManager.CurrentMainGear.gearType == GearType.Armor)
                     {
@@ -197,7 +223,13 @@ public class PlayerDashState : PlayerState
             return;
         }
 
-        if (!input.DashHeld || !mover.IsGrounded)
+        if (!mover.IsGrounded)
+        {
+            stateMachine.ChangeState(player.AirborneState);
+            return;
+        }
+
+        if (!input.DashHeld)
         {
             stateMachine.ChangeState(player.GroundedState);
             return;
@@ -240,6 +272,8 @@ public class PlayerDashState : PlayerState
             }
             return;
         }
+
+        if (mover.IsDashKickActive) return;
 
         if (IsArmorBalance())
         {

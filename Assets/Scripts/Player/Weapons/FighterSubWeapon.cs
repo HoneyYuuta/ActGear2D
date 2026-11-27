@@ -68,30 +68,15 @@ public class FighterSubWeapon : SubWeaponBase
         }
     }
 
-    // 毎フレームの先行入力と硬直ポーズ管理およびバフ発光維持
+    // 毎フレームの硬直ポーズ管理およびバフ発光維持
     protected override void PreUpdate()
     {
-        if (bufferTimer > 0f)
-        {
-            bufferTimer -= Time.deltaTime;
-        }
-
         if (isHoldingPose)
         {
             holdTimer -= Time.deltaTime;
             if (holdTimer <= 0f)
             {
                 ReturnToIdle();
-
-                if (bufferTimer > 0f)
-                {
-                    bufferTimer = 0f;
-                    ExecuteSubWeapon();
-                }
-            }
-            else if (playerInput != null && playerInput.SubAttackPressed)
-            {
-                bufferTimer = inputBufferWindow;
             }
         }
 
@@ -262,7 +247,6 @@ public class FighterSubWeapon : SubWeaponBase
         shootDelayTween?.Kill();
         isHoldingPose = false;
         holdTimer = 0f;
-        bufferTimer = 0f;
         ResetCharge();
         if (mover != null) mover.CancelRecovery();
         if (anim != null && gameObject.activeInHierarchy)

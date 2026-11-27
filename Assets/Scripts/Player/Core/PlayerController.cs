@@ -18,6 +18,9 @@ public class PlayerController : MonoBehaviour
     public SwordCombat Sword { get; private set; }
     public FighterCombat Fighter { get; private set; }
     public ArmorCombat Armor { get; private set; }
+    public BalanceSubWeapon BalanceSub { get; private set; }
+    public FighterSubWeapon FighterSub { get; private set; }
+    public ArmorSubWeapon ArmorSub { get; private set; }
 
     public PlayerStateMachine StateMachine { get; private set; }
     public PlayerGroundedState GroundedState { get; private set; }
@@ -28,11 +31,19 @@ public class PlayerController : MonoBehaviour
     public PlayerAirDashState AirDashState { get; private set; }
     public PlayerAirBoostState AirBoostState { get; private set; }
 
-    // いずれかのメイン武器が現在攻撃・射撃中かどうかを返す高速プロパティ
-    public bool IsAttacking =>
+    // メイン武器のいずれかが攻撃中・後隙中か
+    public bool IsMainAttacking =>
         (Sword != null && Sword.gameObject.activeInHierarchy && Sword.IsAttacking) ||
         (Fighter != null && Fighter.gameObject.activeInHierarchy && Fighter.IsAttacking) ||
-        (Armor != null && Armor.gameObject.activeInHierarchy && Armor.IsFiring);
+        (Armor != null && Armor.gameObject.activeInHierarchy && Armor.IsBusy);
+
+    // サブ武器のいずれかが攻撃中・後隙中か
+    public bool IsSubAttacking =>
+        (FighterSub != null && FighterSub.gameObject.activeInHierarchy && FighterSub.IsAttacking) ||
+        (ArmorSub != null && ArmorSub.gameObject.activeInHierarchy && ArmorSub.IsAttacking);
+
+    // いずれかのメイン・サブ武器が現在攻撃中かどうか
+    public bool IsAttacking => IsMainAttacking || IsSubAttacking;
 
     // 残像エフェクト発生条件の判定
     public bool ShouldEmitTrail =>
@@ -50,6 +61,9 @@ public class PlayerController : MonoBehaviour
         Sword = GetComponentInChildren<SwordCombat>(true);
         Fighter = GetComponentInChildren<FighterCombat>(true);
         Armor = GetComponentInChildren<ArmorCombat>(true);
+        BalanceSub = GetComponentInChildren<BalanceSubWeapon>(true);
+        FighterSub = GetComponentInChildren<FighterSubWeapon>(true);
+        ArmorSub = GetComponentInChildren<ArmorSubWeapon>(true);
 
         StateMachine = new PlayerStateMachine();
         GroundedState = new PlayerGroundedState(this, StateMachine, mover, playerInput);

@@ -507,12 +507,13 @@ MonoBehaviour:
     lockMovement: 1
   mirageSlashAnimName: Sword_MirageSlash
   mirageSlashDamage: 3
-  mirageSlashDuration: 0.25
+  mirageSlashDuration: 0.5
   semiChargeTime: 0.4
   fullChargeTime: 1.3
   strongChargeTime: 2.5
   groundWavePrefab: {fileID: 3145520255044558523, guid: c4844d077f9bb884ab1b94ac0d180cc8, type: 3}
   stepForwardForce: 0.15
+  inputBufferWindow: 0.2
   airSpinAnimName: Sword_AirSpin
   airSpinDamage: 2
   airSpinDuration: 0.38
@@ -10371,7 +10372,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &741975854
 Transform:
   m_ObjectHideFlags: 0
@@ -11607,7 +11608,7 @@ CircleCollider2D:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 985365200}
-  m_Enabled: 0
+  m_Enabled: 1
   serializedVersion: 3
   m_Density: 1
   m_Material: {fileID: 0}
@@ -12635,7 +12636,7 @@ CircleCollider2D:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1314802157}
-  m_Enabled: 0
+  m_Enabled: 1
   serializedVersion: 3
   m_Density: 1
   m_Material: {fileID: 0}
@@ -12912,6 +12913,7 @@ MonoBehaviour:
   semiChargeTime: 0.4
   fullChargeTime: 1.3
   strongChargeTime: 2.5
+  inputBufferWindow: 0.2
   backpackTransform: {fileID: 697195420}
   defaultCannonAngle: -20
   aimUpCannonAngle: 70
@@ -13090,7 +13092,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!4 &1533719162
 Transform:
   m_ObjectHideFlags: 0
@@ -13183,6 +13185,12 @@ MonoBehaviour:
     m_Bits: 0
   dashAttackAnimName: Fighter_DashAttack
   dashAttackDamage: 3
+  dashKickHopSpeedX: 6
+  dashKickHopForceY: 13
+  dashKickHopDuration: 0.25
+  dashKickSpeedX: 30
+  dashKickFallSpeedY: 5
+  dashKickMaxDuration: 0.3
   groundStepSpeed: 15
   groundShoryuUp: 16
   groundShoryuForward: 4
@@ -13197,6 +13205,7 @@ MonoBehaviour:
   finisherExplosionDelay: 0.18
   buffExpiringWarningTime: 2
   stepForwardForce: 0.12
+  inputBufferWindow: 0.2
   buffFlameL: {fileID: 138250307}
   buffFlameR: {fileID: 1995005055}
   airBlowAnimName: Fighter_AirBlow
@@ -13239,6 +13248,7 @@ MonoBehaviour:
   semiChargeTime: 0.4
   fullChargeTime: 1.3
   strongChargeTime: 2.5
+  inputBufferWindow: 0.2
   subAttackAnimName: Fighter_SubAttack
   actionDuration: 0.5
   kiBulletPrefab: {fileID: 6112397686315181756, guid: c59e87a9d7554304b9c79283b9bdb9cd, type: 3}
@@ -13541,6 +13551,7 @@ MonoBehaviour:
   semiChargeTime: 0.4
   fullChargeTime: 1.3
   strongChargeTime: 2.5
+  inputBufferWindow: 0.2
   chargeBulletPrefab: {fileID: 6112397686315181756, guid: ef8c9eafb2e538a4c9414dddddf42ba4, type: 3}
   firePoint: {fileID: 1579951162}
   maxBulletsOnScreen: 3

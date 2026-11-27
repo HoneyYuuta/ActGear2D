@@ -64,6 +64,7 @@ public class ArmorCombat : MonoBehaviour
     private IPlayerInput playerInput;
     private GearManager gearManager;
     private PlayerMover mover;
+    private PlayerController playerController;
 
     private float fireTimer = 0f;
     private float readyTimer = 0f;
@@ -72,9 +73,9 @@ public class ArmorCombat : MonoBehaviour
     private bool isReadying = false;
     private bool isFiring = false;
     private float currentAimAngle = 0f;
-    // この1行を追加してください（射撃中・構え中フラグの外部公開）
+
     public bool IsFiring => isFiring || isReadying;
-    // 連続射撃タイマーとミサイル周期タイマー
+    public bool IsBusy => isFiring || isReadying || recoveryTimer > 0f;
     private float continuousFireDuration = 0f;
     private float missileTimer = 0f;
 
@@ -84,6 +85,7 @@ public class ArmorCombat : MonoBehaviour
         playerInput = GetComponentInParent<IPlayerInput>();
         gearManager = GetComponentInParent<GearManager>();
         mover = GetComponentInParent<PlayerMover>();
+        playerController = GetComponentInParent<PlayerController>();
 
         if (gunAnim == null) gunAnim = GetComponentInChildren<Animator>();
 
@@ -177,11 +179,16 @@ public class ArmorCombat : MonoBehaviour
 
         bool isWantsToShoot = (playerInput.AttackHeld || inputBufferTimer > 0f) && recoveryTimer <= 0f;
 
+        bool isSubBusy = (playerController != null && playerController.IsSubAttacking);
+
         if (isWantsToShoot)
         {
             if (!isFiring && !isReadying)
             {
-                StartReadying();
+                if (!isSubBusy)
+                {
+                    StartReadying();
+                }
             }
             else if (isFiring)
             {

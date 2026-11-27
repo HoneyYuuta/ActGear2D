@@ -76,9 +76,15 @@ public class FighterCombat : MonoBehaviour
     [SerializeField] private float counterAttackDistance = 1.0f;
     [SerializeField] private LayerMask groundLayer;
 
-    [Header("ダッシュ攻撃設定")]
+    [Header("ダッシュ攻撃：飛び蹴り設定")]
     [SerializeField] private string dashAttackAnimName = "Fighter_DashAttack";
     [SerializeField] private int dashAttackDamage = 3;
+    [SerializeField] private float dashKickHopSpeedX = 8f;
+    [SerializeField] private float dashKickHopForceY = 7.5f;
+    [SerializeField] private float dashKickHopDuration = 0.09f;
+    [SerializeField] private float dashKickSpeedX = 22f;
+    [SerializeField] private float dashKickFallSpeedY = 3.2f;
+    [SerializeField] private float dashKickMaxDuration = 0.22f;
 
     [Header("地上での移動・跳躍力")]
     [SerializeField] private float groundStepSpeed = 16f;
@@ -105,6 +111,7 @@ public class FighterCombat : MonoBehaviour
 
     [Header("演出設定")]
     [SerializeField] private float stepForwardForce = 0.12f;
+    [SerializeField] private float inputBufferWindow = 0.2f;
 
     [Header("闘気覚醒：手元の炎エフェクト")]
     [SerializeField] private ParticleSystem buffFlameL;
@@ -120,6 +127,7 @@ public class FighterCombat : MonoBehaviour
     private GearManager gearManager;
     private PlayerMover mover;
     private PlayerHealth playerHealth;
+    private PlayerController playerController;
 
     private int comboStep = 0;
     private float actionTimer = 0f;
@@ -130,6 +138,8 @@ public class FighterCombat : MonoBehaviour
     private float chargeTimer = 0f;
     private int currentChargeLevel = 0;
     private bool isCharging = false;
+    private float pendingReleaseTimer = 0f;
+    private int pendingChargeLevel = 0;
 
     private bool isInCounterWindow = false;
     private float counterTimer = 0f;
@@ -145,6 +155,9 @@ public class FighterCombat : MonoBehaviour
     private SemiDivePhase semiDivePhase = SemiDivePhase.None;
     private float semiDiveTimer = 0f;
     private int pendingSemiDamage = 2;
+    private enum DashKickPhase { None, Hopping, Kicking }
+    private DashKickPhase dashKickPhase = DashKickPhase.None;
+    private float dashKickTimer = 0f;
     private bool isWaitingShoryuApexExplosion = false;
     private Tween finisherExplosionTween;
     private Tween majinkenExplosionTween;
@@ -164,6 +177,7 @@ public class FighterCombat : MonoBehaviour
         gearManager = GetComponentInParent<GearManager>();
         mover = GetComponentInParent<PlayerMover>();
         playerHealth = GetComponentInParent<PlayerHealth>();
+        playerController = GetComponentInParent<PlayerController>();
 
         if (groundLayer == 0) groundLayer = LayerMask.GetMask("Ground");
 
@@ -202,12 +216,14 @@ public class FighterCombat : MonoBehaviour
         }
     }
 
-    // 無効化時に予約された爆発や昇竜監視を停止
+    // 無効化時に予約された爆発・昇竜監視・先行解放タイマー・飛び蹴りを停止
     void OnDisable()
     {
         finisherExplosionTween?.Kill();
         majinkenExplosionTween?.Kill();
         isWaitingShoryuApexExplosion = false;
+        pendingReleaseTimer = 0f;
+        dashKickPhase = DashKickPhase.None;
     }
 
     // サブギアがアーマー以外へ切り替わったら闘気纏いバフを即座に強制終了
@@ -296,12 +312,18 @@ public class FighterCombat : MonoBehaviour
                 return;
             }
 
+            if (dashKickPhase != DashKickPhase.None)
+            {
+                UpdateDashKickPhase();
+                return;
+            }
+
             actionTimer += Time.deltaTime;
 
             bool isAirSpecial = mover != null && !mover.IsGrounded && IsSubBalance();
 
-            // 地上通常コンボの先行入力派生（※空中専用技の動作中は絶対に地上コンボへ化けないようブロック）
-            if (!isAirSpecial && actionTimer >= 0.08f && hasBufferedNextAttack && comboStep > 0 && comboStep < 5)
+            // 地上通常コンボ（1〜4段目のみ）の先行入力派生
+            if (!isAirSpecial && actionTimer >= 0.08f && hasBufferedNextAttack && comboStep >= 1 && comboStep < 5)
             {
                 hasBufferedNextAttack = false;
                 PerformNextComboStep();
@@ -325,9 +347,41 @@ public class FighterCombat : MonoBehaviour
 
         if (playerInput == null) return;
 
-        // チャージ入力処理（ダッシュ中もチャージ加算を継続）
+        if (pendingReleaseTimer > 0f)
+        {
+            pendingReleaseTimer -= Time.deltaTime;
+            if (pendingReleaseTimer <= 0f)
+            {
+                pendingChargeLevel = 0;
+            }
+        }
+
+        bool isSubBusy = (playerController != null && playerController.IsSubAttacking);
+        bool isSelfBusy = isAttacking || semiDivePhase != SemiDivePhase.None || dashKickPhase != DashKickPhase.None;
+
+        // 有効期限内の先行入力を硬直明けに実行
+        if (pendingReleaseTimer > 0f && !isSelfBusy && !isSubBusy)
+        {
+            int levelToRun = pendingChargeLevel;
+            pendingReleaseTimer = 0f;
+            pendingChargeLevel = 0;
+
+            if (levelToRun > 0)
+            {
+                ReleaseChargeAttack(levelToRun);
+            }
+            else if (mover == null || !mover.IsDashing)
+            {
+                HandleNormalAttackInput();
+            }
+            ResetCharge();
+            return;
+        }
+
+        // チャージ入力処理（硬直中・ダッシュ中もチャージ加算を継続）
         if (playerInput.AttackHeld)
         {
+            pendingReleaseTimer = 0f;
             isCharging = true;
             float chargeMultiplier = (gearManager != null) ? gearManager.ChargeSpeedMultiplier : 1.0f;
             chargeTimer += Time.deltaTime * chargeMultiplier;
@@ -337,20 +391,37 @@ public class FighterCombat : MonoBehaviour
         {
             if (isCharging)
             {
-                if (currentChargeLevel > 0)
+                bool isAirBlowActive = isAttacking && mover != null && !mover.IsGrounded && IsSubBalance();
+                bool canChainNormal = (currentChargeLevel == 0) && !isSubBusy &&
+                                      semiDivePhase == SemiDivePhase.None && dashKickPhase == DashKickPhase.None &&
+                                      (isAirBlowActive || (isAttacking && comboStep >= 1 && comboStep < 5));
+
+                if (canChainNormal)
                 {
-                    ReleaseChargeAttack();
+                    if (mover == null || !mover.IsDashing) HandleNormalAttackInput();
+                    ResetCharge();
+                }
+                else if (isSelfBusy || isSubBusy)
+                {
+                    pendingReleaseTimer = inputBufferWindow;
+                    pendingChargeLevel = currentChargeLevel;
+                    isCharging = false;
+                    chargeTimer = 0f;
+                    currentChargeLevel = 0;
+                    UpdateGlowColor();
                 }
                 else
                 {
-                    // ダッシュ中でなければ通常攻撃を実行
-                    if (mover == null || !mover.IsDashing)
+                    if (currentChargeLevel > 0)
+                    {
+                        ReleaseChargeAttack();
+                    }
+                    else if (mover == null || !mover.IsDashing)
                     {
                         HandleNormalAttackInput();
                     }
+                    ResetCharge();
                 }
-
-                ResetCharge();
             }
         }
     }
@@ -499,31 +570,87 @@ public class FighterCombat : MonoBehaviour
         }
     }
 
-    // ダッシュ攻撃の実行
+    // ダッシュ攻撃（飛び蹴り）の開始：まずちょんとホップ上昇
     public void PerformFighterDashAttack()
     {
         CancelAttack(resetCharge: false);
         EndCounterWindow();
 
-        if (anim != null)
-        {
-            if (anim.HasState(0, Animator.StringToHash(dashAttackAnimName)))
-            {
-                anim.Play(dashAttackAnimName, 0, 0f);
-            }
-            else
-            {
-                anim.Play("Fighter_Punch2", 0, 0f);
-            }
-        }
+        isAttacking = true;
+        comboStep = 0;
+        hasBufferedNextAttack = false;
+        currentActionDuration = 999f;
+
+        dashKickPhase = DashKickPhase.Hopping;
+        dashKickTimer = dashKickHopDuration;
 
         ApplyHitboxDamage(PunchHand.Right, dashAttackDamage);
-        if (hitboxR != null) hitboxR.SetAttackProperty(AttackProperty.Normal);
-        if (IsBuffActive)
+        if (hitboxR != null)
         {
-            SpawnBuffExplosion(PunchHand.Right, isFinisher: false, scaleMultiplier: 1.15f);
+            hitboxR.SetAttackProperty(AttackProperty.Normal);
+            hitboxR.SetIgnoreInvincible(false);
+            hitboxR.SetCustomInvincibleTime(-1f);
         }
-        StartHoldingPose(0.2f, false);
+
+        if (mover != null)
+        {
+            mover.StartDashKickHop(dashKickHopSpeedX, dashKickHopForceY);
+        }
+    }
+
+    // 飛び蹴りのホップ ➔ 斜め下キック突進 ➔ 着地/時間終了の制御
+    private void UpdateDashKickPhase()
+    {
+        dashKickTimer -= Time.deltaTime;
+
+        switch (dashKickPhase)
+        {
+            case DashKickPhase.Hopping:
+                if (mover != null) mover.MaintainDashKickHop(dashKickHopSpeedX);
+
+                if (dashKickTimer <= 0f)
+                {
+                    dashKickPhase = DashKickPhase.Kicking;
+                    dashKickTimer = dashKickMaxDuration;
+
+                    if (anim != null)
+                    {
+                        if (anim.HasState(0, Animator.StringToHash(dashAttackAnimName)))
+                        {
+                            anim.Play(dashAttackAnimName, 0, 0f);
+                        }
+                        else
+                        {
+                            anim.Play("Fighter_Punch2", 0, 0f);
+                        }
+                    }
+
+                    if (hitboxR != null) hitboxR.Activate();
+                    if (mover != null) mover.SetDashKickVelocity(dashKickSpeedX, dashKickFallSpeedY);
+
+                    if (IsBuffActive)
+                    {
+                        SpawnBuffExplosion(PunchHand.Right, isFinisher: false, scaleMultiplier: 1.25f);
+                    }
+                }
+                break;
+
+            case DashKickPhase.Kicking:
+                if (mover != null)
+                {
+                    mover.SetDashKickVelocity(dashKickSpeedX, dashKickFallSpeedY);
+                    if (mover.IsGrounded || dashKickTimer <= 0f)
+                    {
+                        mover.EndDashKick(mover.IsGrounded);
+                        ReturnToIdle();
+                    }
+                }
+                else if (dashKickTimer <= 0f)
+                {
+                    ReturnToIdle();
+                }
+                break;
+        }
     }
 
     // 通常攻撃の入力判定（空中で攻撃中なら連打キャンセルせず先行入力として予約）
@@ -552,7 +679,7 @@ public class FighterCombat : MonoBehaviour
         }
         else
         {
-            if (comboStep < 5)
+            if (comboStep >= 1 && comboStep < 5)
             {
                 hasBufferedNextAttack = true;
 
@@ -686,13 +813,14 @@ public class FighterCombat : MonoBehaviour
     }
 
     // チャージ攻撃の解放
-    private void ReleaseChargeAttack()
+    private void ReleaseChargeAttack(int levelOverride = -1)
     {
+        int useLevel = (levelOverride >= 0) ? levelOverride : currentChargeLevel;
         comboStep = 0;
         hasBufferedNextAttack = false;
         bool isGrounded = mover != null && mover.IsGrounded;
 
-        FighterActionData data = currentChargeLevel switch
+        FighterActionData data = useLevel switch
         {
             1 => semiCharge,
             2 => fullCharge,
@@ -706,7 +834,7 @@ public class FighterCombat : MonoBehaviour
 
         int finalDamage = data.damage;
 
-        switch (currentChargeLevel)
+        switch (useLevel)
         {
             case 1:
                 StartSemiDiveAttack(finalDamage);
@@ -981,7 +1109,13 @@ public class FighterCombat : MonoBehaviour
         hasBufferedNextAttack = false;
         semiDivePhase = SemiDivePhase.None;
         semiDiveTimer = 0f;
-        if (mover != null) mover.EndDiveAttack();
+        dashKickPhase = DashKickPhase.None;
+        dashKickTimer = 0f;
+        if (mover != null)
+        {
+            mover.EndDiveAttack();
+            mover.EndDashKick(mover.IsGrounded);
+        }
 
         if (isExecutingCounter)
         {
@@ -998,12 +1132,14 @@ public class FighterCombat : MonoBehaviour
             hitboxL.SetIgnoreInvincible(false);
             hitboxL.SetCustomInvincibleTime(-1f);
             hitboxL.SetAttackProperty(AttackProperty.Normal);
+            hitboxL.Deactivate();
         }
         if (hitboxR != null)
         {
             hitboxR.SetIgnoreInvincible(false);
             hitboxR.SetCustomInvincibleTime(-1f);
             hitboxR.SetAttackProperty(AttackProperty.Normal);
+            hitboxR.Deactivate();
         }
 
         ForceResetToIdle();
@@ -1015,10 +1151,10 @@ public class FighterCombat : MonoBehaviour
         finisherExplosionTween?.Kill();
         majinkenExplosionTween?.Kill();
         isWaitingShoryuApexExplosion = false;
+        pendingReleaseTimer = 0f;
+        dashKickPhase = DashKickPhase.None;
         EndCounterWindow();
         ReturnToIdle();
-        if (resetCharge) ResetCharge();
-        if (mover != null) mover.CancelRecovery();
     }
 
     public void CancelAttack() => CancelAttack(true);

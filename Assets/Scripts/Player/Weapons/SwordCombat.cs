@@ -53,6 +53,7 @@ public class SwordCombat : MonoBehaviour
 
     [Header("演出設定")]
     [SerializeField] private float stepForwardForce = 0.15f;
+    [SerializeField] private float inputBufferWindow = 0.2f;
 
     [Header("サブバランス専用：空中回転斬り設定")]
     [SerializeField] private string airSpinAnimName = "Sword_AirSpin";
@@ -66,6 +67,7 @@ public class SwordCombat : MonoBehaviour
     private IPlayerInput playerInput;
     private GearManager gearManager;
     private PlayerMover mover;
+    private PlayerController playerController;
     private SpriteRenderer swordSr;
     private Color originalSwordColor = Color.white;
 
@@ -82,6 +84,9 @@ public class SwordCombat : MonoBehaviour
     private float chargeTimer = 0f;
     private int currentChargeLevel = 0;
     private bool isCharging = false;
+    private float pendingReleaseTimer = 0f;
+    private int pendingChargeLevel = 0;
+    private bool hasPendingRelease = false;
     private Vector3 originalHitboxScale = Vector3.one;
 
     // コンポーネント参照の取得と初期化
@@ -91,6 +96,7 @@ public class SwordCombat : MonoBehaviour
         playerInput = GetComponentInParent<IPlayerInput>();
         gearManager = GetComponentInParent<GearManager>();
         mover = GetComponentInParent<PlayerMover>();
+        playerController = GetComponentInParent<PlayerController>();
 
         if (hitbox == null) hitbox = GetComponentInChildren<AttackHitbox>();
         if (hitbox != null)
@@ -108,13 +114,13 @@ public class SwordCombat : MonoBehaviour
         }
     }
 
-    // オブジェクト無効化時にチャージをリセット
+    // オブジェクト無効化時にチャージと予約タイマーをリセット
     void OnDisable()
     {
+        pendingReleaseTimer = 0f;
         ResetCharge();
     }
-
-    // 更新ループ（ダッシュ中のチャージ維持対応）
+    // 更新ループ（ダッシュ中のチャージ維持および硬直明け発動待ち対応）
     void Update()
     {
         // ミラージュスラッシュの持続タイマー処理
@@ -134,8 +140,8 @@ public class SwordCombat : MonoBehaviour
 
             bool isAirSpecial = mover != null && !mover.IsGrounded && IsSubBalance();
 
-            // 地上通常コンボの先行入力派生（※空中専用技の動作中は絶対に地上コンボへ化けないようブロック）
-            if (!isAirSpecial && actionTimer >= 0.1f && hasBufferedNextAttack && comboStep > 0 && comboStep < 3)
+            // 地上通常コンボ（1〜2段目のみ）の先行入力派生
+            if (!isAirSpecial && actionTimer >= 0.1f && hasBufferedNextAttack && comboStep >= 1 && comboStep < 3)
             {
                 hasBufferedNextAttack = false;
                 PerformNextComboStep();
@@ -159,9 +165,41 @@ public class SwordCombat : MonoBehaviour
 
         if (playerInput == null) return;
 
-        // チャージ入力処理（ダッシュ中もチャージ加算を継続）
+        if (pendingReleaseTimer > 0f)
+        {
+            pendingReleaseTimer -= Time.deltaTime;
+            if (pendingReleaseTimer <= 0f)
+            {
+                pendingChargeLevel = 0;
+            }
+        }
+
+        bool isSubBusy = (playerController != null && playerController.IsSubAttacking);
+        bool isSelfBusy = IsAttacking;
+
+        // 有効期限内の先行入力を硬直明けに実行
+        if (pendingReleaseTimer > 0f && !isSelfBusy && !isSubBusy)
+        {
+            int levelToRun = pendingChargeLevel;
+            pendingReleaseTimer = 0f;
+            pendingChargeLevel = 0;
+
+            if (levelToRun > 0)
+            {
+                ReleaseChargeAttack(levelToRun);
+            }
+            else if (mover == null || !mover.IsDashing)
+            {
+                HandleNormalAttackInput();
+            }
+            ResetCharge();
+            return;
+        }
+
+        // チャージ入力処理（硬直中もチャージ加算は継続）
         if (playerInput.AttackHeld)
         {
+            pendingReleaseTimer = 0f;
             isCharging = true;
             float chargeMultiplier = (gearManager != null) ? gearManager.ChargeSpeedMultiplier : 1.0f;
             chargeTimer += Time.deltaTime * chargeMultiplier;
@@ -171,20 +209,36 @@ public class SwordCombat : MonoBehaviour
         {
             if (isCharging)
             {
-                if (currentChargeLevel > 0)
+                bool isAirSpinActive = isAttacking && mover != null && !mover.IsGrounded && IsSubBalance();
+                bool canChainNormal = (currentChargeLevel == 0) && !isSubBusy && !isMirageSlashing &&
+                                      (isAirSpinActive || (isAttacking && comboStep >= 1 && comboStep < 3));
+
+                if (canChainNormal)
                 {
-                    ReleaseChargeAttack();
+                    if (mover == null || !mover.IsDashing) HandleNormalAttackInput();
+                    ResetCharge();
+                }
+                else if (isSelfBusy || isSubBusy)
+                {
+                    pendingReleaseTimer = inputBufferWindow;
+                    pendingChargeLevel = currentChargeLevel;
+                    isCharging = false;
+                    chargeTimer = 0f;
+                    currentChargeLevel = 0;
+                    UpdateGlowColor();
                 }
                 else
                 {
-                    // ダッシュ中でなければ通常攻撃を実行
-                    if (mover == null || !mover.IsDashing)
+                    if (currentChargeLevel > 0)
+                    {
+                        ReleaseChargeAttack();
+                    }
+                    else if (mover == null || !mover.IsDashing)
                     {
                         HandleNormalAttackInput();
                     }
+                    ResetCharge();
                 }
-
-                ResetCharge();
             }
         }
     }
@@ -261,7 +315,7 @@ public class SwordCombat : MonoBehaviour
         }
         else
         {
-            if (comboStep < 3)
+            if (comboStep >= 1 && comboStep < 3)
             {
                 hasBufferedNextAttack = true;
 
@@ -370,13 +424,14 @@ public class SwordCombat : MonoBehaviour
     }
 
     // チャージ攻撃の解放
-    private void ReleaseChargeAttack()
+    private void ReleaseChargeAttack(int levelOverride = -1)
     {
+        int useLevel = (levelOverride >= 0) ? levelOverride : currentChargeLevel;
         comboStep = 0;
         hasBufferedNextAttack = false;
         float dir = mover != null ? mover.FacingDirection : 1f;
 
-        AttackActionData data = currentChargeLevel switch
+        AttackActionData data = useLevel switch
         {
             1 => semiCharge,
             2 => fullCharge,
@@ -390,7 +445,7 @@ public class SwordCombat : MonoBehaviour
 
         Vector3 scale = originalHitboxScale;
 
-        switch (currentChargeLevel)
+        switch (useLevel)
         {
             case 1:
                 anim.Play("Sword_Slash2", 0, 0f);
@@ -466,6 +521,7 @@ public class SwordCombat : MonoBehaviour
     // 攻撃の中断（チャージ保持を指定可能）
     public void CancelAttack(bool resetCharge = true)
     {
+        pendingReleaseTimer = 0f;
         FinishMirageSlash();
         ReturnToIdle();
         if (resetCharge) ResetCharge();

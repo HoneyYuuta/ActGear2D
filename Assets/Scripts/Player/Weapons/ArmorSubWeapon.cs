@@ -54,6 +54,7 @@ public class ArmorSubWeapon : SubWeaponBase
     private SpriteRenderer[] backpackRenderers;
     private Color[] originalBackpackColors;
 
+    public bool IsAttacking => recoveryTimer > 0f || cannonPhase != CannonPhase.None;
     protected override bool CanCharge => recoveryTimer <= 0f && cannonPhase == CannonPhase.None;
     protected override Transform ChargeFeedbackTarget => backpackTransform != null ? backpackTransform : transform;
 
