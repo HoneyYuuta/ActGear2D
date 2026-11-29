@@ -62,6 +62,7 @@ public class PlayerMover : MonoBehaviour
     private float recoveryTimer;
     private float knockbackTimer;
     private bool isShoryukenAscending = false;
+    private bool isShoryukenHorizontalLocked = false;
     private float dashStepTimer = 0f;
     private float dashStepCurrentSpeed = 0f;
 
@@ -91,6 +92,8 @@ public class PlayerMover : MonoBehaviour
     public bool IsDivingAttack { get; private set; }
     public bool IsActionFreezeActive { get; private set; }
     public bool IsDashKickActive { get; private set; }
+    public bool IsShoryukenAscending => isShoryukenAscending;
+    public bool IsShoryukenHorizontalLocked => isShoryukenHorizontalLocked;
 
     // コンポーネント参照の取得と初期化
     void Awake()
@@ -131,6 +134,7 @@ public class PlayerMover : MonoBehaviour
         if (isShoryukenAscending && rb.linearVelocity.y <= 0f)
         {
             isShoryukenAscending = false;
+            isShoryukenHorizontalLocked = false;
         }
     }
 
@@ -187,20 +191,20 @@ public class PlayerMover : MonoBehaviour
         rb.linearVelocity = new Vector2(dir * CurrentChargeDashSpeed, rb.linearVelocity.y);
     }
 
-    // 後隙硬直の設定（接地時のみ水平速度をリセットし、空中では慣性・落下を維持）
+    // 後隙硬直の設定（接地時のみ水平速度をリセットし、空中や昇竜上昇中は維持）
     public void ApplyRecovery(float duration)
     {
         recoveryTimer = duration;
-        if (IsGrounded) SetVelocityX(0f);
+        if (IsGrounded && !isShoryukenAscending) SetVelocityX(0f);
     }
 
-    // 硬直の中断解除
+    // 攻撃硬直などの中断解除（被弾ノックバック時間は消さない）
     public void CancelRecovery()
     {
         recoveryTimer = 0f;
-        knockbackTimer = 0f;
         dashStepTimer = 0f;
         isShoryukenAscending = false;
+        isShoryukenHorizontalLocked = false;
         IsDivingAttack = false;
         if (IsActionFreezeActive) StopActionFreeze();
         if (IsDashKickActive) EndDashKick(IsGrounded);
@@ -210,6 +214,8 @@ public class PlayerMover : MonoBehaviour
     public void ApplyKnockback(Vector2 force, float duration = 0.2f)
     {
         knockbackTimer = duration;
+        isShoryukenAscending = false;
+        isShoryukenHorizontalLocked = false;
         IsDivingAttack = false;
         if (IsActionFreezeActive) StopActionFreeze();
         if (IsDashKickActive) EndDashKick(false);
@@ -224,13 +230,22 @@ public class PlayerMover : MonoBehaviour
         rb.linearVelocity = new Vector2(FacingDirection * stepSpeed, rb.linearVelocity.y);
     }
 
-    // 昇竜拳による上空跳躍
-    public void LaunchShoryuken(float upwardForce, float forwardForce)
+    // 昇竜拳による上空跳躍（地上発動時は軌道を維持し、空中発動時は横操作を縛らない）
+    public void LaunchShoryuken(float upwardForce, float forwardForce, bool lockHorizontal = true)
     {
         recoveryTimer = 0f;
         dashStepTimer = 0f;
         isShoryukenAscending = true;
-        rb.linearVelocity = new Vector2(FacingDirection * forwardForce, upwardForce);
+        isShoryukenHorizontalLocked = lockHorizontal;
+
+        if (lockHorizontal)
+        {
+            rb.linearVelocity = new Vector2(FacingDirection * forwardForce, upwardForce);
+        }
+        else
+        {
+            rb.linearVelocity = new Vector2(rb.linearVelocity.x, upwardForce);
+        }
     }
 
     // ジャンプボタン離し時の上昇速度カット（ノックバック中・昇竜中・急降下中・飛び蹴り中は保護）

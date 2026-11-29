@@ -108,6 +108,13 @@ public class ArmorCombat : MonoBehaviour
     {
         if (playerInput == null) return;
 
+        // 被弾ノックバック中はガトリングの接地足止め処理を行わず即中断
+        if (mover != null && mover.IsKnockedBack)
+        {
+            if (isFiring || isReadying) CancelAttack();
+            return;
+        }
+
         // サブギアがバランスでなくなったら即座にホバー強制解除
         if (isAirHovering && !IsSubBalance())
         {

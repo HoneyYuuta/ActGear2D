@@ -49,6 +49,7 @@ public class PlayerController : MonoBehaviour
     public bool ShouldEmitTrail =>
         mover.IsDashing ||
         (AirborneState != null && AirborneState.IsDashJumping && Mathf.Abs(mover.GetComponent<Rigidbody2D>().linearVelocity.x) > mover.MoveSpeed) ||
+        (Sword != null && Sword.gameObject.activeInHierarchy && Sword.IsIssenMoving) ||
         (StateMachine != null && (StateMachine.CurrentState == HoverState || StateMachine.CurrentState == AirDashState || StateMachine.CurrentState == AirBoostState));
 
     // コンポーネント初期化とステートマシンの構築

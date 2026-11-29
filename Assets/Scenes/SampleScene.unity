@@ -483,15 +483,15 @@ MonoBehaviour:
   hitbox: {fileID: 48454957}
   slash1:
     damage: 1
-    actionDuration: 0.367
+    actionDuration: 0.4
     lockMovement: 1
   slash2:
     damage: 1
-    actionDuration: 0.417
+    actionDuration: 0.45
     lockMovement: 1
   slash3:
     damage: 2
-    actionDuration: 0.583
+    actionDuration: 0.6
     lockMovement: 1
   semiCharge:
     damage: 2
@@ -518,6 +518,27 @@ MonoBehaviour:
   airSpinDamage: 2
   airSpinDuration: 0.38
   airSpinScaleMultiplier: 1.9
+  fighterSlash1AnimName: Sword_FighterSlash1
+  fighterSlash1:
+    damage: 1
+    actionDuration: 0.4
+    lockMovement: 1
+  fighterSlash2AnimName: Sword_FighterSlash2
+  fighterSlash2:
+    damage: 1
+    actionDuration: 0.4
+    lockMovement: 1
+  fighterSlash3AnimName: Sword_FighterSlash3
+  fighterSlash3:
+    damage: 3
+    actionDuration: 0.45
+    lockMovement: 1
+  issenDistance: 4.5
+  issenMoveDuration: 0.15
+  issenPostDelay: 0.3
+  groundLayer:
+    serializedVersion: 2
+    m_Bits: 0
 --- !u!95 &48454956
 Animator:
   serializedVersion: 7
@@ -10372,7 +10393,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!4 &741975854
 Transform:
   m_ObjectHideFlags: 0
@@ -13092,7 +13113,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &1533719162
 Transform:
   m_ObjectHideFlags: 0
@@ -13127,22 +13148,22 @@ MonoBehaviour:
   punch1:
     hand: 1
     damage: 1
-    actionDuration: 0.2
+    actionDuration: 0.3
     lockMovement: 1
   punch2:
     hand: 1
     damage: 1
-    actionDuration: 0.2
+    actionDuration: 0.3
     lockMovement: 1
   punch3:
     hand: 1
     damage: 1
-    actionDuration: 0.2
+    actionDuration: 0.3
     lockMovement: 1
   punch4:
     hand: 1
     damage: 1
-    actionDuration: 0.2
+    actionDuration: 0.3
     lockMovement: 1
   punch5:
     hand: 0
@@ -13157,14 +13178,14 @@ MonoBehaviour:
   fullCharge:
     hand: 0
     damage: 4
-    actionDuration: 0.4
+    actionDuration: 0.65
     lockMovement: 1
   strongCharge:
     hand: 1
     damage: 10
     actionDuration: 2
     lockMovement: 1
-  semiDiveAnimName: Fighter_Punch2
+  semiDiveAnimName: Fighter_SemiCharge
   semiHopForce: 7.5
   semiHopDuration: 0.11
   semiDiveSpeed: 24
@@ -13174,6 +13195,13 @@ MonoBehaviour:
   shockwaveLifeTime: 0.15
   buffShockwaveLifeTime: 0.22
   shockwaveScale: {x: 0.6, y: 0.55, z: 1}
+  fullChargeAnimName: Fighter_FullCharge
+  groundShoryuUp: 20
+  groundShoryuForward: 0
+  groundShoryuForwardInputUp: 17
+  groundShoryuForwardInputSpeed: 7
+  airShoryuUp: 13
+  shoryuInvincibleDuration: 0.25
   strongChargeAnimName: Fighter_HyperCharge
   majinkenExplosionDelay: 1.5
   counterDamage: 7
@@ -13192,11 +13220,7 @@ MonoBehaviour:
   dashKickFallSpeedY: 5
   dashKickMaxDuration: 0.3
   groundStepSpeed: 15
-  groundShoryuUp: 16
-  groundShoryuForward: 4
   airStepSpeed: 8
-  airShoryuUp: 10
-  airShoryuForward: 3
   semiChargeTime: 0.4
   fullChargeTime: 1.3
   strongChargeTime: 2.5
@@ -14311,9 +14335,9 @@ MonoBehaviour:
   maxHp: 20
   invincibleDuration: 1.5
   damageReduction: 0.5
-  knockbackForce: {x: 5, y: 6}
-  damagedSprite: {fileID: 0}
-  damagedSpriteDuration: 0.2
+  knockbackForce: {x: 7, y: 6}
+  damagedSprite: {fileID: 787538190728298672, guid: 878e36ea4a518b54692aa3348d1a0939, type: 3}
+  damagedSpriteDuration: 0.3
 --- !u!1001 &1995005053
 PrefabInstance:
   m_ObjectHideFlags: 0

@@ -45,6 +45,14 @@ public class PlayerGroundedState : PlayerState
     {
         base.LogicUpdate();
 
+        // 被弾ノックバック時は攻撃中や硬直中でも即座に中断して斜め上へ吹っ飛ぶ
+        if (mover.IsKnockedBack)
+        {
+            CancelCurrentAttacks(resetCharge: false);
+            stateMachine.ChangeState(player.AirborneState);
+            return;
+        }
+
         if (mover.IsPreparingAction) return;
 
         // サブファイター時は攻撃硬直をキャンセルして即座にダッシュ（チャージは保持）
@@ -115,6 +123,9 @@ public class PlayerGroundedState : PlayerState
     public override void PhysicsUpdate()
     {
         base.PhysicsUpdate();
+
+        // 被弾ノックバック中・昇竜拳の上昇中・一閃や必殺技静止中は横速度の上書きをスキップ
+        if (mover.IsKnockedBack || mover.IsShoryukenAscending || mover.IsActionFreezeActive) return;
 
         var sword = player.GetComponentInChildren<SwordCombat>();
         var fighter = player.GetComponentInChildren<FighterCombat>();

@@ -149,8 +149,8 @@ public class PlayerAirborneState : PlayerState
     {
         base.PhysicsUpdate();
 
-        // 壁蹴り直後・被弾ノックバック中・急降下スマッシュ中・必殺技静止中は横移動を防止
-        if (mover.IsWallKickLocked || mover.IsKnockedBack || mover.IsDivingAttack || mover.IsActionFreezeActive) return;
+        // 壁蹴り直後・被弾ノックバック中・急降下中・必殺技静止中・地上昇竜上昇中は横速度上書きを防止
+        if (mover.IsWallKickLocked || mover.IsKnockedBack || mover.IsDivingAttack || mover.IsActionFreezeActive || mover.IsShoryukenHorizontalLocked) return;
 
         // ダッシュジャンプ中の空中制御
         if (IsDashJumping)

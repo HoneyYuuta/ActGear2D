@@ -61,12 +61,25 @@ public class SwordCombat : MonoBehaviour
     [SerializeField] private float airSpinDuration = 0.28f;
     [SerializeField] private float airSpinScaleMultiplier = 1.9f;
 
+    [Header("サブファイター専用：高速3段コンボ設定")]
+    [SerializeField] private string fighterSlash1AnimName = "Sword_FighterSlash1";
+    [SerializeField] private AttackActionData fighterSlash1 = new AttackActionData { damage = 1, actionDuration = 0.28f, lockMovement = false };
+    [SerializeField] private string fighterSlash2AnimName = "Sword_FighterSlash2";
+    [SerializeField] private AttackActionData fighterSlash2 = new AttackActionData { damage = 1, actionDuration = 0.28f, lockMovement = false };
+    [SerializeField] private string fighterSlash3AnimName = "Sword_FighterSlash3";
+    [SerializeField] private AttackActionData fighterSlash3 = new AttackActionData { damage = 3, actionDuration = 0.24f, lockMovement = true };
+    [SerializeField] private float issenDistance = 4.5f;
+    [SerializeField] private float issenMoveDuration = 0.08f;
+    [SerializeField] private float issenPostDelay = 0.14f;
+    [SerializeField] private LayerMask groundLayer;
+
     private Vector3 originalHitboxPos;
 
     private Animator anim;
     private IPlayerInput playerInput;
     private GearManager gearManager;
     private PlayerMover mover;
+    private PlayerHealth playerHealth;
     private PlayerController playerController;
     private SpriteRenderer swordSr;
     private Color originalSwordColor = Color.white;
@@ -80,6 +93,11 @@ public class SwordCombat : MonoBehaviour
 
     private bool isMirageSlashing = false;
     private float mirageSlashTimer = 0f;
+
+    private bool isIssenMoving = false;
+    private bool isIssenContactImmune = false;
+    private Tween issenTween;
+    public bool IsIssenMoving => isIssenMoving;
 
     private float chargeTimer = 0f;
     private int currentChargeLevel = 0;
@@ -96,13 +114,16 @@ public class SwordCombat : MonoBehaviour
         playerInput = GetComponentInParent<IPlayerInput>();
         gearManager = GetComponentInParent<GearManager>();
         mover = GetComponentInParent<PlayerMover>();
+        playerHealth = GetComponentInParent<PlayerHealth>();
         playerController = GetComponentInParent<PlayerController>();
+
+        if (groundLayer == 0) groundLayer = LayerMask.GetMask("Ground");
 
         if (hitbox == null) hitbox = GetComponentInChildren<AttackHitbox>();
         if (hitbox != null)
         {
             originalHitboxScale = hitbox.transform.localScale;
-            originalHitboxPos = hitbox.transform.localPosition; // ← この1行を追加
+            originalHitboxPos = hitbox.transform.localPosition;
         }
 
         swordSr = GetComponent<SpriteRenderer>();
@@ -114,12 +135,14 @@ public class SwordCombat : MonoBehaviour
         }
     }
 
-    // オブジェクト無効化時にチャージと予約タイマーをリセット
+    // オブジェクト無効化時にチャージ・予約タイマー・一閃移動をリセット
     void OnDisable()
     {
+        EndIssenMotion();
         pendingReleaseTimer = 0f;
         ResetCharge();
     }
+
     // 更新ループ（ダッシュ中のチャージ維持および硬直明け発動待ち対応）
     void Update()
     {
@@ -369,11 +392,25 @@ public class SwordCombat : MonoBehaviour
         return gearManager != null && gearManager.CurrentSubGear != null && gearManager.CurrentSubGear.gearType == GearType.Balance;
     }
 
-    // コンボの次の段を実行（接地時のみDOPunchPositionを実行）
+    // コンボの次の段を実行（サブファイター時は高速専用3段コンボへ分岐）
     private void PerformNextComboStep()
     {
         comboStep++;
         if (comboStep > 3) comboStep = 1;
+
+        bool isSubFighter = (gearManager != null && gearManager.IsSubFighter);
+
+        // 壁ずり中なら壁と逆方向を向いて攻撃
+        if (mover != null && mover.IsWallSliding)
+        {
+            mover.transform.localScale = new Vector3(-mover.WallDirection, 1f, 1f);
+        }
+
+        if (isSubFighter)
+        {
+            ExecuteSubFighterComboStep();
+            return;
+        }
 
         AttackActionData data = comboStep switch
         {
@@ -390,12 +427,6 @@ public class SwordCombat : MonoBehaviour
 
         anim.Play($"Sword_Slash{comboStep}", 0, 0f);
 
-        // （壁ずり中なら壁と逆方向を向いて攻撃）
-        if (mover != null && mover.IsWallSliding)
-        {
-            mover.transform.localScale = new Vector3(-mover.WallDirection, 1f, 1f);
-        }
-
         if (hitbox != null)
         {
             hitbox.SetCanCutBullets(false);
@@ -403,7 +434,6 @@ public class SwordCombat : MonoBehaviour
             hitbox.SetIgnoreInvincible(comboStep == 3);
             hitbox.SetCustomInvincibleTime(comboStep == 3 ? -1f : 0.05f);
             hitbox.SetAttackProperty(comboStep == 3 ? AttackProperty.GuardBreak : AttackProperty.Normal);
-            // 1段目は横斬り、2〜3段目は縦斬りエフェクトを設定
             float slashAngle = (comboStep == 1) ? 0f : 90f;
             hitbox.SetHitEffect(EffectType.SwordSlash, slashAngle, 12f);
         }
@@ -420,6 +450,138 @@ public class SwordCombat : MonoBehaviour
             Transform playerRoot = mover.transform;
             playerRoot.DOKill(complete: true);
             playerRoot.DOPunchPosition(new Vector3(dir * stepForwardForce, 0f, 0f), 0.1f, vibrato: 1);
+        }
+    }
+
+    // サブファイター専用：突き刺し引き抜き(2hit) ➔ V字斬り(2hit) ➔ 一閃斬り(1hit)
+    private void ExecuteSubFighterComboStep()
+    {
+        if (comboStep == 3)
+        {
+            StartIssenSlash();
+            return;
+        }
+
+        AttackActionData data = (comboStep == 1) ? fighterSlash1 : fighterSlash2;
+        string targetAnim = (comboStep == 1) ? fighterSlash1AnimName : fighterSlash2AnimName;
+        string fallbackAnim = $"Sword_Slash{comboStep}";
+
+        isAttacking = true;
+        actionTimer = 0f;
+        currentActionDuration = data.actionDuration;
+        hasBufferedNextAttack = false;
+
+        if (anim != null)
+        {
+            string playName = anim.HasState(0, Animator.StringToHash(targetAnim)) ? targetAnim : fallbackAnim;
+            anim.Play(playName, 0, 0f);
+        }
+
+        if (hitbox != null)
+        {
+            hitbox.SetCanCutBullets(false);
+            hitbox.SetDamage(data.damage);
+            hitbox.SetIgnoreInvincible(false);
+            hitbox.SetCustomInvincibleTime(0.05f);
+            hitbox.SetAttackProperty(AttackProperty.Normal);
+
+            // 1段目は横突き、2段目は斜めV字斬りエフェクト
+            float slashAngle = (comboStep == 1) ? 0f : ((mover != null && mover.FacingDirection < 0) ? 135f : 45f);
+            hitbox.SetHitEffect(EffectType.SwordSlash, slashAngle, 10f);
+        }
+
+        if (data.lockMovement && mover != null)
+        {
+            mover.ApplyRecovery(data.actionDuration);
+        }
+
+        if (mover != null && mover.IsGrounded)
+        {
+            float dir = mover.FacingDirection;
+            Transform playerRoot = mover.transform;
+            playerRoot.DOKill(complete: true);
+            playerRoot.DOPunchPosition(new Vector3(dir * (stepForwardForce * 1.2f), 0f, 0f), 0.08f, vibrato: 1);
+        }
+    }
+
+    // サブファイター3段目〆：一瞬で一定距離をすり抜ける一閃斬り
+    private void StartIssenSlash()
+    {
+        isAttacking = true;
+        actionTimer = 0f;
+        currentActionDuration = issenMoveDuration + issenPostDelay;
+        hasBufferedNextAttack = false;
+
+        if (anim != null)
+        {
+            string playName = anim.HasState(0, Animator.StringToHash(fighterSlash3AnimName)) ? fighterSlash3AnimName : "Sword_Slash3";
+            anim.Play(playName, 0, 0f);
+        }
+
+        if (hitbox != null)
+        {
+            hitbox.SetCanCutBullets(true);
+            hitbox.SetDamage(fighterSlash3.damage);
+            hitbox.SetIgnoreInvincible(true);
+            hitbox.SetCustomInvincibleTime(-1f);
+            hitbox.SetAttackProperty(AttackProperty.GuardBreak);
+            hitbox.SetHitEffect(EffectType.SwordSlash, 0f, 8f);
+            hitbox.Activate();
+        }
+
+        if (mover == null) return;
+
+        float dir = mover.FacingDirection;
+        Transform playerRoot = mover.transform;
+        Collider2D playerCol = mover.GetComponent<Collider2D>();
+
+        // 壁にめり込まない安全な移動距離をBoxCastで算出
+        float actualDist = issenDistance;
+        if (playerCol != null)
+        {
+            Bounds b = playerCol.bounds;
+            Vector2 castSize = new Vector2(b.size.x * 0.9f, b.size.y * 0.7f);
+            RaycastHit2D wallHit = Physics2D.BoxCast(b.center, castSize, 0f, Vector2.right * dir, issenDistance, groundLayer);
+            if (wallHit.collider != null)
+            {
+                actualDist = Mathf.Max(0f, wallHit.distance - 0.05f);
+            }
+        }
+
+        isIssenMoving = true;
+        isIssenContactImmune = true;
+        if (playerHealth != null) playerHealth.IsContactDamageImmune = true;
+
+        mover.StartActionFreeze();
+        mover.ApplyRecovery(currentActionDuration);
+
+        float targetX = playerRoot.position.x + dir * actualDist;
+        issenTween?.Kill();
+        issenTween = playerRoot.DOMoveX(targetX, issenMoveDuration)
+            .SetEase(Ease.OutQuad)
+            .OnComplete(() =>
+            {
+                EndIssenMotion();
+                if (hitbox != null) hitbox.Deactivate();
+            });
+    }
+
+    // 一閃斬りの移動・接触無効・重力停止の解除
+    private void EndIssenMotion()
+    {
+        issenTween?.Kill();
+        issenTween = null;
+        isIssenMoving = false;
+
+        if (isIssenContactImmune)
+        {
+            isIssenContactImmune = false;
+            if (playerHealth != null) playerHealth.IsContactDamageImmune = false;
+        }
+
+        if (mover != null && mover.IsActionFreezeActive)
+        {
+            mover.StopActionFreeze();
         }
     }
 
@@ -499,6 +661,7 @@ public class SwordCombat : MonoBehaviour
     // 待機姿勢への復帰
     private void ReturnToIdle()
     {
+        EndIssenMotion();
         isAttacking = false;
         comboStep = 0;
         actionTimer = 0f;
@@ -521,6 +684,7 @@ public class SwordCombat : MonoBehaviour
     // 攻撃の中断（チャージ保持を指定可能）
     public void CancelAttack(bool resetCharge = true)
     {
+        EndIssenMotion();
         pendingReleaseTimer = 0f;
         FinishMirageSlash();
         ReturnToIdle();

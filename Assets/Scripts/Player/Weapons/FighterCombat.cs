@@ -63,6 +63,16 @@ public class FighterCombat : MonoBehaviour
     [SerializeField] private float buffShockwaveLifeTime = 0.22f;
     [SerializeField] private Vector3 shockwaveScale = new Vector3(0.6f, 0.55f, 1f);
 
+    [Header("フルチャ：昇竜拳設定")]
+    [SerializeField] private string fullChargeAnimName = "Fighter_FullCharge";
+    [SerializeField] private float groundShoryuUp = 16f;
+    [SerializeField] private float groundShoryuForward = 4f;
+    [SerializeField] private float groundShoryuForwardInputUp = 12f;
+    [SerializeField] private float groundShoryuForwardInputSpeed = 8f;
+    [SerializeField] private float airShoryuUp = 10f;
+    [Tooltip("技の発生中に付与する無敵時間（秒）")]
+    [SerializeField] private float shoryuInvincibleDuration = 0.25f;
+
     [Header("つよつよチャージ専用モーション設定")]
     [Tooltip("つよつよチャージ時に再生するアニメーションステート名")]
     [SerializeField] private string strongChargeAnimName = "Fighter_Punch2";
@@ -88,13 +98,9 @@ public class FighterCombat : MonoBehaviour
 
     [Header("地上での移動・跳躍力")]
     [SerializeField] private float groundStepSpeed = 16f;
-    [SerializeField] private float groundShoryuUp = 16f;
-    [SerializeField] private float groundShoryuForward = 4f;
 
     [Header("空中での力加減")]
     [SerializeField] private float airStepSpeed = 10f;
-    [SerializeField] private float airShoryuUp = 10f;
-    [SerializeField] private float airShoryuForward = 3f;
 
     [Header("チャージ時間の閾値（秒）")]
     [SerializeField] private float semiChargeTime = 0.4f;
@@ -226,6 +232,7 @@ public class FighterCombat : MonoBehaviour
         isWaitingShoryuApexExplosion = false;
         pendingReleaseTimer = 0f;
         dashKickPhase = DashKickPhase.None;
+        if (playerHealth != null) playerHealth.CancelActionInvincible();
     }
 
     // サブギアがアーマー以外へ切り替わったら闘気纏いバフを即座に強制終了
@@ -846,14 +853,38 @@ public class FighterCombat : MonoBehaviour
                 break;
 
             case 2:
-                anim.Play("Fighter_Punch5", 0, 0f);
+                if (anim != null)
+                {
+                    if (anim.HasState(0, Animator.StringToHash(fullChargeAnimName)))
+                    {
+                        anim.Play(fullChargeAnimName, 0, 0f);
+                    }
+                    else
+                    {
+                        anim.Play("Fighter_Punch5", 0, 0f);
+                    }
+                }
                 ApplyHitboxDamage(data.hand, finalDamage);
+
+                if (shoryuInvincibleDuration > 0f && playerHealth != null)
+                {
+                    playerHealth.TriggerActionInvincible(shoryuInvincibleDuration);
+                }
 
                 if (mover != null)
                 {
-                    float up = isGrounded ? groundShoryuUp : airShoryuUp;
-                    float forward = isGrounded ? groundShoryuForward : airShoryuForward;
-                    mover.LaunchShoryuken(up, forward);
+                    if (isGrounded)
+                    {
+                        float hInput = (playerInput != null) ? playerInput.MoveInput : 0f;
+                        bool isPressingForward = (Mathf.Abs(hInput) > 0.1f) && (Mathf.Sign(hInput) == mover.FacingDirection);
+                        float up = isPressingForward ? groundShoryuForwardInputUp : groundShoryuUp;
+                        float forward = isPressingForward ? groundShoryuForwardInputSpeed : groundShoryuForward;
+                        mover.LaunchShoryuken(up, forward, lockHorizontal: true);
+                    }
+                    else
+                    {
+                        mover.LaunchShoryuken(airShoryuUp, 0f, lockHorizontal: false);
+                    }
                 }
 
                 if (IsBuffActive)
@@ -1003,11 +1034,6 @@ public class FighterCombat : MonoBehaviour
             mover.ApplyRecovery(semiPostLandDuration);
             mover.transform.DOKill(complete: true);
             mover.transform.DOPunchPosition(Vector3.down * 0.12f, 0.1f, vibrato: 1);
-        }
-
-        if (anim != null && anim.HasState(0, Animator.StringToHash(semiDiveAnimName)))
-        {
-            anim.Play(semiDiveAnimName, 0, 0f);
         }
 
         if (hitboxR != null) hitboxR.Activate();
@@ -1164,6 +1190,7 @@ public class FighterCombat : MonoBehaviour
         isWaitingShoryuApexExplosion = false;
         pendingReleaseTimer = 0f;
         dashKickPhase = DashKickPhase.None;
+        if (playerHealth != null) playerHealth.CancelActionInvincible();
         EndCounterWindow();
         ReturnToIdle();
     }

@@ -49,8 +49,10 @@ public class PlayerHealth : MonoBehaviour
     private Coroutine damagedSpriteCoroutine;
 
     private float justEvadeTimer = 0f;
+    private float actionInvincibleTimer = 0f;
 
     public bool IsJustEvadeActive => justEvadeTimer > 0f;
+    public bool IsActionInvincible => actionInvincibleTimer > 0f;
     public event Action<int, int> OnHpChanged;
     public event Action OnDied;
 
@@ -81,12 +83,16 @@ public class PlayerHealth : MonoBehaviour
         OnHpChanged?.Invoke(currentHp, maxHp);
     }
 
-    // 見切りタイマーの減算
+    // 見切りタイマーおよび技無敵タイマーの減算
     void Update()
     {
         if (justEvadeTimer > 0f)
         {
             justEvadeTimer -= Time.deltaTime;
+        }
+        if (actionInvincibleTimer > 0f)
+        {
+            actionInvincibleTimer -= Time.deltaTime;
         }
     }
 
@@ -102,7 +108,19 @@ public class PlayerHealth : MonoBehaviour
         justEvadeTimer = 0f;
     }
 
-    // 敵弾命中時の見切り判定
+    // 技の発生中など、点滅なしの完全無敵を開始
+    public void TriggerActionInvincible(float duration)
+    {
+        actionInvincibleTimer = Mathf.Max(actionInvincibleTimer, duration);
+    }
+
+    // 技無敵の即時解除
+    public void CancelActionInvincible()
+    {
+        actionInvincibleTimer = 0f;
+    }
+
+    // 敵弾命中時の見切り・技無敵判定
     public void HandleIncomingBullet(EnemyBullet bullet, int damage, Vector2 hitPos)
     {
         if (IsJustEvadeActive)
@@ -116,6 +134,8 @@ public class PlayerHealth : MonoBehaviour
             justEvadeTimer = 0f;
             return;
         }
+
+        if (IsActionInvincible) return;
 
         TakeDamage(damage, hitPos);
         Destroy(bullet.gameObject);
@@ -137,7 +157,7 @@ public class PlayerHealth : MonoBehaviour
             return;
         }
 
-        if (isInvincible || currentHp <= 0) return;
+        if (isInvincible || IsActionInvincible || currentHp <= 0) return;
 
         // アーマー×アーマー時は被ダメージを軽減
         if (gearManager != null && gearManager.IsSynergy(GearType.Armor, GearType.Armor))
