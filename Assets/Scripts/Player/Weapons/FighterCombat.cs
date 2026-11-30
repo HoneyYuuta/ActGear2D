@@ -128,6 +128,22 @@ public class FighterCombat : MonoBehaviour
     [SerializeField] private int airBlowDamage = 2;
     [SerializeField] private float airBlowDuration = 0.16f;
 
+    [Header("サブファイター専用：高速3段コンボ設定")]
+    [SerializeField] private string fighterCombo1AnimName = "Fighter_FighterCombo1";
+    [SerializeField] private FighterActionData fighterCombo1 = new FighterActionData { hand = PunchHand.Both, damage = 1, actionDuration = 0.25f, lockMovement = false };
+    [SerializeField] private string fighterCombo2AnimName = "Fighter_FighterCombo2";
+    [SerializeField] private FighterActionData fighterCombo2 = new FighterActionData { hand = PunchHand.Both, damage = 1, actionDuration = 0.32f, lockMovement = false };
+    [SerializeField] private string fighterCombo3UpAnimName = "Fighter_FighterCombo3_Up";
+    [SerializeField] private string fighterCombo3DownAnimName = "Fighter_FighterCombo3_Down";
+    [SerializeField] private FighterActionData fighterCombo3 = new FighterActionData { hand = PunchHand.Both, damage = 2, actionDuration = 0.4f, lockMovement = true };
+    [SerializeField] private float miniShoryuUpForce = 10f;
+    [SerializeField] private float miniShoryuForwardSpeed = 4.5f;
+    [SerializeField] private float miniDiveFallSpeed = 16f;
+    [SerializeField] private float miniDiveMaxDuration = 0.30f;
+    [SerializeField] private float miniBackHopSpeedX = 4.5f;
+    [SerializeField] private float miniBackHopForceY = 6.5f;
+    [SerializeField] private float miniBackHopDuration = 0.18f;
+
     private Animator anim;
     private IPlayerInput playerInput;
     private GearManager gearManager;
@@ -166,6 +182,10 @@ public class FighterCombat : MonoBehaviour
     private DashKickPhase dashKickPhase = DashKickPhase.None;
     private float dashKickTimer = 0f;
     private bool isDashKickContactImmune = false;
+
+    private enum MiniComboPhase { None, Rising, Falling, BackHopping }
+    private MiniComboPhase miniComboPhase = MiniComboPhase.None;
+    private float miniComboTimer = 0f;
     private bool isWaitingShoryuApexExplosion = false;
     private Tween finisherExplosionTween;
     private Tween majinkenExplosionTween;
@@ -232,6 +252,7 @@ public class FighterCombat : MonoBehaviour
         isWaitingShoryuApexExplosion = false;
         pendingReleaseTimer = 0f;
         dashKickPhase = DashKickPhase.None;
+        miniComboPhase = MiniComboPhase.None;
         if (playerHealth != null) playerHealth.CancelActionInvincible();
     }
 
@@ -327,12 +348,19 @@ public class FighterCombat : MonoBehaviour
                 return;
             }
 
+            if (miniComboPhase != MiniComboPhase.None)
+            {
+                UpdateMiniComboPhase();
+                return;
+            }
+
             actionTimer += Time.deltaTime;
 
             bool isAirSpecial = mover != null && !mover.IsGrounded && IsSubBalance();
+            int maxCombo = (gearManager != null && gearManager.IsSubFighter) ? 3 : 5;
 
-            // 地上通常コンボ（1〜4段目のみ）の先行入力派生
-            if (!isAirSpecial && actionTimer >= 0.08f && hasBufferedNextAttack && comboStep >= 1 && comboStep < 5)
+            // 地上（サブファイター時は空中含む）通常コンボの先行入力派生
+            if (!isAirSpecial && actionTimer >= 0.08f && hasBufferedNextAttack && comboStep >= 1 && comboStep < maxCombo)
             {
                 hasBufferedNextAttack = false;
                 PerformNextComboStep();
@@ -366,7 +394,7 @@ public class FighterCombat : MonoBehaviour
         }
 
         bool isSubBusy = (playerController != null && playerController.IsSubAttacking);
-        bool isSelfBusy = isAttacking || semiDivePhase != SemiDivePhase.None || dashKickPhase != DashKickPhase.None;
+        bool isSelfBusy = isAttacking || semiDivePhase != SemiDivePhase.None || dashKickPhase != DashKickPhase.None || miniComboPhase != MiniComboPhase.None;
 
         // 有効期限内の先行入力を硬直明けに実行
         if (pendingReleaseTimer > 0f && !isSelfBusy && !isSubBusy)
@@ -401,9 +429,10 @@ public class FighterCombat : MonoBehaviour
             if (isCharging)
             {
                 bool isAirBlowActive = isAttacking && mover != null && !mover.IsGrounded && IsSubBalance();
+                int maxCombo = (gearManager != null && gearManager.IsSubFighter) ? 3 : 5;
                 bool canChainNormal = (currentChargeLevel == 0) && !isSubBusy &&
-                                      semiDivePhase == SemiDivePhase.None && dashKickPhase == DashKickPhase.None &&
-                                      (isAirBlowActive || (isAttacking && comboStep >= 1 && comboStep < 5));
+                                      semiDivePhase == SemiDivePhase.None && dashKickPhase == DashKickPhase.None && miniComboPhase == MiniComboPhase.None &&
+                                      (isAirBlowActive || (isAttacking && comboStep >= 1 && comboStep < maxCombo));
 
                 if (canChainNormal)
                 {
@@ -691,7 +720,8 @@ public class FighterCombat : MonoBehaviour
         }
         else
         {
-            if (comboStep >= 1 && comboStep < 5)
+            int maxCombo = (gearManager != null && gearManager.IsSubFighter) ? 3 : 5;
+            if (comboStep >= 1 && comboStep < maxCombo)
             {
                 hasBufferedNextAttack = true;
 
@@ -743,11 +773,31 @@ public class FighterCombat : MonoBehaviour
         return gearManager != null && gearManager.CurrentSubGear != null && gearManager.CurrentSubGear.gearType == GearType.Balance;
     }
 
-    // コンボの次の段を実行（接地時のみDOPunchPositionを実行）
+    // コンボの次の段を実行（サブファイター時は高速3段コンボへ分岐）
     private void PerformNextComboStep()
     {
         comboStep++;
-        if (comboStep > 5) comboStep = 1;
+        bool isSubFighter = (gearManager != null && gearManager.IsSubFighter);
+        int maxCombo = isSubFighter ? 3 : 5;
+        if (comboStep > maxCombo) comboStep = 1;
+
+        // 壁ずり中なら壁と逆方向を向いてパンチ
+        if (mover != null && mover.IsWallSliding)
+        {
+            mover.transform.localScale = new Vector3(-mover.WallDirection, 1f, 1f);
+        }
+
+        if (isSubFighter)
+        {
+            ExecuteSubFighterComboStep();
+            return;
+        }
+
+        if (isSubFighter)
+        {
+            ExecuteSubFighterComboStep();
+            return;
+        }
 
         FighterActionData data = comboStep switch
         {
@@ -766,13 +816,8 @@ public class FighterCombat : MonoBehaviour
 
         anim.Play($"Fighter_Punch{comboStep}", 0, 0f);
 
-        // 壁ずり中なら壁と逆方向を向いてパンチ
-        if (mover != null && mover.IsWallSliding)
-        {
-            mover.transform.localScale = new Vector3(-mover.WallDirection, 1f, 1f);
-        }
-
         int finalDamage = data.damage;
+
         ApplyHitboxDamage(data.hand, finalDamage);
 
         // 5段目のフィニッシュブローのみボスの無敵を貫通
@@ -821,6 +866,184 @@ public class FighterCombat : MonoBehaviour
             Transform playerRoot = mover.transform;
             playerRoot.DOKill(complete: true);
             playerRoot.DOPunchPosition(new Vector3(dir * stepForwardForce, 0f, 0f), 0.08f, vibrato: 1);
+        }
+    }
+
+    // サブファイター専用：ワンツー(2hit) ➔ ラッシュ(3hit) ➔ ミニ昇竜落下(2hit)
+    private void ExecuteSubFighterComboStep()
+    {
+        if (comboStep == 3)
+        {
+            StartMiniComboFinisher();
+            return;
+        }
+
+        FighterActionData data = (comboStep == 1) ? fighterCombo1 : fighterCombo2;
+        string targetAnim = (comboStep == 1) ? fighterCombo1AnimName : fighterCombo2AnimName;
+        string fallbackAnim = (comboStep == 1) ? "Fighter_Punch1" : "Fighter_Punch2";
+
+        isAttacking = true;
+        actionTimer = 0f;
+        currentActionDuration = data.actionDuration;
+        hasBufferedNextAttack = false;
+
+        if (anim != null)
+        {
+            string playName = anim.HasState(0, Animator.StringToHash(targetAnim)) ? targetAnim : fallbackAnim;
+            anim.Play(playName, 0, 0f);
+        }
+
+        ApplyHitboxDamage(data.hand, data.damage);
+
+        if (hitboxL != null)
+        {
+            hitboxL.SetIgnoreInvincible(false);
+            hitboxL.SetCustomInvincibleTime(0.05f);
+            hitboxL.SetAttackProperty(AttackProperty.Normal);
+        }
+        if (hitboxR != null)
+        {
+            hitboxR.SetIgnoreInvincible(false);
+            hitboxR.SetCustomInvincibleTime(0.05f);
+            hitboxR.SetAttackProperty(AttackProperty.Normal);
+        }
+
+        if (IsBuffActive)
+        {
+            SpawnBuffExplosion(PunchHand.Right, isFinisher: false, scaleMultiplier: 1.15f);
+        }
+
+        if (data.lockMovement && mover != null)
+        {
+            mover.ApplyRecovery(data.actionDuration);
+        }
+
+        if (mover != null && mover.IsGrounded)
+        {
+            float dir = mover.FacingDirection;
+            Transform playerRoot = mover.transform;
+            playerRoot.DOKill(complete: true);
+            playerRoot.DOPunchPosition(new Vector3(dir * stepForwardForce, 0f, 0f), 0.08f, vibrato: 1);
+        }
+    }
+
+    // 3段目フィニッシュ開始：ミニ昇竜アッパー（1hit目・盾破壊）
+    private void StartMiniComboFinisher()
+    {
+        isAttacking = true;
+        actionTimer = 0f;
+        currentActionDuration = 999f;
+        hasBufferedNextAttack = false;
+
+        miniComboPhase = MiniComboPhase.Rising;
+        miniComboTimer = 0.05f;
+
+        if (anim != null)
+        {
+            string playName = anim.HasState(0, Animator.StringToHash(fighterCombo3UpAnimName)) ? fighterCombo3UpAnimName : "Fighter_Punch5";
+            anim.Play(playName, 0, 0f);
+        }
+
+        ApplyHitboxDamage(fighterCombo3.hand, fighterCombo3.damage);
+
+        // 1hit目のミニ昇竜が当たった後、2hit目の落下パンチも確実に当たるよう0.05s無敵・盾破壊に設定
+        if (hitboxL != null)
+        {
+            hitboxL.SetIgnoreInvincible(true);
+            hitboxL.SetCustomInvincibleTime(0.05f);
+            hitboxL.SetAttackProperty(AttackProperty.GuardBreak);
+        }
+        if (hitboxR != null)
+        {
+            hitboxR.SetIgnoreInvincible(true);
+            hitboxR.SetCustomInvincibleTime(0.05f);
+            hitboxR.SetAttackProperty(AttackProperty.GuardBreak);
+        }
+
+        if (mover != null)
+        {
+            mover.StartMiniShoryu(miniShoryuUpForce, miniShoryuForwardSpeed);
+        }
+    }
+
+    // 3段目の進行制御：ミニ昇竜上昇 ➔ 落下パンチ ➔ 着地バックホップ（空中で足場なし時は一定時間で戻る）
+    private void UpdateMiniComboPhase()
+    {
+        miniComboTimer -= Time.deltaTime;
+
+        switch (miniComboPhase)
+        {
+            case MiniComboPhase.Rising:
+                if (mover != null)
+                {
+                    mover.MaintainMiniShoryu(miniShoryuForwardSpeed);
+
+                    if (miniComboTimer <= 0f && mover.CurrentVelocityY <= 0f)
+                    {
+                        miniComboPhase = MiniComboPhase.Falling;
+                        miniComboTimer = miniDiveMaxDuration;
+
+                        if (anim != null)
+                        {
+                            string playName = anim.HasState(0, Animator.StringToHash(fighterCombo3DownAnimName)) ? fighterCombo3DownAnimName : "Fighter_Punch2";
+                            anim.Play(playName, 0, 0f);
+                        }
+
+                        // 2hit目の落下パンチも盾破壊（ここで通常の長い無敵を発生）
+                        if (hitboxL != null) hitboxL.SetCustomInvincibleTime(-1f);
+                        if (hitboxR != null) hitboxR.SetCustomInvincibleTime(-1f);
+
+                        mover.SetMiniComboFall(miniDiveFallSpeed);
+                    }
+                }
+                break;
+
+            case MiniComboPhase.Falling:
+                if (mover != null)
+                {
+                    mover.SetMiniComboFall(miniDiveFallSpeed);
+
+                    if (mover.IsGrounded)
+                    {
+                        if (IsBuffActive)
+                        {
+                            SpawnBuffExplosion(PunchHand.Right, isFinisher: true, scaleMultiplier: 1.55f);
+                        }
+
+                        miniComboPhase = MiniComboPhase.BackHopping;
+                        miniComboTimer = miniBackHopDuration;
+                        ForceResetToIdle();
+                        mover.StartMiniBackHop(miniBackHopSpeedX, miniBackHopForceY);
+                    }
+                    else if (miniComboTimer <= 0f)
+                    {
+                        mover.EndMiniCombo(false);
+                        ReturnToIdle();
+                    }
+                }
+                else if (miniComboTimer <= 0f)
+                {
+                    ReturnToIdle();
+                }
+                break;
+
+            case MiniComboPhase.BackHopping:
+                if (mover != null)
+                {
+                    mover.MaintainMiniBackHop(miniBackHopSpeedX);
+
+                    bool landedAfterHop = (miniComboTimer <= miniBackHopDuration - 0.05f) && mover.IsGrounded;
+                    if (landedAfterHop || miniComboTimer <= 0f)
+                    {
+                        mover.EndMiniCombo(mover.IsGrounded);
+                        ReturnToIdle();
+                    }
+                }
+                else if (miniComboTimer <= 0f)
+                {
+                    ReturnToIdle();
+                }
+                break;
         }
     }
 
@@ -1142,10 +1365,13 @@ public class FighterCombat : MonoBehaviour
         semiDiveTimer = 0f;
         dashKickPhase = DashKickPhase.None;
         dashKickTimer = 0f;
+        miniComboPhase = MiniComboPhase.None;
+        miniComboTimer = 0f;
         if (mover != null)
         {
             mover.EndDiveAttack();
             mover.EndDashKick(mover.IsGrounded);
+            mover.EndMiniCombo(mover.IsGrounded);
         }
 
         if (isDashKickContactImmune)
@@ -1190,6 +1416,7 @@ public class FighterCombat : MonoBehaviour
         isWaitingShoryuApexExplosion = false;
         pendingReleaseTimer = 0f;
         dashKickPhase = DashKickPhase.None;
+        miniComboPhase = MiniComboPhase.None;
         if (playerHealth != null) playerHealth.CancelActionInvincible();
         EndCounterWindow();
         ReturnToIdle();

@@ -124,8 +124,8 @@ public class PlayerGroundedState : PlayerState
     {
         base.PhysicsUpdate();
 
-        // 被弾ノックバック中・昇竜拳の上昇中・一閃や必殺技静止中は横速度の上書きをスキップ
-        if (mover.IsKnockedBack || mover.IsShoryukenAscending || mover.IsActionFreezeActive) return;
+        // 被弾ノックバック中・昇竜拳の上昇中・一閃や必殺技静止中・ミニコンボ中は横速度の上書きをスキップ
+        if (mover.IsKnockedBack || mover.IsShoryukenAscending || mover.IsActionFreezeActive || mover.IsMiniComboActive) return;
 
         var sword = player.GetComponentInChildren<SwordCombat>();
         var fighter = player.GetComponentInChildren<FighterCombat>();

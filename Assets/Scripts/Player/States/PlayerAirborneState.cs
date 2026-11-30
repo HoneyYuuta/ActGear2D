@@ -60,8 +60,8 @@ public class PlayerAirborneState : PlayerState
             return;
         }
 
-        // 急降下スマッシュ中・必殺技静止中は壁ずりや他の空中行動への遷移をロック
-        if (mover.IsDivingAttack || mover.IsActionFreezeActive) return;
+        // 急降下スマッシュ中・必殺技静止中・ミニコンボ中は壁ずりや他の空中行動への遷移をロック
+        if (mover.IsDivingAttack || mover.IsActionFreezeActive || mover.IsMiniComboActive) return;
 
         // 2. 空中壁蹴り
         if (mover.CanWallJump && input.JumpPressed)
@@ -149,8 +149,8 @@ public class PlayerAirborneState : PlayerState
     {
         base.PhysicsUpdate();
 
-        // 壁蹴り直後・被弾ノックバック中・急降下中・必殺技静止中・地上昇竜上昇中は横速度上書きを防止
-        if (mover.IsWallKickLocked || mover.IsKnockedBack || mover.IsDivingAttack || mover.IsActionFreezeActive || mover.IsShoryukenHorizontalLocked) return;
+        // 壁蹴り直後・被弾ノックバック中・急降下中・必殺技静止中・地上昇竜上昇中・ミニコンボ中は横速度上書きを防止
+        if (mover.IsWallKickLocked || mover.IsKnockedBack || mover.IsDivingAttack || mover.IsActionFreezeActive || mover.IsShoryukenHorizontalLocked || mover.IsMiniComboActive) return;
 
         // ダッシュジャンプ中の空中制御
         if (IsDashJumping)

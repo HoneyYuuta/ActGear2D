@@ -13235,6 +13235,32 @@ MonoBehaviour:
   airBlowAnimName: Fighter_AirBlow
   airBlowDamage: 2
   airBlowDuration: 0.16
+  fighterCombo1AnimName: Fighter_FighterCombo1
+  fighterCombo1:
+    hand: 2
+    damage: 1
+    actionDuration: 0.4
+    lockMovement: 1
+  fighterCombo2AnimName: Fighter_FighterCombo2
+  fighterCombo2:
+    hand: 2
+    damage: 1
+    actionDuration: 0.4
+    lockMovement: 0
+  fighterCombo3UpAnimName: Fighter_FighterCombo3_Up
+  fighterCombo3DownAnimName: Fighter_FighterCombo3_Down
+  fighterCombo3:
+    hand: 2
+    damage: 2
+    actionDuration: 0.5
+    lockMovement: 1
+  miniShoryuUpForce: 15
+  miniShoryuForwardSpeed: 4.5
+  miniDiveFallSpeed: 15
+  miniDiveMaxDuration: 0.3
+  miniBackHopSpeedX: 6
+  miniBackHopForceY: 7
+  miniBackHopDuration: 0.18
 --- !u!95 &1533719164
 Animator:
   serializedVersion: 7
