@@ -521,17 +521,17 @@ MonoBehaviour:
   fighterSlash1AnimName: Sword_FighterSlash1
   fighterSlash1:
     damage: 1
-    actionDuration: 0.4
+    actionDuration: 0.5
     lockMovement: 1
   fighterSlash2AnimName: Sword_FighterSlash2
   fighterSlash2:
     damage: 1
-    actionDuration: 0.4
+    actionDuration: 0.6
     lockMovement: 1
   fighterSlash3AnimName: Sword_FighterSlash3
   fighterSlash3:
     damage: 3
-    actionDuration: 0.45
+    actionDuration: 0.6
     lockMovement: 1
   issenDistance: 4.5
   issenMoveDuration: 0.15
@@ -10393,7 +10393,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!4 &741975854
 Transform:
   m_ObjectHideFlags: 0
@@ -13113,7 +13113,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!4 &1533719162
 Transform:
   m_ObjectHideFlags: 0
