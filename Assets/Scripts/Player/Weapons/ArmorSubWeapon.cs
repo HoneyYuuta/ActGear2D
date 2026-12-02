@@ -220,7 +220,7 @@ public class ArmorSubWeapon : SubWeaponBase
 
         if (mover != null)
         {
-            mover.StartActionFreeze();
+            mover.BeginCustomPhysics(true, true, true, true, Vector2.zero);
             mover.ApplyRecovery(999f);
         }
 
@@ -251,7 +251,10 @@ public class ArmorSubWeapon : SubWeaponBase
             return;
         }
 
-        if (mover != null) mover.MaintainActionFreeze();
+        if (mover != null && mover.IsCustomPhysicsActive)
+        {
+            mover.SetCustomVelocity(Vector2.zero);
+        }
 
         cannonTimer -= Time.deltaTime;
 
@@ -303,7 +306,7 @@ public class ArmorSubWeapon : SubWeaponBase
         if (mover != null)
         {
             mover.CancelRecovery();
-            mover.StopActionFreeze();
+            mover.EndCustomPhysics(false, false);
         }
     }
 
@@ -372,7 +375,7 @@ public class ArmorSubWeapon : SubWeaponBase
         if (mover != null)
         {
             mover.CancelRecovery();
-            mover.StopActionFreeze();
+            mover.EndCustomPhysics(false, false);
         }
     }
 }

@@ -61,6 +61,7 @@ public abstract class EnemyBase : MonoBehaviour
     public int ContactDamage => contactDamage;
     public bool IsInvincible => invincibleTimer > 0f;
     public virtual bool CanBeLaunched => canBeLaunched;
+    protected virtual bool AllowJustEvadeOnContact => false;
 
     // コンポーネント参照の取得と初期化
     protected virtual void Awake()
@@ -248,7 +249,7 @@ public abstract class EnemyBase : MonoBehaviour
         var playerHealth = target.GetComponent<PlayerHealth>();
         if (playerHealth != null)
         {
-            playerHealth.TakeDamage(contactDamage, transform.position, isContactDamage: true);
+            playerHealth.TakeDamage(contactDamage, transform.position, isContactDamage: true, allowJustEvade: AllowJustEvadeOnContact);
         }
     }
 }

@@ -27,14 +27,7 @@ public class PlayerGroundedState : PlayerState
     {
         base.Enter();
 
-        var sword = player.GetComponentInChildren<SwordCombat>();
-        var fighter = player.GetComponentInChildren<FighterCombat>();
-        var armor = player.GetComponentInChildren<ArmorCombat>();
-        bool isAttacking = (sword != null && sword.IsAttacking) ||
-                           (fighter != null && fighter.IsAttacking) ||
-                           (armor != null && armor.IsFiring);
-
-        if (isAttacking || mover.IsInRecovery)
+        if ((player.IsMainAttacking || mover.IsInRecovery) && !mover.IsShoryukenAscending)
         {
             mover.SetVelocityX(0f);
         }
@@ -64,15 +57,8 @@ public class PlayerGroundedState : PlayerState
         }
 
         // 攻撃中判定を取得し、ジャンプや通常ダッシュを確実にブロック
-        var sword = player.GetComponentInChildren<SwordCombat>();
-        var fighter = player.GetComponentInChildren<FighterCombat>();
-        var armor = player.GetComponentInChildren<ArmorCombat>();
-        bool isAttacking = (sword != null && sword.IsAttacking) ||
-                           (fighter != null && fighter.IsAttacking) ||
-                           (armor != null && armor.IsFiring);
-
         // サブファイター以外の通常ダッシュ、およびジャンプは攻撃中・硬直中は不可
-        if (isAttacking || mover.IsInRecovery) return;
+        if (player.IsMainAttacking || mover.IsInRecovery) return;
 
         // 地面から離れたら空中ステートへ移行
         if (!mover.IsGrounded)
@@ -124,18 +110,10 @@ public class PlayerGroundedState : PlayerState
     {
         base.PhysicsUpdate();
 
-        // 被弾ノックバック中・昇竜拳の上昇中・一閃や必殺技静止中・ミニコンボ中は横速度の上書きをスキップ
-        if (mover.IsKnockedBack || mover.IsShoryukenAscending || mover.IsActionFreezeActive || mover.IsMiniComboActive) return;
-
-        var sword = player.GetComponentInChildren<SwordCombat>();
-        var fighter = player.GetComponentInChildren<FighterCombat>();
-        var armor = player.GetComponentInChildren<ArmorCombat>();
-        bool isAttacking = (sword != null && sword.IsAttacking) ||
-                           (fighter != null && fighter.IsAttacking) ||
-                           (armor != null && armor.IsFiring);
+        if (mover.IsKnockedBack || mover.LockCustomHorizontal) return;
 
         // ガトリング射撃中、近接攻撃中、硬直中は地上移動を完全にブロック
-        if (isAttacking || mover.IsInRecovery)
+        if (player.IsMainAttacking || mover.IsInRecovery)
         {
             mover.SetVelocityX(0f);
             return;
@@ -149,13 +127,10 @@ public class PlayerGroundedState : PlayerState
     {
         mover.CancelRecovery();
 
-        var sword = player.GetComponentInChildren<SwordCombat>();
-        if (sword != null) sword.CancelAttack(resetCharge);
+        if (player.Sword != null) player.Sword.CancelAttack(resetCharge);
 
-        var fighter = player.GetComponentInChildren<FighterCombat>();
-        if (fighter != null) fighter.CancelAttack(resetCharge);
+        if (player.Fighter != null) player.Fighter.CancelAttack(resetCharge);
 
-        var armor = player.GetComponentInChildren<ArmorCombat>();
-        if (armor != null) armor.CancelAttack();
+        if (player.Armor != null) player.Armor.CancelAttack();
     }
 }

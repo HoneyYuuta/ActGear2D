@@ -245,13 +245,14 @@ public class ArmorCombat : MonoBehaviour
             ApplyAimRotation();
         }
 
-        // アニメーション更新後に銃身のエイム角度を確実に見た目へ反映
-        void LateUpdate()
+    }
+
+    // アニメーション更新後に銃身のエイム角度を確実に見た目へ反映
+    void LateUpdate()
+    {
+        if (isFiring || isReadying)
         {
-            if (isFiring || isReadying)
-            {
-                ApplyAimRotation();
-            }
+            ApplyAimRotation();
         }
     }
 

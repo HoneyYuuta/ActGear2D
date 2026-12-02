@@ -39,6 +39,7 @@ public class PlayerHealth : MonoBehaviour
 
     private PlayerMover mover;
     private FighterCombat fighterCombat;
+    private FighterCounter fighterCounter;
     private FighterSubWeapon fighterSubWeapon;
     private GearManager gearManager;
     private IPlayerInput playerInput;
@@ -67,8 +68,9 @@ public class PlayerHealth : MonoBehaviour
     void Awake()
     {
         mover = GetComponent<PlayerMover>();
-        fighterCombat = GetComponentInChildren<FighterCombat>();
-        fighterSubWeapon = GetComponentInChildren<FighterSubWeapon>();
+        fighterCombat = GetComponentInChildren<FighterCombat>(true);
+        fighterCounter = GetComponentInChildren<FighterCounter>(true);
+        fighterSubWeapon = GetComponentInChildren<FighterSubWeapon>(true);
         gearManager = GetComponent<GearManager>();
         playerInput = GetComponent<IPlayerInput>();
         allRenderers = GetComponentsInChildren<SpriteRenderer>();
@@ -136,8 +138,8 @@ public class PlayerHealth : MonoBehaviour
             Transform target = bullet.ShooterTransform != null ? bullet.ShooterTransform : bullet.transform;
             Destroy(bullet.gameObject);
 
-            if (fighterCombat == null) fighterCombat = GetComponentInChildren<FighterCombat>();
-            if (fighterCombat != null) fighterCombat.TriggerJustEvadeSuccess(target);
+            if (fighterCounter == null) fighterCounter = GetComponentInChildren<FighterCounter>(true);
+            if (fighterCounter != null) fighterCounter.TriggerJustEvadeSuccess(target);
 
             justEvadeTimer = 0f;
             return;
@@ -150,16 +152,16 @@ public class PlayerHealth : MonoBehaviour
     }
 
     // 被弾ダメージの計算とノックバック・無敵付与
-    public void TakeDamage(int damage, Vector2 hitSourcePos, bool isContactDamage = false)
+    public void TakeDamage(int damage, Vector2 hitSourcePos, bool isContactDamage = false, bool allowJustEvade = true)
     {
         if (isContactDamage && IsContactDamageImmune) return;
 
-        if (IsJustEvadeActive)
+        if (allowJustEvade && IsJustEvadeActive)
         {
             Transform target = FindNearestEnemy();
 
-            if (fighterCombat == null) fighterCombat = GetComponentInChildren<FighterCombat>();
-            if (fighterCombat != null) fighterCombat.TriggerJustEvadeSuccess(target);
+            if (fighterCounter == null) fighterCounter = GetComponentInChildren<FighterCounter>(true);
+            if (fighterCounter != null) fighterCounter.TriggerJustEvadeSuccess(target);
 
             justEvadeTimer = 0f;
             return;

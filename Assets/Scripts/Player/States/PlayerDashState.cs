@@ -33,6 +33,7 @@ public class PlayerDashState : PlayerState
     private PlayerHealth playerHealth;
     private SwordCombat swordCombat;
     private FighterCombat fighterCombat;
+    private FighterCounter fighterCounter;
     private ArmorCombat armorCombat;
 
     private bool hasExecutedDashAttack = false;
@@ -67,20 +68,26 @@ public class PlayerDashState : PlayerState
 
         if (swordCombat == null) swordCombat = player.GetComponentInChildren<SwordCombat>();
         if (fighterCombat == null) fighterCombat = player.GetComponentInChildren<FighterCombat>();
+        if (fighterCounter == null) fighterCounter = player.GetComponentInChildren<FighterCounter>(true);
         if (armorCombat == null) armorCombat = player.GetComponentInChildren<ArmorCombat>();
 
-        if (IsFighterFighter() && playerHealth != null)
+        // スロー待機中に新しくダッシュを開始した場合はスロー演出を解除してダッシュする
+        if (fighterCounter != null && fighterCounter.IsInCounterWindow)
+        {
+            fighterCounter.CancelCounter();
+        }
+        else if (gearManager != null && gearManager.IsSynergy(GearType.Fighter, GearType.Fighter) && playerHealth != null)
         {
             playerHealth.TriggerJustEvadeWindow(justEvadeWindow);
         }
 
-        if (IsArmorBalance())
+        if (gearManager != null && gearManager.IsSynergy(GearType.Armor, GearType.Balance))
         {
             mover.InitChargeDash();
             if (playerHealth != null) playerHealth.IsContactDamageImmune = false;
         }
 
-        if (IsArmorFighter())
+        if (gearManager != null && gearManager.IsSynergy(GearType.Armor, GearType.Fighter))
         {
             isLaunched = true;
             mover.SetIsDashing(true);
@@ -102,10 +109,10 @@ public class PlayerDashState : PlayerState
         mover.SetIsDashing(false);
         EndTackle();
 
-        if (mover.IsDashKickActive)
+        if (hasExecutedDashAttack && mover.LockCustomHorizontal)
         {
-            if (fighterCombat != null) fighterCombat.CancelAttack(resetCharge: false);
-            else mover.EndDashKick(mover.IsGrounded);
+            if (fighterCombat != null && fighterCombat.IsAttacking) fighterCombat.CancelAttack(resetCharge: false);
+            else mover.EndCustomPhysics(mover.IsGrounded);
         }
 
         if (playerHealth != null)
@@ -136,7 +143,7 @@ public class PlayerDashState : PlayerState
         }
 
         // ジャスト回避成立・カウンター中はダッシュ状態を即座に抜けてダッシュ攻撃誤爆を防ぐ
-        if (fighterCombat != null && fighterCombat.IsInCounterOrExecuting)
+        if (fighterCounter != null && fighterCounter.IsInCounterOrExecuting)
         {
             stateMachine.ChangeState(mover.IsGrounded ? (PlayerState)player.GroundedState : player.AirborneState);
             return;
@@ -171,7 +178,16 @@ public class PlayerDashState : PlayerState
         // ダッシュ攻撃の持続中はボタン離し・ジャンプ・時間切れ・反転を無視して出し切る
         if (isExecutingDashAttack)
         {
-            if (!IsArmorBalance()) dashTimer -= Time.deltaTime;
+            if (gearManager == null || !gearManager.IsSynergy(GearType.Armor, GearType.Balance)) dashTimer -= Time.deltaTime;
+            return;
+        }
+
+        // ダッシュ中にチャージ技など通常攻撃が始まった場合は即座にダッシュを終了して技へ移行
+        bool isMainAttackStarted = (swordCombat != null && swordCombat.IsAttacking) ||
+                                   (fighterCombat != null && fighterCombat.IsAttacking);
+        if (isMainAttackStarted)
+        {
+            stateMachine.ChangeState(mover.IsGrounded ? (PlayerState)player.GroundedState : player.AirborneState);
             return;
         }
 
@@ -219,7 +235,7 @@ public class PlayerDashState : PlayerState
 
         if (input.JumpPressed)
         {
-            float jumpSpeed = IsArmorBalance() ? mover.CurrentChargeDashSpeed : mover.DashSpeed;
+            float jumpSpeed = gearManager != null && gearManager.IsSynergy(GearType.Armor, GearType.Balance) ? mover.CurrentChargeDashSpeed : mover.DashSpeed;
 
             mover.Jump(onJumpLaunched: () =>
             {
@@ -242,7 +258,7 @@ public class PlayerDashState : PlayerState
             return;
         }
 
-        if (!IsArmorBalance())
+        if (gearManager == null || !gearManager.IsSynergy(GearType.Armor, GearType.Balance))
         {
             dashTimer -= Time.deltaTime;
             if (dashTimer <= 0f)
@@ -280,9 +296,9 @@ public class PlayerDashState : PlayerState
             return;
         }
 
-        if (mover.IsDashKickActive) return;
+        if (mover.LockCustomHorizontal) return;
 
-        if (IsArmorBalance())
+        if (gearManager != null && gearManager.IsSynergy(GearType.Armor, GearType.Balance))
         {
             mover.AccelerateChargeDash(Time.fixedDeltaTime, dashDir);
 
@@ -361,12 +377,6 @@ public class PlayerDashState : PlayerState
                 continue;
             }
 
-            var boss = col.GetComponent<SimpleBoss>();
-            if (boss != null)
-            {
-                tackleHitEnemies.Add(col);
-                boss.TakeDamage(tackleDamage, hitStop: 0.12f);
-            }
         }
     }
 
@@ -414,21 +424,4 @@ public class PlayerDashState : PlayerState
         }
     }
 
-    private bool IsArmorBalance()
-    {
-        if (gearManager == null || gearManager.CurrentMainGear == null || gearManager.CurrentSubGear == null) return false;
-        return gearManager.CurrentMainGear.gearType == GearType.Armor && gearManager.CurrentSubGear.gearType == GearType.Balance;
-    }
-
-    private bool IsFighterFighter()
-    {
-        if (gearManager == null || gearManager.CurrentMainGear == null || gearManager.CurrentSubGear == null) return false;
-        return gearManager.CurrentMainGear.gearType == GearType.Fighter && gearManager.CurrentSubGear.gearType == GearType.Fighter;
-    }
-
-    private bool IsArmorFighter()
-    {
-        if (gearManager == null || gearManager.CurrentMainGear == null || gearManager.CurrentSubGear == null) return false;
-        return gearManager.CurrentMainGear.gearType == GearType.Armor && gearManager.CurrentSubGear.gearType == GearType.Fighter;
-    }
 }

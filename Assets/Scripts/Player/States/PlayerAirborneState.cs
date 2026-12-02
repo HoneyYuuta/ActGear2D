@@ -60,8 +60,7 @@ public class PlayerAirborneState : PlayerState
             return;
         }
 
-        // 急降下スマッシュ中・必殺技静止中・ミニコンボ中は壁ずりや他の空中行動への遷移をロック
-        if (mover.IsDivingAttack || mover.IsActionFreezeActive || mover.IsMiniComboActive) return;
+        if (mover.LockCustomAirActions) return;
 
         // 2. 空中壁蹴り
         if (mover.CanWallJump && input.JumpPressed)
@@ -86,7 +85,7 @@ public class PlayerAirborneState : PlayerState
         if (!HasUsedAirAction && mover.WallDirection == 0)
         {
             // ① バランス × バランス：空中ホバー（※ダッシュジャンプ中は不可）
-            if (!IsDashJumping && IsSynergy(GearType.Balance, GearType.Balance) && input.JumpPressed)
+            if (!IsDashJumping && gearManager.IsSynergy(GearType.Balance, GearType.Balance) && input.JumpPressed)
             {
                 HasUsedAirAction = true;
                 stateMachine.ChangeState(player.HoverState);
@@ -94,7 +93,7 @@ public class PlayerAirborneState : PlayerState
             }
 
             // ② ファイター × バランス：空中2段ジャンプ または 空中ダッシュ（★ダッシュジャンプ中も2段ダッシュジャンプ可能！）
-            if (IsSynergy(GearType.Fighter, GearType.Balance))
+            if (gearManager.IsSynergy(GearType.Fighter, GearType.Balance))
             {
                 if (input.JumpPressed)
                 {
@@ -119,7 +118,7 @@ public class PlayerAirborneState : PlayerState
             }
 
             // ③ アーマー × バランス：空中8方向ブースト（※ダッシュジャンプ中は不可）
-            if (!IsDashJumping && IsSynergy(GearType.Armor, GearType.Balance))
+            if (!IsDashJumping && gearManager.IsSynergy(GearType.Armor, GearType.Balance))
             {
                 if (input.DashPressed || input.JumpPressed)
                 {
@@ -137,20 +136,12 @@ public class PlayerAirborneState : PlayerState
         }
     }
 
-    // 特定のギア組み合わせ判定
-    private bool IsSynergy(GearType main, GearType sub)
-    {
-        if (gearManager == null || gearManager.CurrentMainGear == null || gearManager.CurrentSubGear == null) return false;
-        return gearManager.CurrentMainGear.gearType == main && gearManager.CurrentSubGear.gearType == sub;
-    }
-
     // 空中での移動物理制御（攻撃中・後隙中でも自由に移動＆左右振り向き可能）
     public override void PhysicsUpdate()
     {
         base.PhysicsUpdate();
 
-        // 壁蹴り直後・被弾ノックバック中・急降下中・必殺技静止中・地上昇竜上昇中・ミニコンボ中は横速度上書きを防止
-        if (mover.IsWallKickLocked || mover.IsKnockedBack || mover.IsDivingAttack || mover.IsActionFreezeActive || mover.IsShoryukenHorizontalLocked || mover.IsMiniComboActive) return;
+        if (mover.IsWallKickLocked || mover.IsKnockedBack || mover.LockCustomHorizontal) return;
 
         // ダッシュジャンプ中の空中制御
         if (IsDashJumping)

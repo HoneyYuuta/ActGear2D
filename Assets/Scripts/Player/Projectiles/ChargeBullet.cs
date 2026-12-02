@@ -16,8 +16,9 @@ public class ChargeBullet : ProjectileBase
     [Header("Lv3つよチャージ設定")]
     [SerializeField] private int mainDamage = 5;
     [SerializeField] private int spreadDamage = 2;
-    [SerializeField] private float spreadSpeed = 22f;
-    [SerializeField] private float spreadLifeTime = 0.35f;
+    [SerializeField] private float spreadLifeTime = 0.65f;
+    [SerializeField] private float spreadAngularSpeed = 540f;
+    [SerializeField] private float spreadRadialSpeed = 11f;
 
     [Header("各レベルの見た目スケール（直径1ユニット基準）")]
     [SerializeField] private Vector2 lv0Scale = new Vector2(0.20f, 0.11f);
@@ -46,6 +47,9 @@ public class ChargeBullet : ProjectileBase
     private Vector3 lastOrb1Pos;
     private Vector3 lastOrb2Pos;
     private float orbitAngle = 0f;
+    private Vector3 spiralOrigin;
+    private float spiralAngle = 0f;
+    private float spiralRadius = 0.2f;
 
     // フルチャージ（Lv2）のみ壁を貫通
     protected override bool CanPierceWall => (chargeLevel == 2);
@@ -143,22 +147,38 @@ public class ChargeBullet : ProjectileBase
         }
     }
 
-    // 拡散光弾としての発射初期化
-    public void LaunchAsSpreadBullet(Vector2 direction)
+    // 渦巻き拡散光弾としての発射初期化
+    public void LaunchAsSpreadBullet(Vector3 originPos, float initialAngleDeg)
     {
         chargeLevel = -1;
         damage = spreadDamage;
-        speed = spreadSpeed;
         lifeTime = spreadLifeTime;
         bulletRadius = 0.12f;
+
+        spiralOrigin = originPos;
+        spiralAngle = initialAngleDeg;
+        spiralRadius = 0.2f;
+
+        Vector2 tangentVel = CalculateSpiralDelta(Time.fixedDeltaTime) / Time.fixedDeltaTime;
+        speed = tangentVel.magnitude;
 
         Color spreadColor = new Color(1f, 0.78f, 0.1f);
         transform.localScale = new Vector3(spreadScale.x, spreadScale.y, 1f);
         SyncColliderSize(spreadScale);
         if (sr != null) sr.color = spreadColor;
 
-        base.Launch(direction);
+        base.Launch(tangentVel.normalized);
         ApplyChargeVisuals(chargeLevel);
+    }
+
+    // 指定時間後の渦巻き目標位置への移動ベクトルを算出
+    private Vector2 CalculateSpiralDelta(float dt)
+    {
+        float nextAngle = spiralAngle + spreadAngularSpeed * dt;
+        float nextRadius = spiralRadius + spreadRadialSpeed * dt;
+        float rad = nextAngle * Mathf.Deg2Rad;
+        Vector3 nextPos = spiralOrigin + new Vector3(Mathf.Cos(rad), Mathf.Sin(rad), 0f) * nextRadius;
+        return (Vector2)(nextPos - transform.position);
     }
 
     // チャージ段階に応じた白コアと途切れない半透明ベール残像を設定
@@ -199,7 +219,7 @@ public class ChargeBullet : ProjectileBase
         }
     }
 
-    // 毎フレームの螺旋公転と追従オーブ用途切れない残像の生成
+    // 毎フレームの螺旋公転・オーブ残像・渦巻き拡散軌道の更新
     protected override void OnUpdate()
     {
         if (chargeLevel == 3)
@@ -210,6 +230,23 @@ public class ChargeBullet : ProjectileBase
 
             UpdateOrb(orb1, orbSr1, rad1, ref lastOrb1Pos);
             UpdateOrb(orb2, orbSr2, rad2, ref lastOrb2Pos);
+        }
+        else if (chargeLevel == -1 && !IsDeflected && Time.deltaTime > 0.0001f)
+        {
+            spiralAngle += spreadAngularSpeed * Time.deltaTime;
+            spiralRadius += spreadRadialSpeed * Time.deltaTime;
+
+            float rad = spiralAngle * Mathf.Deg2Rad;
+            Vector3 nextPos = spiralOrigin + new Vector3(Mathf.Cos(rad), Mathf.Sin(rad), 0f) * spiralRadius;
+            Vector2 delta = (Vector2)(nextPos - transform.position);
+
+            if (delta.sqrMagnitude > 0.00001f)
+            {
+                moveDirection = delta.normalized;
+                speed = delta.magnitude / Time.deltaTime;
+                float angle = Mathf.Atan2(moveDirection.y, moveDirection.x) * Mathf.Rad2Deg;
+                transform.rotation = Quaternion.Euler(0f, 0f, angle);
+            }
         }
     }
 
@@ -339,7 +376,7 @@ public class ChargeBullet : ProjectileBase
         }
     }
 
-    // Lv3着弾時の追従オーブ切り離し破棄および斜め4方向拡散
+    // Lv3着弾時の追従オーブ切り離し破棄および渦巻き4方向拡散
     private void ExplodeAndSpread()
     {
         if (orb1 != null)
@@ -353,18 +390,19 @@ public class ChargeBullet : ProjectileBase
             Destroy(orb2);
         }
 
+        Vector3 centerOrigin = transform.position;
         float[] spreadAngles = new float[] { 45f, 135f, 225f, 315f };
 
         foreach (float ang in spreadAngles)
         {
             float rad = ang * Mathf.Deg2Rad;
-            Vector2 spreadDir = new Vector2(Mathf.Cos(rad), Mathf.Sin(rad)).normalized;
+            Vector3 startPos = centerOrigin + new Vector3(Mathf.Cos(rad), Mathf.Sin(rad), 0f) * 0.2f;
 
-            GameObject spreadObj = Instantiate(gameObject, transform.position, Quaternion.identity);
+            GameObject spreadObj = Instantiate(gameObject, startPos, Quaternion.identity);
             var spreadBullet = spreadObj.GetComponent<ChargeBullet>();
             if (spreadBullet != null)
             {
-                spreadBullet.LaunchAsSpreadBullet(spreadDir);
+                spreadBullet.LaunchAsSpreadBullet(centerOrigin, ang);
             }
         }
 

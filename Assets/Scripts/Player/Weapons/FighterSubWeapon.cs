@@ -126,7 +126,7 @@ public class FighterSubWeapon : SubWeaponBase
         if (fistLSr != null) fistLSr.color = originalFistLColor;
     }
 
-    // サブ攻撃実行（壁ずり反転対応）
+    // サブ攻撃実行（壁ずり反転対応・ノンチャ〜フルチャ共通硬直）
     protected override void ExecuteSubWeapon()
     {
         float dir = mover != null ? (mover.IsWallSliding ? -mover.WallDirection : mover.FacingDirection) : 1f;
@@ -140,13 +140,18 @@ public class FighterSubWeapon : SubWeaponBase
             anim.Play(subAttackAnimName, 0, 0f);
         }
 
+        if (currentChargeLevel < 3 && mover != null)
+        {
+            mover.ApplyRecovery(actionDuration);
+        }
+
         StartHoldingPose(actionDuration);
         shootDelayTween?.Kill();
 
         switch (currentChargeLevel)
         {
             case 0:
-                ExecutePalmStrike(dir);
+                ExecutePalmStrike();
                 break;
 
             case 1:
@@ -169,23 +174,15 @@ public class FighterSubWeapon : SubWeaponBase
         }
     }
 
-    // 近接掌打の実行
-    private void ExecutePalmStrike(float dir)
+    // 近接掌打の実行（体は前に出さず密着被弾を防ぐ）
+    private void ExecutePalmStrike()
     {
         if (hitboxL != null)
         {
             hitboxL.SetDamage(palmDamage);
             hitboxL.SetIgnoreInvincible(false);
+            hitboxL.SetAttackProperty(AttackProperty.Normal);
         }
-
-        if (mover != null)
-        {
-            mover.ApplyRecovery(actionDuration);
-            Transform playerRoot = mover.transform;
-            playerRoot.DOKill(complete: true);
-            playerRoot.DOPunchPosition(new Vector3(dir * palmStepForce, 0f, 0f), 0.12f, vibrato: 1);
-        }
-        hitboxL.SetAttackProperty(AttackProperty.Normal);
     }
 
     // 気功弾の発射

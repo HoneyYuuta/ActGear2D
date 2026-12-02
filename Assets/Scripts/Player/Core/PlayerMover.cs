@@ -62,7 +62,6 @@ public class PlayerMover : MonoBehaviour
     private float recoveryTimer;
     private float knockbackTimer;
     private bool isShoryukenAscending = false;
-    private bool isShoryukenHorizontalLocked = false;
     private float dashStepTimer = 0f;
     private float dashStepCurrentSpeed = 0f;
 
@@ -89,12 +88,11 @@ public class PlayerMover : MonoBehaviour
     public bool IsPreparingAction { get; private set; }
     public bool IsInRecovery => recoveryTimer > 0f || knockbackTimer > 0f || dashStepTimer > 0f;
     public bool IsKnockedBack => knockbackTimer > 0f;
-    public bool IsDivingAttack { get; private set; }
-    public bool IsActionFreezeActive { get; private set; }
-    public bool IsDashKickActive { get; private set; }
     public bool IsShoryukenAscending => isShoryukenAscending;
-    public bool IsShoryukenHorizontalLocked => isShoryukenHorizontalLocked;
-    public bool IsMiniComboActive { get; private set; }
+    public bool IsCustomPhysicsActive { get; private set; }
+    public bool LockCustomHorizontal { get; private set; }
+    public bool LockCustomAirActions { get; private set; }
+    public bool PreventJumpCut { get; private set; }
 
     // コンポーネント参照の取得と初期化
     void Awake()
@@ -135,7 +133,7 @@ public class PlayerMover : MonoBehaviour
         if (isShoryukenAscending && rb.linearVelocity.y <= 0f)
         {
             isShoryukenAscending = false;
-            isShoryukenHorizontalLocked = false;
+            EndCustomPhysics(false, false);
         }
     }
 
@@ -199,17 +197,19 @@ public class PlayerMover : MonoBehaviour
         if (IsGrounded && !isShoryukenAscending) SetVelocityX(0f);
     }
 
-    // 攻撃硬直などの中断解除（被弾ノックバック時間は消さない）
+    // 攻撃硬直やタメの中断解除（被弾ノックバック時間は消さない）
     public void CancelRecovery()
     {
         recoveryTimer = 0f;
         dashStepTimer = 0f;
         isShoryukenAscending = false;
-        isShoryukenHorizontalLocked = false;
-        IsDivingAttack = false;
-        if (IsActionFreezeActive) StopActionFreeze();
-        if (IsDashKickActive) EndDashKick(IsGrounded);
-        if (IsMiniComboActive) EndMiniCombo(false);
+        if (IsPreparingAction)
+        {
+            IsPreparingAction = false;
+            transform.DOKill();
+            transform.localScale = new Vector3(FacingDirection, 1f, 1f);
+        }
+        EndCustomPhysics(false, false);
     }
 
     // 被弾ノックバック初速の付与
@@ -217,11 +217,13 @@ public class PlayerMover : MonoBehaviour
     {
         knockbackTimer = duration;
         isShoryukenAscending = false;
-        isShoryukenHorizontalLocked = false;
-        IsDivingAttack = false;
-        if (IsActionFreezeActive) StopActionFreeze();
-        if (IsDashKickActive) EndDashKick(false);
-        if (IsMiniComboActive) EndMiniCombo(false);
+        if (IsPreparingAction)
+        {
+            IsPreparingAction = false;
+            transform.DOKill();
+            transform.localScale = new Vector3(FacingDirection, 1f, 1f);
+        }
+        EndCustomPhysics(false, false);
         rb.linearVelocity = force;
     }
 
@@ -239,22 +241,20 @@ public class PlayerMover : MonoBehaviour
         recoveryTimer = 0f;
         dashStepTimer = 0f;
         isShoryukenAscending = true;
-        isShoryukenHorizontalLocked = lockHorizontal;
-
-        if (lockHorizontal)
-        {
-            rb.linearVelocity = new Vector2(FacingDirection * forwardForce, upwardForce);
-        }
-        else
-        {
-            rb.linearVelocity = new Vector2(rb.linearVelocity.x, upwardForce);
-        }
+        Vector2 initialVelocity = lockHorizontal
+            ? new Vector2(FacingDirection * forwardForce, upwardForce)
+            : new Vector2(rb.linearVelocity.x, upwardForce);
+        BeginCustomPhysics(lockHorizontal, false, true, false, initialVelocity);
     }
 
     // ジャンプボタン離し時の上昇速度カット（ノックバック中・昇竜中・急降下中・飛び蹴り中・ミニコンボ中は保護）
     public void CutJump()
     {
-        if (isShoryukenAscending || IsInRecovery || IsDivingAttack || IsDashKickActive || IsMiniComboActive) return;
+        if (isShoryukenAscending || IsInRecovery || PreventJumpCut) return;
+        if (rb.linearVelocity.y > 0)
+        {
+            rb.linearVelocity = new Vector2(rb.linearVelocity.x, 0f);
+        }
     }
 
     // 接地および壁接触の衝突判定
@@ -398,139 +398,50 @@ public class PlayerMover : MonoBehaviour
         Gizmos.DrawWireCube(targetCenter, boxSize);
     }
 
-    // セミチャ用：ちょんとホップ上昇を開始
-    public void StartDiveHop(float hopForce)
+    public void BeginCustomPhysics(bool lockHorizontal, bool lockAirActions, bool preventJumpCut, bool disableGravity, Vector2? initialVelocity = null)
     {
         recoveryTimer = 0f;
         dashStepTimer = 0f;
-        IsDivingAttack = true;
-        rb.linearVelocity = new Vector2(0f, hopForce);
+        IsCustomPhysicsActive = true;
+        LockCustomHorizontal = lockHorizontal;
+        LockCustomAirActions = lockAirActions;
+        PreventJumpCut = preventJumpCut;
+        rb.gravityScale = disableGravity ? 0f : defaultGravityScale;
+        if (initialVelocity.HasValue) rb.linearVelocity = initialVelocity.Value;
     }
 
-    // セミチャ用：真下への急降下速度を適用
-    public void SetDiveFall(float fallSpeed)
+    public void SetCustomVelocity(Vector2 velocity)
     {
-        rb.linearVelocity = new Vector2(0f, -Mathf.Abs(fallSpeed));
+        if (IsCustomPhysicsActive) rb.linearVelocity = velocity;
     }
 
-    // セミチャ用：急降下状態の終了
-    public void EndDiveAttack()
+    public void SetCustomVelocityX(float vx)
     {
-        IsDivingAttack = false;
+        if (IsCustomPhysicsActive) rb.linearVelocity = new Vector2(vx, rb.linearVelocity.y);
     }
 
-    // 必殺技用の空中・地上完全停止開始
-    public void StartActionFreeze()
+    public void SetCustomVelocityY(float vy)
     {
-        IsActionFreezeActive = true;
-        rb.gravityScale = 0f;
-        rb.linearVelocity = Vector2.zero;
+        if (IsCustomPhysicsActive) rb.linearVelocity = new Vector2(rb.linearVelocity.x, vy);
     }
 
-    // 必殺技中の重力ゼロ・静止維持
-    public void MaintainActionFreeze()
+    // カスタム物理の終了および重力の復元
+    public void EndCustomPhysics(bool resetVelocityOnGround = false, bool dampVelocityInAir = false)
     {
-        if (!IsActionFreezeActive) return;
-        rb.gravityScale = 0f;
-        rb.linearVelocity = Vector2.zero;
-    }
+        if (!IsCustomPhysicsActive) return;
 
-    // 必殺技終了による重力復帰
-    public void StopActionFreeze()
-    {
-        IsActionFreezeActive = false;
         rb.gravityScale = defaultGravityScale;
-    }
-
-    // 飛び蹴りダッシュ攻撃：ちょいジャンプ（ホップ）開始
-    public void StartDashKickHop(float hopSpeedX, float hopForceY)
-    {
-        recoveryTimer = 0f;
-        dashStepTimer = 0f;
-        IsDashKickActive = true;
-        rb.gravityScale = defaultGravityScale;
-        rb.linearVelocity = new Vector2(FacingDirection * hopSpeedX, hopForceY);
-    }
-
-    // 飛び蹴りホップ中の水平速度維持
-    public void MaintainDashKickHop(float hopSpeedX)
-    {
-        if (!IsDashKickActive) return;
-        rb.linearVelocity = new Vector2(FacingDirection * hopSpeedX, rb.linearVelocity.y);
-    }
-
-    // 飛び蹴り突進：重力ゼロで斜め下前方への超スピードを適用
-    public void SetDashKickVelocity(float speedX, float fallSpeedY)
-    {
-        if (!IsDashKickActive) return;
-        rb.gravityScale = 0f;
-        rb.linearVelocity = new Vector2(FacingDirection * speedX, -Mathf.Abs(fallSpeedY));
-    }
-
-    // 飛び蹴り終了：重力復帰および着地時の滑り停止
-    public void EndDashKick(bool resetHorizontalOnGround)
-    {
-        if (!IsDashKickActive) return;
-        IsDashKickActive = false;
-        rb.gravityScale = defaultGravityScale;
-        if (resetHorizontalOnGround)
+        IsCustomPhysicsActive = false;
+        LockCustomHorizontal = false;
+        LockCustomAirActions = false;
+        PreventJumpCut = false;
+        if (resetVelocityOnGround && IsGrounded)
         {
             rb.linearVelocity = Vector2.zero;
         }
-        else
+        else if (dampVelocityInAir && !IsGrounded)
         {
             rb.linearVelocity = new Vector2(rb.linearVelocity.x * 0.4f, Mathf.Min(rb.linearVelocity.y, 0f));
-        }
-    }
-
-    // ファイター×ファイター3段目：ミニ昇竜アッパー開始
-    public void StartMiniShoryu(float upForce, float forwardSpeed)
-    {
-        recoveryTimer = 0f;
-        dashStepTimer = 0f;
-        IsMiniComboActive = true;
-        rb.gravityScale = defaultGravityScale;
-        rb.linearVelocity = new Vector2(FacingDirection * forwardSpeed, upForce);
-    }
-
-    // ミニ昇竜上昇中の前進速度維持
-    public void MaintainMiniShoryu(float forwardSpeed)
-    {
-        if (!IsMiniComboActive) return;
-        rb.linearVelocity = new Vector2(FacingDirection * forwardSpeed, rb.linearVelocity.y);
-    }
-
-    // 頂点到達後：真下への落下パンチ速度適用
-    public void SetMiniComboFall(float fallSpeed)
-    {
-        if (!IsMiniComboActive) return;
-        rb.linearVelocity = new Vector2(0f, -Mathf.Abs(fallSpeed));
-    }
-
-    // 着地後：前を向いたまま後ろへちょいジャンプして元位置へ戻る
-    public void StartMiniBackHop(float backSpeedX, float hopForceY)
-    {
-        if (!IsMiniComboActive) return;
-        rb.gravityScale = defaultGravityScale;
-        rb.linearVelocity = new Vector2(-FacingDirection * backSpeedX, hopForceY);
-    }
-
-    // バックホップ中の後退速度維持
-    public void MaintainMiniBackHop(float backSpeedX)
-    {
-        if (!IsMiniComboActive) return;
-        rb.linearVelocity = new Vector2(-FacingDirection * backSpeedX, rb.linearVelocity.y);
-    }
-
-    // ファイター×ファイター3段目終了
-    public void EndMiniCombo(bool resetVelocityOnGround)
-    {
-        if (!IsMiniComboActive) return;
-        IsMiniComboActive = false;
-        rb.gravityScale = defaultGravityScale;
-        if (resetVelocityOnGround)
-        {
-            rb.linearVelocity = Vector2.zero;
         }
     }
 }
