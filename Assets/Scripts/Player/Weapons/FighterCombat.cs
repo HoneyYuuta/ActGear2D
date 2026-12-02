@@ -143,6 +143,10 @@ public class FighterCombat : MonoBehaviour
     [SerializeField] private float miniBackHopSpeedX = 4.5f;
     [SerializeField] private float miniBackHopForceY = 6.5f;
     [SerializeField] private float miniBackHopDuration = 0.18f;
+    [SerializeField] private float miniTossForwardX = 2.5f;
+    [SerializeField] private float miniTossUpY = 10.5f;
+    [SerializeField] private float miniSlamForwardX = 1.5f;
+    [SerializeField] private float miniSlamDownY = 18f;
 
     private Animator anim;
     private IPlayerInput playerInput;
@@ -186,6 +190,7 @@ public class FighterCombat : MonoBehaviour
     private enum MiniComboPhase { None, Rising, Falling, BackHopping }
     private MiniComboPhase miniComboPhase = MiniComboPhase.None;
     private float miniComboTimer = 0f;
+    private bool isMiniComboInvincible = false;
     private bool isWaitingShoryuApexExplosion = false;
     private Tween finisherExplosionTween;
     private Tween majinkenExplosionTween;
@@ -253,6 +258,7 @@ public class FighterCombat : MonoBehaviour
         pendingReleaseTimer = 0f;
         dashKickPhase = DashKickPhase.None;
         miniComboPhase = MiniComboPhase.None;
+        isMiniComboInvincible = false;
         if (playerHealth != null) playerHealth.CancelActionInvincible();
     }
 
@@ -938,6 +944,13 @@ public class FighterCombat : MonoBehaviour
         miniComboPhase = MiniComboPhase.Rising;
         miniComboTimer = 0.05f;
 
+        // 3段目開始から終了・復帰まで完全無敵を付与
+        if (playerHealth != null)
+        {
+            isMiniComboInvincible = true;
+            playerHealth.SetContinuousActionInvincible(true);
+        }
+
         if (anim != null)
         {
             string playName = anim.HasState(0, Animator.StringToHash(fighterCombo3UpAnimName)) ? fighterCombo3UpAnimName : "Fighter_Punch5";
@@ -946,18 +959,21 @@ public class FighterCombat : MonoBehaviour
 
         ApplyHitboxDamage(fighterCombo3.hand, fighterCombo3.damage);
 
-        // 1hit目のミニ昇竜が当たった後、2hit目の落下パンチも確実に当たるよう0.05s無敵・盾破壊に設定
+        // 1hit目のミニ昇竜で軽く上にトスし、2hit目の落下パンチも確実に当たるよう0.05s無敵・盾破壊に設定
+        Vector2 tossVel = new Vector2(miniTossForwardX, miniTossUpY);
         if (hitboxL != null)
         {
             hitboxL.SetIgnoreInvincible(true);
             hitboxL.SetCustomInvincibleTime(0.05f);
             hitboxL.SetAttackProperty(AttackProperty.GuardBreak);
+            hitboxL.SetLaunchOnHit(true, tossVel);
         }
         if (hitboxR != null)
         {
             hitboxR.SetIgnoreInvincible(true);
             hitboxR.SetCustomInvincibleTime(0.05f);
             hitboxR.SetAttackProperty(AttackProperty.GuardBreak);
+            hitboxR.SetLaunchOnHit(true, tossVel);
         }
 
         if (mover != null)
@@ -989,9 +1005,18 @@ public class FighterCombat : MonoBehaviour
                             anim.Play(playName, 0, 0f);
                         }
 
-                        // 2hit目の落下パンチも盾破壊（ここで通常の長い無敵を発生）
-                        if (hitboxL != null) hitboxL.SetCustomInvincibleTime(-1f);
-                        if (hitboxR != null) hitboxR.SetCustomInvincibleTime(-1f);
+                        // 2hit目の落下パンチも盾破壊＆地面への叩きつけを設定（ここで通常の長い無敵を発生）
+                        Vector2 slamVel = new Vector2(miniSlamForwardX, -Mathf.Abs(miniSlamDownY));
+                        if (hitboxL != null)
+                        {
+                            hitboxL.SetCustomInvincibleTime(-1f);
+                            hitboxL.SetLaunchOnHit(true, slamVel);
+                        }
+                        if (hitboxR != null)
+                        {
+                            hitboxR.SetCustomInvincibleTime(-1f);
+                            hitboxR.SetLaunchOnHit(true, slamVel);
+                        }
 
                         mover.SetMiniComboFall(miniDiveFallSpeed);
                     }
@@ -1380,6 +1405,12 @@ public class FighterCombat : MonoBehaviour
             if (playerHealth != null) playerHealth.IsContactDamageImmune = false;
         }
 
+        if (isMiniComboInvincible)
+        {
+            isMiniComboInvincible = false;
+            if (playerHealth != null) playerHealth.SetContinuousActionInvincible(false);
+        }
+
         if (isExecutingCounter)
         {
             isExecutingCounter = false;
@@ -1395,6 +1426,7 @@ public class FighterCombat : MonoBehaviour
             hitboxL.SetIgnoreInvincible(false);
             hitboxL.SetCustomInvincibleTime(-1f);
             hitboxL.SetAttackProperty(AttackProperty.Normal);
+            hitboxL.SetLaunchOnHit(false, Vector2.zero);
             hitboxL.Deactivate();
         }
         if (hitboxR != null)
@@ -1402,6 +1434,7 @@ public class FighterCombat : MonoBehaviour
             hitboxR.SetIgnoreInvincible(false);
             hitboxR.SetCustomInvincibleTime(-1f);
             hitboxR.SetAttackProperty(AttackProperty.Normal);
+            hitboxR.SetLaunchOnHit(false, Vector2.zero);
             hitboxR.Deactivate();
         }
 
@@ -1420,6 +1453,8 @@ public class FighterCombat : MonoBehaviour
         if (playerHealth != null) playerHealth.CancelActionInvincible();
         EndCounterWindow();
         ReturnToIdle();
+        if (resetCharge) ResetCharge();
+        if (mover != null) mover.CancelRecovery();
     }
 
     public void CancelAttack() => CancelAttack(true);

@@ -20,6 +20,8 @@ public class AttackHitbox : MonoBehaviour
     private EffectType? customEffectType = null;
     private float baseEffectAngle = 0f;
     private float randomAngleRange = 0f;
+    private bool applyLaunchOnHit = false;
+    private Vector2 launchVelocityOnHit = Vector2.zero;
     private Collider2D col;
     private Transform playerRoot;
 
@@ -39,6 +41,13 @@ public class AttackHitbox : MonoBehaviour
     public void SetIgnoreInvincible(bool enable) => ignoreInvincible = enable;
     public void SetCustomInvincibleTime(float duration) => customInvincibleTime = duration;
     public void SetAttackProperty(AttackProperty prop) => attackProperty = prop;
+
+    // ヒット時（ダメージ成立時）に敵へ打ち上げ・叩きつけ速度を与える設定
+    public void SetLaunchOnHit(bool enable, Vector2 velocity)
+    {
+        applyLaunchOnHit = enable;
+        launchVelocityOnHit = velocity;
+    }
 
     // ヒット時に再生する固有エフェクトの種類・基準角度・揺らぎ幅を設定
     public void SetHitEffect(EffectType? type, float angle = 0f, float randomRange = 0f)
@@ -70,7 +79,13 @@ public class AttackHitbox : MonoBehaviour
             Vector2 sourcePos = playerRoot != null ? (Vector2)playerRoot.position : (Vector2)transform.position;
             Vector2 effectPos = other.ClosestPoint(transform.position);
             float finalAngle = baseEffectAngle + Random.Range(-randomAngleRange, randomAngleRange);
-            enemy.TakeDamage(damage, hitStopDuration, ignoreInvincible, customInvincibleTime, sourcePos, attackProperty, effectPos, customEffectType, finalAngle);
+            DamageResult result = enemy.TakeDamage(damage, hitStopDuration, ignoreInvincible, customInvincibleTime, sourcePos, attackProperty, effectPos, customEffectType, finalAngle);
+
+            if (result == DamageResult.Hit && applyLaunchOnHit && enemy.CanBeLaunched)
+            {
+                float dirX = (playerRoot != null) ? Mathf.Sign(playerRoot.localScale.x) : 1f;
+                enemy.ApplyLaunch(new Vector2(dirX * launchVelocityOnHit.x, launchVelocityOnHit.y));
+            }
             return;
         }
 

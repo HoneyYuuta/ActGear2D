@@ -32,6 +32,7 @@ public class FlyingEnemy : EnemyBase
     private Vector3 startPos;
     private float patrolTimer = 0f;
     private float shootTimer = 0f;
+    private float launchStunTimer = 0f;
     private Transform playerTransform;
 
     // 無重力設定とレイヤー初期化
@@ -63,12 +64,33 @@ public class FlyingEnemy : EnemyBase
         if (player != null) playerTransform = player.transform;
     }
 
+    // 空中敵の打ち上げ・叩きつけ対応：一時的に重力を有効化しホバリング制御を停止
+    public override void ApplyLaunch(Vector2 velocity, float gravityStunDuration = 0.4f)
+    {
+        if (!CanBeLaunched || rb == null || currentHp <= 0) return;
+
+        launchStunTimer = gravityStunDuration;
+        rb.gravityScale = 2.5f;
+        rb.linearVelocity = velocity;
+    }
+
     // 索敵判定・停止狙撃・パトロール飛行の制御
     protected override void Update()
     {
         base.Update();
 
         if (currentHp <= 0) return;
+
+        // トス・叩きつけ中は重力落下を優先し、時間終了で無重力ホバーへ復帰
+        if (launchStunTimer > 0f)
+        {
+            launchStunTimer -= Time.deltaTime;
+            if (launchStunTimer <= 0f && rb != null)
+            {
+                rb.gravityScale = 0f;
+            }
+            return;
+        }
 
         bool canSeePlayer = IsPlayerInSight();
 

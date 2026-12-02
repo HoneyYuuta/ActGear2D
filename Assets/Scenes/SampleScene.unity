@@ -9704,6 +9704,7 @@ MonoBehaviour:
   maxHp: 10
   contactDamage: 2
   invincibleDuration: 0.05
+  canBeLaunched: 1
   defaultHitStopDuration: 0.08
   shakeStrength: 0.2
   detectionRange: 11
@@ -10728,6 +10729,7 @@ MonoBehaviour:
   maxHp: 30
   contactDamage: 3
   invincibleDuration: 0.6
+  canBeLaunched: 1
   defaultHitStopDuration: 0.08
   shakeStrength: 0.2
   actionInterval: 2
@@ -10936,6 +10938,7 @@ MonoBehaviour:
   maxHp: 20
   contactDamage: 2
   invincibleDuration: 0.05
+  canBeLaunched: 1
   defaultHitStopDuration: 0.08
   shakeStrength: 0.2
 --- !u!50 &870974985
@@ -11304,6 +11307,7 @@ MonoBehaviour:
   maxHp: 3
   contactDamage: 2
   invincibleDuration: 0.05
+  canBeLaunched: 1
   defaultHitStopDuration: 0.08
   shakeStrength: 0.2
   patrolOffset: {x: 3.5, y: 0}
@@ -12287,6 +12291,7 @@ MonoBehaviour:
   maxHp: 3
   contactDamage: 2
   invincibleDuration: 0.05
+  canBeLaunched: 1
   defaultHitStopDuration: 0.08
   shakeStrength: 0.2
   detectionRange: 9.5
@@ -13261,6 +13266,10 @@ MonoBehaviour:
   miniBackHopSpeedX: 6
   miniBackHopForceY: 7
   miniBackHopDuration: 0.18
+  miniTossForwardX: 2.5
+  miniTossUpY: 10.5
+  miniSlamForwardX: 1.5
+  miniSlamDownY: 18
 --- !u!95 &1533719164
 Animator:
   serializedVersion: 7
@@ -13778,6 +13787,7 @@ MonoBehaviour:
   maxHp: 3
   contactDamage: 2
   invincibleDuration: 0.05
+  canBeLaunched: 1
   defaultHitStopDuration: 0.08
   shakeStrength: 0.2
   moveSpeed: 3

@@ -42,6 +42,7 @@ public abstract class EnemyBase : MonoBehaviour
     [SerializeField] protected int maxHp = 3;
     [SerializeField] protected int contactDamage = 2;
     [SerializeField] protected float invincibleDuration = 0.05f;
+    [SerializeField] protected bool canBeLaunched = true;
 
     [Header("手応え演出設定")]
     [SerializeField] protected float defaultHitStopDuration = 0.08f;
@@ -59,7 +60,7 @@ public abstract class EnemyBase : MonoBehaviour
     public int MaxHp => maxHp;
     public int ContactDamage => contactDamage;
     public bool IsInvincible => invincibleTimer > 0f;
-    public virtual bool CanBeLaunched => true;
+    public virtual bool CanBeLaunched => canBeLaunched;
 
     // コンポーネント参照の取得と初期化
     protected virtual void Awake()
@@ -205,6 +206,13 @@ public abstract class EnemyBase : MonoBehaviour
             sr.color = originalColor;
         }
         blinkCoroutine = null;
+    }
+
+    // 打ち上げ・叩きつけの物理初速を適用（FlyingEnemy等の上書き対応）
+    public virtual void ApplyLaunch(Vector2 velocity, float gravityStunDuration = 0.4f)
+    {
+        if (!CanBeLaunched || rb == null || currentHp <= 0) return;
+        rb.linearVelocity = velocity;
     }
 
     // 死亡演出

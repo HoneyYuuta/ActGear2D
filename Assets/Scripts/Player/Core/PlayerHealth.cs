@@ -50,9 +50,10 @@ public class PlayerHealth : MonoBehaviour
 
     private float justEvadeTimer = 0f;
     private float actionInvincibleTimer = 0f;
+    private bool isContinuousActionInvincible = false;
 
     public bool IsJustEvadeActive => justEvadeTimer > 0f;
-    public bool IsActionInvincible => actionInvincibleTimer > 0f;
+    public bool IsActionInvincible => actionInvincibleTimer > 0f || isContinuousActionInvincible;
     public event Action<int, int> OnHpChanged;
     public event Action OnDied;
 
@@ -114,10 +115,17 @@ public class PlayerHealth : MonoBehaviour
         actionInvincibleTimer = Mathf.Max(actionInvincibleTimer, duration);
     }
 
+    // 動作中継続する技無敵のON/OFF設定
+    public void SetContinuousActionInvincible(bool active)
+    {
+        isContinuousActionInvincible = active;
+    }
+
     // 技無敵の即時解除
     public void CancelActionInvincible()
     {
         actionInvincibleTimer = 0f;
+        isContinuousActionInvincible = false;
     }
 
     // 敵弾命中時の見切り・技無敵判定
