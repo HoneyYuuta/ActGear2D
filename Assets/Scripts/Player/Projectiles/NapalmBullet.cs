@@ -6,10 +6,8 @@ using UnityEngine;
 /// アーマーギアのサブ武器（セミチャージ）で発射される着弾起爆式ナパーム弾。
 /// 
 /// 主な担当機能：
-/// 1. 目の前の地面に向けて射出され、接触した瞬間に火柱を展開する
-/// 2. 地面めり込み防止（ClosestPoint）：
-///    トリガー判定で地中にめり込んでも、衝突した地面の表面座標を自動計算して
-///    地表のピッタリの高さに火柱を展開する！
+/// 1. 手前の地面へ向けて急落下し、接触した瞬間に火柱を展開する
+/// 2. Continuous設定と軌跡CircleCast走査により、高速落下時の地面すり抜け・地中爆発を完全防止
 /// 3. 敵への直撃時も確実に火柱を展開して消滅する
 /// =========================================================================================
 /// </summary>
@@ -22,10 +20,16 @@ public class NapalmBullet : MonoBehaviour
     [SerializeField] private GameObject firePillarPrefab;
     [Tooltip("画面外へ消えた時の最大寿命（秒）")]
     [SerializeField] private float lifeTime = 2.0f;
+    [Tooltip("急落下させるための重力倍率")]
+    [SerializeField] private float napalmGravityScale = 5.0f;
+    [SerializeField] private float bulletRadius = 0.12f;
+    [SerializeField] private LayerMask groundLayer;
 
     private Rigidbody2D rb;
+    private Vector2 lastPos;
+    private bool hasExploded = false;
 
-    // コンポーネントの初期化と重力設定
+    // コンポーネントの初期化と連続衝突検知・重力設定
     void Awake()
     {
         var col = GetComponent<Collider2D>();
@@ -33,13 +37,20 @@ public class NapalmBullet : MonoBehaviour
 
         rb = GetComponent<Rigidbody2D>();
         rb.bodyType = RigidbodyType2D.Dynamic;
-        rb.gravityScale = 2.0f;
+        rb.gravityScale = napalmGravityScale;
+        rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
+
+        if (groundLayer == 0)
+        {
+            groundLayer = LayerMask.GetMask("Ground");
+        }
     }
 
-    // 目の前の地面に向けてナパーム弾を発射する
+    // 手前の地面に向けてナパーム弾を発射する
     public void Launch(Vector2 initialVelocity)
     {
         rb.linearVelocity = initialVelocity;
+        lastPos = transform.position;
         Destroy(gameObject, lifeTime);
     }
 
@@ -53,29 +64,51 @@ public class NapalmBullet : MonoBehaviour
         }
     }
 
-    // 地面またはすべての敵（EnemyBase継承）に着弾した瞬間に火柱を展開する
+    // 物理フレームごとに前位置からの軌跡を走査して地面すり抜けを防止
+    void FixedUpdate()
+    {
+        if (hasExploded) return;
+
+        Vector2 currentPos = transform.position;
+        Vector2 delta = currentPos - lastPos;
+        float dist = delta.magnitude;
+
+        if (dist > 0.001f)
+        {
+            RaycastHit2D hit = Physics2D.CircleCast(lastPos, bulletRadius, delta.normalized, dist, groundLayer);
+            if (hit.collider != null)
+            {
+                Vector3 surfacePos = (hit.distance > 0f)
+                    ? (Vector3)hit.point
+                    : (Vector3)hit.collider.ClosestPoint(lastPos);
+                DeployFirePillarAt(surfacePos);
+                return;
+            }
+        }
+
+        lastPos = currentPos;
+    }
+
+    // 敵または地面へのトリガー接触時に火柱を展開する
     void OnTriggerEnter2D(Collider2D other)
     {
+        if (hasExploded) return;
+
         if (other.GetComponent<EnemyBase>() != null || other.gameObject.layer == LayerMask.NameToLayer("Ground"))
         {
-            DeployFirePillar(other);
+            Vector2 surfacePoint = other.ClosestPoint(lastPos);
+            DeployFirePillarAt(new Vector3(surfacePoint.x, surfacePoint.y, transform.position.z));
         }
     }
 
-    // 衝突相手の表面座標を特定して火柱を正確な高さに設置する
-    private void DeployFirePillar(Collider2D hitCollider)
+    // 指定した表面座標に火柱を展開して弾を破棄する
+    private void DeployFirePillarAt(Vector3 spawnPos)
     {
+        if (hasExploded) return;
+        hasExploded = true;
+
         if (firePillarPrefab != null)
         {
-            Vector3 spawnPos = transform.position;
-
-            // 地面コライダーの表面の一番近いポイントを計算し、地中に埋まらないよう高さを補正する
-            if (hitCollider != null)
-            {
-                Vector2 surfacePoint = hitCollider.ClosestPoint(transform.position);
-                spawnPos = new Vector3(surfacePoint.x, surfacePoint.y, transform.position.z);
-            }
-
             Instantiate(firePillarPrefab, spawnPos, Quaternion.identity);
         }
 

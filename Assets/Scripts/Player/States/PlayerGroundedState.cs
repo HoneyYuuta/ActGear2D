@@ -132,5 +132,15 @@ public class PlayerGroundedState : PlayerState
         if (player.Fighter != null) player.Fighter.CancelAttack(resetCharge);
 
         if (player.Armor != null) player.Armor.CancelAttack();
+
+        if (player.FighterSub != null && player.FighterSub.IsAttacking)
+        {
+            player.FighterSub.CancelSubAttack(resetCharge);
+        }
+
+        if (player.ArmorSub != null && player.ArmorSub.IsAttacking)
+        {
+            player.ArmorSub.CancelSubAttack(resetCharge);
+        }
     }
 }

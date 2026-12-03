@@ -275,8 +275,13 @@ MonoBehaviour:
   additiveMaterial: {fileID: 2100000, guid: c63dfbc518ec60142962d343756bfb24, type: 2}
   mainDamage: 5
   spreadDamage: 2
-  spreadSpeed: 22
-  spreadLifeTime: 0.35
+  spreadLifeTime: 2
+  spreadTrailDuration: 0.5
+  spreadAngularSpeed: 540
+  spreadRadialSpeed: 11
+  spreadStartSpeedRatio: 0.2
+  spreadEndSpeedRatio: 1.8
+  spreadAccelTime: 0.18
   lv0Scale: {x: 0.2, y: 0.11}
   lv1Scale: {x: 0.68, y: 0.28}
   lv2Scale: {x: 1.22, y: 0.64}

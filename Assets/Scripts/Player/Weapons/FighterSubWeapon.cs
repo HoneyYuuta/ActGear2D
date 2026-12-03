@@ -30,9 +30,6 @@ public class FighterSubWeapon : SubWeaponBase
     [Header("赤チャージ：闘気覚醒バフ設定")]
     [SerializeField] private float buffDuration = 12f;
 
-    [Header("先行入力設定")]
-    [SerializeField] private float inputBufferWindow = 0.2f;
-
     private FighterCombat fighterCombat;
     private Animator anim;
 
@@ -238,13 +235,13 @@ public class FighterSubWeapon : SubWeaponBase
         }
     }
 
-    // ギアチェンジ時の中断処理
-    public void CancelSubAttack()
+    // ギアチェンジ・ダッシュキャンセル時の中断処理
+    public void CancelSubAttack(bool resetCharge = true)
     {
         shootDelayTween?.Kill();
         isHoldingPose = false;
         holdTimer = 0f;
-        ResetCharge();
+        if (resetCharge) ResetCharge();
         if (mover != null) mover.CancelRecovery();
         if (anim != null && gameObject.activeInHierarchy)
         {

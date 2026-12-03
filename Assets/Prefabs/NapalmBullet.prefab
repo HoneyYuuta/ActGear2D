@@ -172,3 +172,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::NapalmBullet
   firePillarPrefab: {fileID: 1864868602932888911, guid: 8a45ae0c71c883846aabae7705e3d64c, type: 3}
   lifeTime: 3
+  napalmGravityScale: 5
+  bulletRadius: 0.12
+  groundLayer:
+    serializedVersion: 2
+    m_Bits: 0

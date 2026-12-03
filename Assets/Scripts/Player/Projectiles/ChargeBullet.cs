@@ -17,8 +17,12 @@ public class ChargeBullet : ProjectileBase
     [SerializeField] private int mainDamage = 5;
     [SerializeField] private int spreadDamage = 2;
     [SerializeField] private float spreadLifeTime = 0.65f;
+    [SerializeField] private float spreadTrailDuration = 0.065f;
     [SerializeField] private float spreadAngularSpeed = 540f;
     [SerializeField] private float spreadRadialSpeed = 11f;
+    [SerializeField] private float spreadStartSpeedRatio = 0.2f;
+    [SerializeField] private float spreadEndSpeedRatio = 1.8f;
+    [SerializeField] private float spreadAccelTime = 0.18f;
 
     [Header("各レベルの見た目スケール（直径1ユニット基準）")]
     [SerializeField] private Vector2 lv0Scale = new Vector2(0.20f, 0.11f);
@@ -46,15 +50,16 @@ public class ChargeBullet : ProjectileBase
     private SpriteRenderer orbSr2;
     private Vector3 lastOrb1Pos;
     private Vector3 lastOrb2Pos;
+    private bool hasExploded = false;
     private float orbitAngle = 0f;
     private Vector3 spiralOrigin;
     private float spiralAngle = 0f;
     private float spiralRadius = 0.2f;
 
-    // フルチャージ（Lv2）のみ壁を貫通
-    protected override bool CanPierceWall => (chargeLevel == 2);
-    // セミ（Lv1）とフル（Lv2）は敵を貫通
-    protected override bool CanPierceEnemy => (chargeLevel == 1 || chargeLevel == 2);
+    // フルチャージ（Lv2）およびLv3拡散弾は壁・地面を貫通
+    protected override bool CanPierceWall => (chargeLevel == 2 || chargeLevel == -1);
+    // セミ（Lv1）・フル（Lv2）・Lv3拡散弾は敵を貫通
+    protected override bool CanPierceEnemy => (chargeLevel == 1 || chargeLevel == 2 || chargeLevel == -1);
     // Lv2・Lv3は盾破壊、Lv0・Lv1・拡散弾は通常（正面の盾に弾かれる）
     protected override AttackProperty BulletAttackProperty => (chargeLevel >= 2) ? AttackProperty.GuardBreak : AttackProperty.Normal;
 
@@ -147,10 +152,17 @@ public class ChargeBullet : ProjectileBase
         }
     }
 
-    // 渦巻き拡散光弾としての発射初期化
+    // 渦巻き拡散光弾としての発射初期化（最初はゆっくり出て直後に加速）
     public void LaunchAsSpreadBullet(Vector3 originPos, float initialAngleDeg)
     {
         chargeLevel = -1;
+        hasExploded = false;
+        IsDeflected = false;
+        lifeTimer = 0f;
+        groundIgnoreTimer = 0f;
+        hitEnemies.Clear();
+        if (col != null) col.enabled = true;
+
         damage = spreadDamage;
         lifeTime = spreadLifeTime;
         bulletRadius = 0.12f;
@@ -159,7 +171,7 @@ public class ChargeBullet : ProjectileBase
         spiralAngle = initialAngleDeg;
         spiralRadius = 0.2f;
 
-        Vector2 tangentVel = CalculateSpiralDelta(Time.fixedDeltaTime) / Time.fixedDeltaTime;
+        Vector2 tangentVel = CalculateSpiralDelta(Time.fixedDeltaTime, spreadStartSpeedRatio) / Time.fixedDeltaTime;
         speed = tangentVel.magnitude;
 
         Color spreadColor = new Color(1f, 0.78f, 0.1f);
@@ -171,11 +183,11 @@ public class ChargeBullet : ProjectileBase
         ApplyChargeVisuals(chargeLevel);
     }
 
-    // 指定時間後の渦巻き目標位置への移動ベクトルを算出
-    private Vector2 CalculateSpiralDelta(float dt)
+    // 指定時間後・指定速度倍率での渦巻き目標位置への移動ベクトルを算出
+    private Vector2 CalculateSpiralDelta(float dt, float speedMultiplier)
     {
-        float nextAngle = spiralAngle + spreadAngularSpeed * dt;
-        float nextRadius = spiralRadius + spreadRadialSpeed * dt;
+        float nextAngle = spiralAngle + spreadAngularSpeed * speedMultiplier * dt;
+        float nextRadius = spiralRadius + spreadRadialSpeed * speedMultiplier * dt;
         float rad = nextAngle * Mathf.Deg2Rad;
         Vector3 nextPos = spiralOrigin + new Vector3(Mathf.Cos(rad), Mathf.Sin(rad), 0f) * nextRadius;
         return (Vector2)(nextPos - transform.position);
@@ -214,12 +226,12 @@ public class ChargeBullet : ProjectileBase
                 InitContinuousTrail(duration: 0.13f, stepDistance: 0.07f, startAlpha: 0.085f, endScaleRatio: 0.20f);
                 break;
             default:
-                InitContinuousTrail(duration: 0.065f, stepDistance: 0.05f, startAlpha: 0.07f, endScaleRatio: 0.25f);
+                InitContinuousTrail(duration: spreadTrailDuration, stepDistance: 0.05f, startAlpha: 0.07f, endScaleRatio: 0.25f);
                 break;
         }
     }
 
-    // 毎フレームの螺旋公転・オーブ残像・渦巻き拡散軌道の更新
+    // 毎フレームの螺旋公転・オーブ残像・加速渦巻き拡散軌道の更新
     protected override void OnUpdate()
     {
         if (chargeLevel == 3)
@@ -233,8 +245,11 @@ public class ChargeBullet : ProjectileBase
         }
         else if (chargeLevel == -1 && !IsDeflected && Time.deltaTime > 0.0001f)
         {
-            spiralAngle += spreadAngularSpeed * Time.deltaTime;
-            spiralRadius += spreadRadialSpeed * Time.deltaTime;
+            float t = Mathf.Clamp01(lifeTimer / Mathf.Max(0.01f, spreadAccelTime));
+            float speedMult = Mathf.Lerp(spreadStartSpeedRatio, spreadEndSpeedRatio, t * t);
+
+            spiralAngle += spreadAngularSpeed * speedMult * Time.deltaTime;
+            spiralRadius += spreadRadialSpeed * speedMult * Time.deltaTime;
 
             float rad = spiralAngle * Mathf.Deg2Rad;
             Vector3 nextPos = spiralOrigin + new Vector3(Mathf.Cos(rad), Mathf.Sin(rad), 0f) * spiralRadius;
@@ -379,6 +394,9 @@ public class ChargeBullet : ProjectileBase
     // Lv3着弾時の追従オーブ切り離し破棄および渦巻き4方向拡散
     private void ExplodeAndSpread()
     {
+        if (hasExploded) return;
+        hasExploded = true;
+
         if (orb1 != null)
         {
             orb1.transform.SetParent(null);

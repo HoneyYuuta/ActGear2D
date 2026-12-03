@@ -41,11 +41,19 @@ public class ArmorSubWeapon : SubWeaponBase
     [Header("砲台・銃口の位置")]
     [SerializeField] private Transform cannonFirePoint;
 
+    [Header("ロケット（Lv0）・ナパーム（Lv1）・対空（Lv2）調整")]
+    [SerializeField] private float rocketStartupDelay = 0.16f;
+    [SerializeField] private float rocketRecoveryDuration = 0.55f;
+    [SerializeField] private Vector2 napalmLaunchVelocity = new Vector2(4.5f, -7f);
+    [SerializeField] private float[] flakAngles = new float[] { 72f, 90f, 108f };
+
     [Header("通常兵装の後隙設定")]
     [SerializeField] private float subActionDuration = 0.4f;
 
     private float recoveryTimer = 0f;
     private Sequence flakSequence;
+    private Tween rocketStartupTween;
+    private bool isLaunchingRocket = false;
 
     private CannonPhase cannonPhase = CannonPhase.None;
     private float cannonTimer = 0f;
@@ -54,8 +62,8 @@ public class ArmorSubWeapon : SubWeaponBase
     private SpriteRenderer[] backpackRenderers;
     private Color[] originalBackpackColors;
 
-    public bool IsAttacking => recoveryTimer > 0f || cannonPhase != CannonPhase.None;
-    protected override bool CanCharge => recoveryTimer <= 0f && cannonPhase == CannonPhase.None;
+    public bool IsAttacking => recoveryTimer > 0f || isLaunchingRocket || cannonPhase != CannonPhase.None;
+    protected override bool CanCharge => recoveryTimer <= 0f && !isLaunchingRocket && cannonPhase == CannonPhase.None;
     protected override Transform ChargeFeedbackTarget => backpackTransform != null ? backpackTransform : transform;
 
     // ギアチェンジイベント登録および砲台レンダラーのキャッシュ
@@ -78,9 +86,11 @@ public class ArmorSubWeapon : SubWeaponBase
         }
     }
 
-    // 破棄時のイベント解除
+    // 破棄時のイベント解除と予約Tween停止
     void OnDestroy()
     {
+        rocketStartupTween?.Kill();
+        flakSequence?.Kill();
         if (gearManager != null)
         {
             gearManager.OnGearChanged -= HandleMainGearChanged;
@@ -174,21 +184,20 @@ public class ArmorSubWeapon : SubWeaponBase
             return;
         }
 
+        flakSequence?.Kill();
+        rocketStartupTween?.Kill();
+
+        if (currentChargeLevel == 0)
+        {
+            StartRocketWithStartup(dir);
+            return;
+        }
+
         recoveryTimer = subActionDuration;
         if (mover != null) mover.ApplyRecovery(subActionDuration);
-        flakSequence?.Kill();
 
         switch (currentChargeLevel)
         {
-            case 0:
-                if (rocketPrefab != null)
-                {
-                    GameObject rocket = Instantiate(rocketPrefab, spawnPos, Quaternion.identity);
-                    var rb = rocket.GetComponent<RocketBullet>();
-                    if (rb != null) rb.Launch(new Vector2(dir, 0f));
-                }
-                break;
-
             case 1:
                 if (napalmPrefab != null)
                 {
@@ -196,7 +205,7 @@ public class ArmorSubWeapon : SubWeaponBase
                     var nb = napalm.GetComponent<NapalmBullet>();
                     if (nb != null)
                     {
-                        nb.Launch(new Vector2(dir * 10f, -4f));
+                        nb.Launch(new Vector2(dir * napalmLaunchVelocity.x, napalmLaunchVelocity.y));
                     }
                 }
                 break;
@@ -210,6 +219,41 @@ public class ArmorSubWeapon : SubWeaponBase
         {
             mover.transform.DOPunchPosition(Vector3.left * (0.15f * dir), 0.12f, vibrato: 1);
         }
+    }
+
+    // ロケットの前隙構え ➔ 発射 ➔ 専用後隙を実行
+    private void StartRocketWithStartup(float dir)
+    {
+        isLaunchingRocket = true;
+        if (mover != null) mover.ApplyRecovery(rocketStartupDelay + rocketRecoveryDuration);
+
+        if (backpackTransform != null)
+        {
+            backpackTransform.DOKill(complete: true);
+            backpackTransform.DOPunchPosition(Vector3.left * (0.12f * dir), rocketStartupDelay, vibrato: 1);
+        }
+
+        rocketStartupTween = DOVirtual.DelayedCall(rocketStartupDelay, () =>
+        {
+            isLaunchingRocket = false;
+            recoveryTimer = rocketRecoveryDuration;
+
+            Vector3 actualSpawnPos = cannonFirePoint != null
+                ? cannonFirePoint.position
+                : (transform.position + new Vector3(dir * 0.2f, 0.4f, 0f));
+
+            if (rocketPrefab != null)
+            {
+                GameObject rocket = Instantiate(rocketPrefab, actualSpawnPos, Quaternion.identity);
+                var rb = rocket.GetComponent<RocketBullet>();
+                if (rb != null) rb.Launch(new Vector2(dir, 0f));
+            }
+
+            if (mover != null && !mover.IsWallSliding)
+            {
+                mover.transform.DOPunchPosition(Vector3.left * (0.15f * dir), 0.12f, vibrato: 1);
+            }
+        });
     }
 
     // ハイパー・メガ・キャノンの前隙予兆と空中静止を開始
@@ -329,13 +373,12 @@ public class ArmorSubWeapon : SubWeaponBase
         }
     }
 
-    // 頭上へ扇状に対空散弾を3発射出
+    // 頭上へ扇状に対空・落下爆撃弾を射出
     private void ShootFlakSpread(float dir, Vector3 spawnPos)
     {
         if (flakPrefab == null) return;
 
-        float[] angles = new float[] { 60f, 90f, 120f };
-        foreach (float ang in angles)
+        foreach (float ang in flakAngles)
         {
             float rad = ang * Mathf.Deg2Rad;
             Vector2 flakDir = new Vector2(Mathf.Cos(rad) * dir, Mathf.Sin(rad));
@@ -356,9 +399,11 @@ public class ArmorSubWeapon : SubWeaponBase
         }
     }
 
-    // 攻撃中断と硬直解除
-    public void CancelSubAttack()
+    // 攻撃中断と硬直解除（ダッシュキャンセル時はチャージを保持可能）
+    public void CancelSubAttack(bool resetCharge = true)
     {
+        rocketStartupTween?.Kill();
+        isLaunchingRocket = false;
         flakSequence?.Kill();
         ResetCannonRotation();
 
@@ -371,7 +416,7 @@ public class ArmorSubWeapon : SubWeaponBase
         cannonTimer = 0f;
 
         recoveryTimer = 0f;
-        ResetCharge();
+        if (resetCharge) ResetCharge();
         if (mover != null)
         {
             mover.CancelRecovery();

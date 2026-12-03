@@ -18,6 +18,7 @@ MonoBehaviour:
   moveSpeed: 5
   jumpForce: 17.5
   gravityScale: 6
+  wallKickUpMultiplier: 1.25
   dashSpeed: 11
   dashDuration: 0.45
   jumpStartupDelay: 0.08

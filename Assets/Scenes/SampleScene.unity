@@ -1177,7 +1177,7 @@ Transform:
   m_GameObject: {fileID: 242089998}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -0.5, y: 0.03, z: 0}
+  m_LocalPosition: {x: -0.314, y: -0.052, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -6033,8 +6033,8 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0.5, w: 0.8660254}
   m_LocalPosition: {x: -0.5, y: 0, z: 0}
-  m_LocalScale: {x: 0.7, y: 0.2, z: 1}
-  m_ConstrainProportionsScale: 0
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 1
   m_Children:
   - {fileID: 242089999}
   m_Father: {fileID: 731451971}
@@ -6088,10 +6088,10 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: -1
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 7482667652216324306, guid: 311925a002f4447b3a28927169b83ea6, type: 3}
-  m_Color: {r: 0.3207547, g: 0, b: 0.32075474, a: 1}
-  m_FlipX: 0
-  m_FlipY: 0
+  m_Sprite: {fileID: -8928819636041663198, guid: c492bcaf6273cae4882d1e4389ed76f2, type: 3}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_FlipX: 1
+  m_FlipY: 1
   m_DrawMode: 0
   m_Size: {x: 1, y: 1}
   m_AdaptiveModeThreshold: 0.5
@@ -12912,6 +12912,34 @@ MonoBehaviour:
   fireRate: 0.1
   tapBufferTime: 0.25
   postFireRecovery: 0.6
+  shotgunAnimName: Armor_Shotgun
+  shotgunPoseHoldDuration: 0.5
+  shotgunAdditiveMaterial: {fileID: 2100000, guid: c63dfbc518ec60142962d343756bfb24, type: 2}
+  shotgunBlastColor: {r: 0, g: 1, b: 0, a: 1}
+  shotgunRange: 5
+  shotgunWidth: 1.5
+  shotgunDamage: 3
+  shotgunHitStop: 0
+  shotgunFireInterval: 1
+  shotgunReadyDuration: 0.2
+  shotgunRecoveryDuration: 0
+  shotgunVisualDuration: 0.14
+  shotgunRecoilDistance: 0.14
+  shotgunPierceWall: 1
+  groundLayer:
+    serializedVersion: 2
+    m_Bits: 0
+  beamSwordHoldThreshold: 0.5
+  beamSwordColor: {r: 0, g: 1, b: 0, a: 1}
+  beamSwordRange: 3
+  beamSwordWidth: 0.8
+  beamSwordDamage: 1
+  beamSwordHitInterval: 0.15
+  beamSwordHitStop: 0.1
+  beamSwordExtendDuration: 0.7
+  beamSwordRetractDuration: 0.5
+  beamSwordPierceWall: 1
+  shotgunTapBufferWindow: 0.3
   homingMissilePrefab: {fileID: 6112397686315181756, guid: 4a45bf4d7b0c89f4e818d401237369d0, type: 3}
   backpackMissilePoint: {fileID: 0}
   missileStartupTime: 0.8
@@ -12960,6 +12988,13 @@ MonoBehaviour:
   cannonDamagePerHit: 2
   cannonShakeAmplitude: 0.1
   cannonFirePoint: {fileID: 1563565257}
+  rocketStartupDelay: 0.3
+  rocketRecoveryDuration: 0.55
+  napalmLaunchVelocity: {x: 5, y: 0}
+  flakAngles:
+  - 80
+  - 90
+  - 100
   subActionDuration: 0.35
 --- !u!1 &1446363307
 GameObject:
@@ -13310,7 +13345,6 @@ MonoBehaviour:
   palmDamage: 3
   palmStepForce: 0.5
   buffDuration: 12
-  inputBufferWindow: 0.2
 --- !u!114 &1533719166
 MonoBehaviour:
   m_ObjectHideFlags: 0

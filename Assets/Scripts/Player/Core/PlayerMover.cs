@@ -55,6 +55,7 @@ public class PlayerMover : MonoBehaviour
     private float currentJumpDelay = 0f;
     private float currentDashDelay = 0f;
     private float defaultGravityScale = 3f;
+    private float wallKickUpMultiplier = 1.0f;
 
     private Rigidbody2D rb;
     private Collider2D col;
@@ -110,6 +111,7 @@ public class PlayerMover : MonoBehaviour
         dashSpeed = gear.dashSpeed;
         dashDuration = gear.dashDuration;
         defaultGravityScale = gear.gravityScale;
+        wallKickUpMultiplier = (gear.wallKickUpMultiplier > 0f) ? gear.wallKickUpMultiplier : 1.0f;
         rb.gravityScale = defaultGravityScale;
 
         currentJumpDelay = gear.jumpStartupDelay;
@@ -364,7 +366,7 @@ public class PlayerMover : MonoBehaviour
         FaceDirection(kickDir);
 
         Vector2 force = isDashKick ? dashWallKickForce : normalWallKickForce;
-        rb.linearVelocity = new Vector2(kickDir * force.x, force.y);
+        rb.linearVelocity = new Vector2(kickDir * force.x, force.y * wallKickUpMultiplier);
 
         wallKickTimer = wallKickLockTime;
     }
