@@ -8,10 +8,10 @@ using DG.Tweening;
 /// アーマー×ファイター時に銃口から展開される「ビームソード」クラス。
 /// 
 /// 主な担当機能：
-/// 1. 銃口位置とエイム角度への追従、自律的な伸縮・収納・消滅制御
-/// 2. 銃口根本から赤と白の鋭いスパークが激しく漏れ出すエネルギー噴出演出
-/// 3. 壁遮蔽による刃先の自動ストップ制御
-/// 4. 一定間隔での連続ヒット（Normal属性）および敵弾（EnemyBullet）の斬り消し
+/// 1. ショットガンと同等のエネルギーコーン形状＋銃口根本からの激しいトゲスパーク噴出
+/// 2. 銃口位置とエイム角度への追従、自律的な伸縮・収納・消滅制御
+/// 3. 上下振りや移動時に刀身から扇状の光の軌跡（残像）を残す演出
+/// 4. 壁遮蔽ストップ・一定間隔の連続ヒット（Normal属性）・敵弾の斬り消し
 /// =========================================================================================
 /// </summary>
 public class ArmorBeamSword : MonoBehaviour
@@ -23,7 +23,7 @@ public class ArmorBeamSword : MonoBehaviour
     private float hitStop = 0f;
     private float extendDuration = 0.12f;
     private float retractDuration = 0.12f;
-    private Color outerColor = new Color(1f, 0.15f, 0.15f);
+    private Color outerColor = new Color(0.65f, 1f, 0.1f);
     private Material additiveMat;
     private LayerMask groundLayer;
     private bool pierceWall = false;
@@ -31,6 +31,10 @@ public class ArmorBeamSword : MonoBehaviour
     private float currentExtendLength = 0f;
     private bool isRetracting = false;
     private float spikeEmitTimer = 0f;
+
+    private bool hasLastTransform = false;
+    private Vector2 lastOrigin;
+    private float lastAngleDeg = 0f;
 
     private SpriteRenderer outerBladeSr;
     private SpriteRenderer innerCoreSr;
@@ -72,6 +76,7 @@ public class ArmorBeamSword : MonoBehaviour
         currentExtendLength = 0.05f;
         isRetracting = false;
         spikeEmitTimer = 0f;
+        hasLastTransform = false;
 
         BuildBladeVisuals();
         UpdateBladeDimensions(currentExtendLength);
@@ -109,7 +114,7 @@ public class ArmorBeamSword : MonoBehaviour
         }
     }
 
-    // 毎フレーム銃口に追従しつつ、伸縮・壁制限・連続斬撃・弾消し・根本エネルギー漏れを更新
+    // 毎フレーム銃口に追従しつつ、伸縮・光の軌跡・壁制限・連続斬撃・弾消しを更新
     public void UpdateSwordTransformAndHit(Vector2 origin, Vector2 dir, Vector2 attackerPos)
     {
         Vector2 normalizedDir = dir.normalized;
@@ -136,8 +141,49 @@ public class ArmorBeamSword : MonoBehaviour
         }
 
         UpdateBladeDimensions(actualLength);
+        EmitSwingTrailIfMoved(origin, angleDeg, actualLength);
         CheckSwordHits(origin, normalizedDir, angleDeg, actualLength, attackerPos);
         UpdateMuzzleEnergyLeak();
+
+        lastOrigin = origin;
+        lastAngleDeg = angleDeg;
+        hasLastTransform = true;
+    }
+
+    // 銃や体が動いた時だけ、刀身から扇状の光の軌跡（高速フェード残像）を発生させる
+    private void EmitSwingTrailIfMoved(Vector2 currentOrigin, float currentAngleDeg, float actualLength)
+    {
+        if (!hasLastTransform || outerBladeSr == null || actualLength < 0.3f) return;
+
+        float posDelta = Vector2.Distance(lastOrigin, currentOrigin);
+        float angleDelta = Mathf.Abs(Mathf.DeltaAngle(lastAngleDeg, currentAngleDeg));
+
+        if (posDelta < 0.015f && angleDelta < 0.4f) return;
+
+        int steps = Mathf.Clamp(Mathf.CeilToInt(Mathf.Max(angleDelta / 4f, posDelta / 0.12f)), 1, 7);
+        Vector3 bladeScale = outerBladeSr.transform.localScale;
+        Material ghostMat = (additiveMat != null) ? additiveMat : outerBladeSr.sharedMaterial;
+
+        for (int i = 1; i <= steps; i++)
+        {
+            float t = (float)i / steps;
+            Vector2 pos = Vector2.Lerp(lastOrigin, currentOrigin, t);
+            float ang = Mathf.LerpAngle(lastAngleDeg, currentAngleDeg, t);
+
+            BulletGhost.SpawnSingle(
+                pos,
+                Quaternion.Euler(0f, 0f, ang),
+                bladeScale,
+                outerBladeSr.sprite,
+                outerColor,
+                ghostMat,
+                outerBladeSr.sortingLayerID,
+                outerBladeSr.sortingOrder - 1,
+                duration: 0.085f,
+                startAlpha: 0.11f,
+                endScaleRatio: 0.85f
+            );
+        }
     }
 
     // 銃口の根本から激しく溢れ出るトゲスパーク演出を継続生成
@@ -146,14 +192,14 @@ public class ArmorBeamSword : MonoBehaviour
         spikeEmitTimer -= Time.deltaTime;
         if (spikeEmitTimer <= 0f)
         {
-            spikeEmitTimer = Random.Range(0.035f, 0.055f);
+            spikeEmitTimer = Random.Range(0.03f, 0.05f);
             Sprite spikeSprite = GetSpikeSprite();
 
-            float[] baseAngles = new float[] { 75f, 105f, -75f, -105f };
-            float chosenAngle = baseAngles[Random.Range(0, baseAngles.Length)] + Random.Range(-20f, 20f);
-            float spikeLength = bladeWidth * Random.Range(0.65f, 1.15f);
-
-            CreateMuzzleSpike(spikeSprite, chosenAngle, spikeLength);
+            // 上下同時に数本のトゲを弾けさせてショットガン並のエネルギー漏れ感を出す
+            float upAngle = Random.Range(60f, 125f);
+            float downAngle = Random.Range(-125f, -60f);
+            CreateMuzzleSpike(spikeSprite, upAngle, bladeWidth * Random.Range(0.55f, 1.0f));
+            CreateMuzzleSpike(spikeSprite, downAngle, bladeWidth * Random.Range(0.55f, 1.0f));
         }
     }
 
@@ -172,7 +218,7 @@ public class ArmorBeamSword : MonoBehaviour
         sr.sortingOrder = 13;
         if (additiveMat != null) sr.sharedMaterial = additiveMat;
 
-        float duration = Random.Range(0.08f, 0.13f);
+        float duration = Random.Range(0.07f, 0.12f);
         Sequence s = DOTween.Sequence();
         s.Append(spike.transform.DOScale(new Vector3(length, bladeWidth * 0.18f, 1f), duration * 0.35f).SetEase(Ease.OutQuad))
          .Append(spike.transform.DOScaleY(0f, duration * 0.65f).SetEase(Ease.InQuad))
@@ -229,7 +275,7 @@ public class ArmorBeamSword : MonoBehaviour
         }
     }
 
-    // ビームソードの赤外殻・白芯・銃口光球・粒子を構築
+    // ビームソードの外殻・白芯・銃口光球・粒子を構築
     private void BuildBladeVisuals()
     {
         Sprite bladeSprite = GetBladeSprite();
@@ -267,12 +313,12 @@ public class ArmorBeamSword : MonoBehaviour
         CreateBladeParticles(glowSprite);
     }
 
-    // 刃および根本から赤いエネルギー粒が激しく散るパーティクルを構築
+    // 刃からエネルギー粒が前方・周囲へ激しく散るパーティクルを構築
     private void CreateBladeParticles(Sprite glowSprite)
     {
         GameObject psObj = new GameObject("BladeParticles");
         psObj.transform.SetParent(transform);
-        psObj.transform.localPosition = new Vector3(maxLength * 0.4f, 0f, 0f);
+        psObj.transform.localPosition = Vector3.zero;
         psObj.transform.localRotation = Quaternion.identity;
 
         bladeParticles = psObj.AddComponent<ParticleSystem>();
@@ -283,19 +329,21 @@ public class ArmorBeamSword : MonoBehaviour
         main.loop = true;
         main.playOnAwake = false;
         main.simulationSpace = ParticleSystemSimulationSpace.World;
-        main.startLifetime = new ParticleSystem.MinMaxCurve(0.12f, 0.25f);
-        main.startSpeed = new ParticleSystem.MinMaxCurve(2.0f, 6.0f);
+        main.startLifetime = new ParticleSystem.MinMaxCurve(0.10f, 0.22f);
+        main.startSpeed = new ParticleSystem.MinMaxCurve(maxLength * 2.0f, maxLength * 3.8f);
         main.startSize = new ParticleSystem.MinMaxCurve(0.12f, 0.26f);
         main.startColor = Color.Lerp(outerColor, Color.white, 0.2f);
 
         var emission = bladeParticles.emission;
         emission.enabled = true;
-        emission.rateOverTime = 70f;
+        emission.rateOverTime = 65f;
 
         var shape = bladeParticles.shape;
         shape.enabled = true;
-        shape.shapeType = ParticleSystemShapeType.Box;
-        shape.scale = new Vector3(maxLength, bladeWidth * 0.65f, 0.1f);
+        shape.shapeType = ParticleSystemShapeType.Cone;
+        shape.angle = 22f;
+        shape.radius = 0.08f;
+        shape.rotation = new Vector3(0f, 90f, 0f);
 
         var sizeOverLife = bladeParticles.sizeOverLifetime;
         sizeOverLife.enabled = true;
@@ -309,6 +357,8 @@ public class ArmorBeamSword : MonoBehaviour
         var psRenderer = bladeParticles.GetComponent<ParticleSystemRenderer>();
         if (psRenderer != null)
         {
+            psRenderer.renderMode = ParticleSystemRenderMode.Stretch;
+            psRenderer.lengthScale = 2.5f;
             psRenderer.sortingOrder = 14;
             if (additiveMat != null) psRenderer.sharedMaterial = additiveMat;
         }
@@ -329,16 +379,16 @@ public class ArmorBeamSword : MonoBehaviour
         }
         if (innerCoreSr != null)
         {
-            innerCoreSr.transform.localScale = new Vector3(length * 0.94f, activeWidth * 0.52f, 1f);
+            innerCoreSr.transform.localScale = new Vector3(length * 0.9f, activeWidth * 0.52f, 1f);
         }
         if (muzzleOrbSr != null)
         {
-            float orbSize = activeWidth * 0.95f;
+            float orbSize = activeWidth * 0.85f;
             muzzleOrbSr.transform.localScale = new Vector3(orbSize, orbSize, 1f);
         }
     }
 
-    // 鋭いビームサーベル形状のスプライトを生成
+    // ショットガンと同等の銃口ピボット(0, 0.5)・先端が砲弾状に尖るエネルギーコーン画像を生成
     private static Sprite GetBladeSprite()
     {
         if (cachedBladeSprite != null) return cachedBladeSprite;
@@ -355,9 +405,10 @@ public class ArmorBeamSword : MonoBehaviour
             for (int x = 0; x < w; x++)
             {
                 float u = (float)x / (w - 1);
-                float tipProfile = (u > 0.72f) ? Mathf.Lerp(1f, 0.02f, Mathf.InverseLerp(0.72f, 1f, u)) : 1f;
-                float edgeDist = ny / tipProfile;
-                float alpha = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(0.32f, 1.0f, edgeDist));
+                float halfProfile = Mathf.Sqrt(Mathf.Clamp01(1f - u * u)) * 0.85f + 0.15f * (1f - u);
+                float leftRound = (u < 0.08f) ? Mathf.Sqrt(u / 0.08f) : 1f;
+                float edgeDist = ny / Mathf.Max(0.02f, halfProfile * leftRound);
+                float alpha = Mathf.SmoothStep(1f, 0f, Mathf.InverseLerp(0.35f, 1.0f, edgeDist));
                 tex.SetPixel(x, y, new Color(1f, 1f, 1f, alpha));
             }
         }

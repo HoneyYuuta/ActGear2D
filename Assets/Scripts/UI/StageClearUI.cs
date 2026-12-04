@@ -29,7 +29,12 @@ public class StageClearUI : MonoBehaviour
     {
         if (clearText == null) return;
 
-        // ★クリアタイムとリザルトを計算して記録！
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlayJingle(BGMType.StageClearJingle);
+        }
+
+        // クリアタイムとリザルトを計算して記録
         GameSessionData.ClearTime = Time.timeSinceLevelLoad;
         GameSessionData.CalculateResult();
 
@@ -37,7 +42,7 @@ public class StageClearUI : MonoBehaviour
         clearText.transform.localScale = Vector3.zero;
         clearText.transform.DOScale(Vector3.one, 0.5f).SetEase(Ease.OutBack);
 
-        // 2.5秒間クリアの余韻を味わってから、リザルトシーンへ！
+        // 2.5秒間クリアの余韻を味わってから、リザルトシーンへ
         await Task.Delay(2500);
 
         SceneManager.LoadScene(resultSceneName);

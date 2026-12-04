@@ -127,6 +127,11 @@ public class GearManager : MonoBehaviour
 
         if (playEffect)
         {
+            if (SoundManager.Instance != null)
+            {
+                SoundManager.Instance.PlaySE(SoundType.GearSwap);
+            }
+
             transform.DOKill(complete: true);
             transform.localScale = new Vector3(mover.FacingDirection, 1f, 1f);
             transform.DOPunchScale(new Vector3(0.25f, 0.25f, 0f), 0.15f, vibrato: 1, elasticity: 0.5f);
@@ -139,6 +144,11 @@ public class GearManager : MonoBehaviour
     {
         GearData sub = CurrentSubGear;
         if (sub == null) return;
+
+        if (playEffect && SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlaySE(SoundType.GearSwap);
+        }
 
         OnSubGearChanged?.Invoke(sub.gearType);
     }

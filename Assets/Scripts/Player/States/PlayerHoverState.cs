@@ -39,6 +39,7 @@ public class PlayerHoverState : PlayerState
 
         if (playerHealth != null) playerHealth.IsContactDamageImmune = true;
         if (hoverAura != null) hoverAura.ActivateAura();
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.HoverStart);
     }
 
     // ホバー終了処理

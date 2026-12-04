@@ -181,6 +181,7 @@ public class PlayerHealth : MonoBehaviour
         OnHpChanged?.Invoke(currentHp, maxHp);
 
         HitStopManager.Play(0.06f);
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.PlayerDamage);
 
         if (currentHp <= 0)
         {

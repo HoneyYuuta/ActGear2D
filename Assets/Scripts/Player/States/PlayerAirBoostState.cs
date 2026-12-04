@@ -63,7 +63,6 @@ public class PlayerAirBoostState : PlayerState
             return;
         }
 
-        // ここから追加（攻撃入力時にブーストを中断し、超スピード横慣性を維持して空中へ移行）
         if (input.AttackPressed || input.AttackHeld)
         {
             if (Mathf.Abs(boostDirection.x) > 0.1f)
@@ -83,6 +82,7 @@ public class PlayerAirBoostState : PlayerState
             isBoosting = true;
             timer = mover.AirBoostDuration;
             if (boostDirection.x != 0) mover.FaceDirection(boostDirection.x);
+            if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.AirBoost);
         }
 
         // 接地判定
@@ -99,13 +99,13 @@ public class PlayerAirBoostState : PlayerState
             return;
         }
 
-        // ブースト時間終了後の空中制御復帰（突進速度を引き継がず通常ダッシュ速度へ正常化）
+        // ブースト時間終了後の空中制御復帰
         if (isBoosting && timer <= 0f)
         {
             if (Mathf.Abs(boostDirection.x) > 0.1f)
             {
                 player.AirborneState.IsDashJumping = true;
-                player.AirborneState.CurrentAirDashSpeed = mover.DashSpeed; // 通常ダッシュ速度に設定
+                player.AirborneState.CurrentAirDashSpeed = mover.DashSpeed;
             }
             stateMachine.ChangeState(player.AirborneState);
             return;

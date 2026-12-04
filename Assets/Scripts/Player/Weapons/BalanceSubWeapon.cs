@@ -68,7 +68,7 @@ public class BalanceSubWeapon : SubWeaponBase
     {
         if (chargeBulletPrefab == null) return;
 
-        // 消滅した弾、および盾に跳ね返された弾（IsDeflected）は3発制限カウントから即除外！
+        // 消滅した弾、および盾に跳ね返された弾（IsDeflected）は3発制限カウントから即除外
         activeBullets.RemoveAll(b => b == null || (b.GetComponent<ProjectileBase>()?.IsDeflected ?? false));
         if (activeBullets.Count >= maxBulletsOnScreen) return;
 
@@ -87,6 +87,18 @@ public class BalanceSubWeapon : SubWeaponBase
         if (bullet != null)
         {
             bullet.Launch(new Vector2(dir, 0f), currentChargeLevel);
+        }
+
+        if (SoundManager.Instance != null)
+        {
+            SoundType busterSe = currentChargeLevel switch
+            {
+                1 => SoundType.BusterLv1,
+                2 => SoundType.BusterLv2,
+                3 => SoundType.BusterLv3,
+                _ => SoundType.BusterLv0
+            };
+            SoundManager.Instance.PlaySE(busterSe);
         }
 
         float kick = (currentChargeLevel + 1) * 0.06f;

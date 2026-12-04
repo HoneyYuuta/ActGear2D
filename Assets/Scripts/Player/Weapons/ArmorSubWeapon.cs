@@ -207,6 +207,7 @@ public class ArmorSubWeapon : SubWeaponBase
                     {
                         nb.Launch(new Vector2(dir * napalmLaunchVelocity.x, napalmLaunchVelocity.y));
                     }
+                    if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.NapalmLaunch);
                 }
                 break;
 
@@ -247,6 +248,7 @@ public class ArmorSubWeapon : SubWeaponBase
                 GameObject rocket = Instantiate(rocketPrefab, actualSpawnPos, Quaternion.identity);
                 var rb = rocket.GetComponent<RocketBullet>();
                 if (rb != null) rb.Launch(new Vector2(dir, 0f));
+                if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.RocketLaunch);
             }
 
             if (mover != null && !mover.IsWallSliding)
@@ -267,6 +269,8 @@ public class ArmorSubWeapon : SubWeaponBase
             mover.BeginCustomPhysics(true, true, true, true, Vector2.zero);
             mover.ApplyRecovery(999f);
         }
+
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.MegaCannonCharge);
 
         GameObject cannonObj = new GameObject("HyperMegaCannon");
         cannonObj.transform.position = spawnPos;
@@ -310,6 +314,7 @@ public class ArmorSubWeapon : SubWeaponBase
                     cannonPhase = CannonPhase.Firing;
                     cannonTimer = cannonFireDuration;
                     if (activeCannon != null) activeCannon.StartFiring();
+                    if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.MegaCannonFire);
                 }
                 break;
 
@@ -377,6 +382,8 @@ public class ArmorSubWeapon : SubWeaponBase
     private void ShootFlakSpread(float dir, Vector3 spawnPos)
     {
         if (flakPrefab == null) return;
+
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.FlakLaunch);
 
         foreach (float ang in flakAngles)
         {

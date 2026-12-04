@@ -29,6 +29,7 @@ public class PlayerAirDashState : PlayerState
         dashDirection = mover.FacingDirection;
 
         mover.StartAirDashPhysics(dashDirection);
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.Dash);
     }
 
     // 空中ダッシュ終了による重力復帰

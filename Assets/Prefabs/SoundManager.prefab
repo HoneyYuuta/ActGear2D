@@ -1,0 +1,98 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &5026111808851396469
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 7136943393194398034}
+  - component: {fileID: 3628513573912881295}
+  m_Layer: 0
+  m_Name: SoundManager
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &7136943393194398034
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5026111808851396469}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &3628513573912881295
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5026111808851396469}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 959437c468d313741ad776797d45d70a, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::SoundManager
+  masterBgmVolume: 1
+  masterSeVolume: 1
+  seChannelCount: 16
+  slowMotionBgmPitch: 0.65
+  slowMotionBgmVolumeRatio: 0.45
+  bgmEntries:
+  - bgmType: 0
+    clip: {fileID: 0}
+    volume: 0
+    loop: 0
+  - bgmType: 0
+    clip: {fileID: 0}
+    volume: 0
+    loop: 0
+  - bgmType: 0
+    clip: {fileID: 0}
+    volume: 0
+    loop: 0
+  - bgmType: 0
+    clip: {fileID: 0}
+    volume: 0
+    loop: 0
+  - bgmType: 0
+    clip: {fileID: 0}
+    volume: 0
+    loop: 0
+  soundEntries:
+  - soundType: 10
+    clip: {fileID: 8300000, guid: e9804cb289e72174fae6ee20a2076927, type: 3}
+    volume: 1
+    pitchVariance: 0
+    cooldown: 0
+  - soundType: 15
+    clip: {fileID: 8300000, guid: d09151d1b9273ef42865fec6db4693b8, type: 3}
+    volume: 1
+    pitchVariance: 0
+    cooldown: 0
+  - soundType: 1
+    clip: {fileID: 8300000, guid: 62c36379747ce1f4a8d23937f7ed097b, type: 3}
+    volume: 0.755
+    pitchVariance: 0
+    cooldown: 0
+  - soundType: 0
+    clip: {fileID: 0}
+    volume: 0
+    pitchVariance: 0
+    cooldown: 0
+  - soundType: 0
+    clip: {fileID: 0}
+    volume: 0
+    pitchVariance: 0
+    cooldown: 0

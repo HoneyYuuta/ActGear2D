@@ -91,6 +91,7 @@ public class PlayerDashState : PlayerState
         {
             isLaunched = true;
             mover.SetIsDashing(true);
+            if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.Dash);
         }
         else
         {
@@ -98,6 +99,7 @@ public class PlayerDashState : PlayerState
             {
                 isLaunched = true;
                 mover.SetIsDashing(true);
+                if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.Dash);
             });
         }
     }
@@ -158,6 +160,7 @@ public class PlayerDashState : PlayerState
                 isTackleStartup = false;
                 tackleTimer = tackleDuration;
                 mover.transform.localScale = new Vector3(dashDir, 1f, 1f);
+                if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.ShieldTackle);
             }
             else if (!isTackleStartup && tackleTimer <= 0f)
             {

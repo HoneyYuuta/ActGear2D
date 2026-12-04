@@ -124,6 +124,7 @@ public class SwordCombat : MeleeCombatBase
         mirageSlashTimer = mirageSlashDuration;
 
         PlayAnimOrFallback(mirageSlashAnimName, "Sword_Slash1");
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.SwordMirage);
 
         if (hitbox != null)
         {
@@ -163,6 +164,7 @@ public class SwordCombat : MeleeCombatBase
 
         FaceAwayFromWallIfSliding();
         PlayAnimOrFallback(airSpinAnimName, "Sword_Slash2");
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.SwordAirSpin);
 
         if (hitbox != null)
         {
@@ -203,6 +205,10 @@ public class SwordCombat : MeleeCombatBase
         hasBufferedNextAttack = false;
 
         if (anim != null) anim.Play($"Sword_Slash{comboStep}", 0, 0f);
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlaySE(comboStep == 3 ? SoundType.SwordFinisher : SoundType.SwordSlash);
+        }
 
         if (hitbox != null)
         {
@@ -241,6 +247,7 @@ public class SwordCombat : MeleeCombatBase
         hasBufferedNextAttack = false;
 
         PlayAnimOrFallback(targetAnim, $"Sword_Slash{comboStep}");
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.SwordSlash);
 
         if (hitbox != null)
         {
@@ -271,6 +278,7 @@ public class SwordCombat : MeleeCombatBase
         hasBufferedNextAttack = false;
 
         PlayAnimOrFallback(fighterSlash3AnimName, "Sword_Slash3");
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.SwordIssen);
 
         if (hitbox != null)
         {
@@ -365,16 +373,19 @@ public class SwordCombat : MeleeCombatBase
         {
             case 1:
                 if (anim != null) anim.Play("Sword_Slash2", 0, 0f);
+                if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.SwordChargeLv1);
                 scale = originalHitboxScale;
                 break;
 
             case 2:
                 if (anim != null) anim.Play("Sword_Slash3", 0, 0f);
+                if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.SwordChargeLv2);
                 scale = originalHitboxScale * 1.8f;
                 break;
 
             case 3:
                 if (anim != null) anim.Play("Sword_Slash3", 0, 0f);
+                if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.SwordChargeWave);
                 scale = originalHitboxScale * 2.2f;
 
                 if (groundWavePrefab != null)

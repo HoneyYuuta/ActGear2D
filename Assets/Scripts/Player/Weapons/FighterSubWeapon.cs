@@ -180,6 +180,8 @@ public class FighterSubWeapon : SubWeaponBase
             hitboxL.SetIgnoreInvincible(false);
             hitboxL.SetAttackProperty(AttackProperty.Normal);
         }
+
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.KiPalm);
     }
 
     // 気功弾の発射
@@ -197,6 +199,8 @@ public class FighterSubWeapon : SubWeaponBase
             ki.Launch(new Vector2(dir, 0f), isFullCharge);
         }
 
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.KiBullet);
+
         if (mover != null && !mover.IsWallSliding)
         {
             mover.transform.DOPunchPosition(Vector3.left * (0.08f * dir), 0.08f, vibrato: 1);
@@ -210,6 +214,8 @@ public class FighterSubWeapon : SubWeaponBase
         {
             fighterCombat.ActivateAuraBuff(buffDuration);
         }
+
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.AuraBuff);
 
         if (mover != null)
         {

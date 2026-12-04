@@ -252,6 +252,7 @@ public abstract class MeleeCombatBase : MonoBehaviour
 
         if (currentChargeLevel > prevLevel)
         {
+            if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.ChargeLevelUp);
             transform.DOKill(complete: true);
             transform.DOPunchScale(Vector3.one * 0.2f, 0.12f, vibrato: 1);
         }

@@ -141,6 +141,7 @@ public abstract class SubWeaponBase : MonoBehaviour
 
         if (currentChargeLevel > prevLevel)
         {
+            if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.ChargeLevelUp);
             Transform target = ChargeFeedbackTarget;
             if (target != null && target.gameObject.activeInHierarchy)
             {

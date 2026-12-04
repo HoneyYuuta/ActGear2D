@@ -12918,7 +12918,7 @@ MonoBehaviour:
   shotgunBlastColor: {r: 0, g: 1, b: 0, a: 1}
   shotgunRange: 5
   shotgunWidth: 1.5
-  shotgunDamage: 3
+  shotgunDamage: 7
   shotgunHitStop: 0
   shotgunFireInterval: 1
   shotgunReadyDuration: 0.2
@@ -12933,7 +12933,7 @@ MonoBehaviour:
   beamSwordColor: {r: 0, g: 1, b: 0, a: 1}
   beamSwordRange: 3
   beamSwordWidth: 0.8
-  beamSwordDamage: 1
+  beamSwordDamage: 3
   beamSwordHitInterval: 0.15
   beamSwordHitStop: 0.1
   beamSwordExtendDuration: 0.7
@@ -12946,6 +12946,7 @@ MonoBehaviour:
   missileInterval: 0.35
   tackleAnimName: Armor_Tackle
   aimSpeed: 120
+  fighterAimSpeed: 360
   maxUpAngle: 45
   maxDownAngle: 30
   airHoverMaxDuration: 2.5

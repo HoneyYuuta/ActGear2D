@@ -80,6 +80,27 @@ public class BulletGhost : MonoBehaviour
         }
     }
 
+    // 任意の座標・角度・スケールで残像を1個発生させる（ビームソードの軌跡用）
+    public static void SpawnSingle(
+        Vector3 position,
+        Quaternion rotation,
+        Vector3 scale,
+        Sprite sprite,
+        Color baseColor,
+        Material mat,
+        int sortingLayerID,
+        int sortingOrder,
+        float duration,
+        float startAlpha,
+        float endScaleRatio)
+    {
+        if (sprite == null || duration <= 0f) return;
+
+        Color ghostColor = new Color(baseColor.r, baseColor.g, baseColor.b, startAlpha);
+        BulletGhost ghost = GetFromPool();
+        ghost.Activate(position, rotation, scale, sprite, ghostColor, mat, sortingLayerID, sortingOrder, duration, endScaleRatio, 0f);
+    }
+
     // SpriteRenderer初期化
     void Awake()
     {

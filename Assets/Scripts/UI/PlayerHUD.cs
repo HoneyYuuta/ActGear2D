@@ -22,6 +22,11 @@ public class PlayerHUD : MonoBehaviour
 
     void Start()
     {
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlayBGM(BGMType.Stage);
+        }
+
         if (playerHealth == null) playerHealth = FindFirstObjectByType<PlayerHealth>();
         if (gearManager == null) gearManager = FindFirstObjectByType<GearManager>();
 

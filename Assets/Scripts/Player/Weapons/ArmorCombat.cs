@@ -55,7 +55,7 @@ public class ArmorCombat : MonoBehaviour
     [Header("サブファイター専用：ビームソード設定（長押し）")]
     [Tooltip("長押しでビームソードに切り替わるまでの時間（秒）")]
     [SerializeField] private float beamSwordHoldThreshold = 0.15f;
-    [SerializeField] private Color beamSwordColor = new Color(1f, 0.15f, 0.15f);
+    [SerializeField] private Color beamSwordColor = new Color(0.65f, 1f, 0.1f);
     [SerializeField] private float beamSwordRange = 4.5f;
     [SerializeField] private float beamSwordWidth = 0.75f;
     [SerializeField] private int beamSwordDamage = 2;
@@ -84,6 +84,8 @@ public class ArmorCombat : MonoBehaviour
 
     [Header("上下エイム設定")]
     [SerializeField] private float aimSpeed = 120f;
+    [Tooltip("サブファイター時の高速上下エイム速度（度/秒）")]
+    [SerializeField] private float fighterAimSpeed = 360f;
     [SerializeField] private float maxUpAngle = 60f;
     [SerializeField] private float maxDownAngle = 45f;
 
@@ -357,7 +359,8 @@ public class ArmorCombat : MonoBehaviour
             }
             else
             {
-                currentAimAngle = Mathf.MoveTowards(currentAimAngle, 0f, aimSpeed * Time.deltaTime);
+                float currentAimSpeed = (gearManager != null && gearManager.IsSubFighter) ? fighterAimSpeed : aimSpeed;
+                currentAimAngle = Mathf.MoveTowards(currentAimAngle, 0f, currentAimSpeed * Time.deltaTime);
                 ApplyAimRotation();
             }
         }
@@ -769,13 +772,14 @@ public class ArmorCombat : MonoBehaviour
         PlayArmorAnim("Armor_Recover");
     }
 
-    // エイム角度制御（W/Sエイム優先、移動撃ち時は左右反転を移動側に任せる）
+    // エイム角度制御（W/Sエイム優先、サブファイター時は高速エイム適用）
     private void HandleAiming(bool allowReverseTurn)
     {
         float vInput = playerInput.VerticalInput;
         float hInput = playerInput.MoveInput;
         float currentFacing = mover != null ? mover.FacingDirection : 1f;
         bool isWallSliding = mover != null && mover.IsWallSliding;
+        float currentAimSpeed = (gearManager != null && gearManager.IsSubFighter) ? fighterAimSpeed : aimSpeed;
 
         if (allowReverseTurn && !isWallSliding && hInput != 0 && Mathf.Sign(hInput) != currentFacing)
         {
@@ -790,21 +794,21 @@ public class ArmorCombat : MonoBehaviour
 
         if (vInput > 0.1f)
         {
-            currentAimAngle = Mathf.MoveTowards(currentAimAngle, maxUpAngle, aimSpeed * Time.deltaTime);
+            currentAimAngle = Mathf.MoveTowards(currentAimAngle, maxUpAngle, currentAimSpeed * Time.deltaTime);
             ApplyAimRotation();
             return;
         }
         else if (vInput < -0.1f)
         {
             float targetDown = isAirHovering ? airMaxDownAngle : maxDownAngle;
-            currentAimAngle = Mathf.MoveTowards(currentAimAngle, -targetDown, aimSpeed * Time.deltaTime);
+            currentAimAngle = Mathf.MoveTowards(currentAimAngle, -targetDown, currentAimSpeed * Time.deltaTime);
             ApplyAimRotation();
             return;
         }
 
         if (!isWallSliding && hInput != 0 && Mathf.Sign(hInput) == currentFacing)
         {
-            currentAimAngle = Mathf.MoveTowards(currentAimAngle, 0f, aimSpeed * Time.deltaTime);
+            currentAimAngle = Mathf.MoveTowards(currentAimAngle, 0f, currentAimSpeed * Time.deltaTime);
             ApplyAimRotation();
             return;
         }

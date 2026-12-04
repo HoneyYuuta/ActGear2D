@@ -21,25 +21,35 @@ public class GameOverUI : MonoBehaviour
 
     private void ShowGameOver()
     {
-        Time.timeScale = 0.2f; // 一瞬スロー演出！
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.StopBGM(0.2f);
+            SoundManager.Instance.PlaySE(SoundType.GameOver);
+        }
+
+        Time.timeScale = 0.2f;
         if (gameOverPanel != null) gameOverPanel.SetActive(true);
     }
 
-    /// <summary>
-    /// ★RETRYボタン：即座にその場で現在のステージを再読込！（爆速リトライ）
-    /// </summary>
+    // RETRYボタン：即座にその場で現在のステージを再読込
     public void OnClickRetry()
     {
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlaySE(SoundType.ButtonClick);
+        }
         Time.timeScale = 1f;
         GameSessionData.ResetData();
         SceneManager.LoadScene(SceneManager.GetActiveScene().buildIndex);
     }
 
-    /// <summary>
-    /// ★TITLEボタン：タイトルシーンへ戻る
-    /// </summary>
+    // TITLEボタン：タイトルシーンへ戻る
     public void OnClickTitle()
     {
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlaySE(SoundType.ButtonClick);
+        }
         Time.timeScale = 1f;
         SceneManager.LoadScene("TitleScene");
     }

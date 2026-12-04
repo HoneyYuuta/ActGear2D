@@ -15,6 +15,11 @@ public class ResultUI : MonoBehaviour
 
     void Start()
     {
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlayBGM(BGMType.Result);
+        }
+
         // タイムのフォーマット (例: 01:23.45)
         float t = GameSessionData.ClearTime;
         int minutes = Mathf.FloorToInt(t / 60F);
@@ -44,6 +49,10 @@ public class ResultUI : MonoBehaviour
     /// </summary>
     public void OnClickBackToTitle()
     {
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlaySE(SoundType.ButtonClick);
+        }
         GameSessionData.ResetData();
         SceneManager.LoadScene("TitleScene");
     }

@@ -105,6 +105,12 @@ public class FighterCounter : MonoBehaviour
 
         Time.timeScale = 0.15f;
 
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlaySE(SoundType.JustEvade);
+            SoundManager.Instance.SetSlowMotionAudio(true);
+        }
+
         if (JustEvadeOverlayUI.Instance != null)
         {
             JustEvadeOverlayUI.Instance.ShowJustEvadeOverlay();
@@ -129,6 +135,12 @@ public class FighterCounter : MonoBehaviour
         }
 
         Time.timeScale = 1f;
+
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.SetSlowMotionAudio(false);
+            SoundManager.Instance.PlaySE(SoundType.ShundoCounter);
+        }
 
         Vector3 chosenPos = CalculateSafeCounterPosition(playerRoot.position, targetPos);
         float distance = Vector3.Distance(playerRoot.position, chosenPos);
@@ -220,6 +232,12 @@ public class FighterCounter : MonoBehaviour
         isInCounterWindow = false;
         counterTimer = 0f;
         Time.timeScale = 1f;
+
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.SetSlowMotionAudio(false);
+        }
+
         if (JustEvadeOverlayUI.Instance != null)
         {
             JustEvadeOverlayUI.Instance.HideOverlay();

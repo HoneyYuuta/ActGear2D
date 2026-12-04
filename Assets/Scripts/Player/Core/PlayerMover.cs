@@ -334,6 +334,7 @@ public class PlayerMover : MonoBehaviour
     private void ExecuteJumpPhysics()
     {
         rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.Jump);
     }
 
     // ダッシュの予備動作と発進
@@ -369,6 +370,7 @@ public class PlayerMover : MonoBehaviour
         rb.linearVelocity = new Vector2(kickDir * force.x, force.y * wallKickUpMultiplier);
 
         wallKickTimer = wallKickLockTime;
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.WallKick);
     }
 
     // キャラクタースプライトの向き制御

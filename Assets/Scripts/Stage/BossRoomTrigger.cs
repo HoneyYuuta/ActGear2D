@@ -42,6 +42,11 @@ public class BossRoomTrigger : MonoBehaviour
     {
         Debug.Log("【ボス部屋突入！】カメラロック ＆ シャッター閉鎖！");
 
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlayBGM(BGMType.Boss);
+        }
+
         // 1. カメラの境界をボス部屋枠に切り替える！
         if (confiner2D != null && bossCameraBounds != null)
         {
