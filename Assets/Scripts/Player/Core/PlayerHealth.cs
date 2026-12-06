@@ -79,9 +79,13 @@ public class PlayerHealth : MonoBehaviour
         currentHp = maxHp;
     }
 
-    // スポーン位置の記録と初期HP通知
+    // スポーン位置の記録（チェックポイント通過済みならそこへ配置）と初期HP通知
     void Start()
     {
+        if (GameSessionData.HasCheckpoint)
+        {
+            transform.position = GameSessionData.CheckpointPosition;
+        }
         spawnPosition = transform.position;
         OnHpChanged?.Invoke(currentHp, maxHp);
     }
@@ -372,5 +376,13 @@ public class PlayerHealth : MonoBehaviour
         RestoreNormalSprite();
 
         OnDied?.Invoke();
+    }
+
+    // HPを全回復してHUDへ通知（E缶使用時など）
+    public void HealFull()
+    {
+        if (currentHp <= 0) return;
+        currentHp = maxHp;
+        OnHpChanged?.Invoke(currentHp, maxHp);
     }
 }

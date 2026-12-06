@@ -69,6 +69,7 @@ public class FighterCounter : MonoBehaviour
     // スロー受付中の攻撃入力およびカウンター後隙の経過監視
     void Update()
     {
+        if (PauseManager.IsPaused) return;
         if (isInCounterWindow)
         {
             counterTimer -= Time.unscaledDeltaTime;

@@ -227,6 +227,7 @@ public class ArmorSubWeapon : SubWeaponBase
     {
         isLaunchingRocket = true;
         if (mover != null) mover.ApplyRecovery(rocketStartupDelay + rocketRecoveryDuration);
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.RocketCharge);
 
         if (backpackTransform != null)
         {
@@ -342,6 +343,8 @@ public class ArmorSubWeapon : SubWeaponBase
             activeCannon.StopFiring();
             activeCannon = null;
         }
+
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.MegaCannonEnd);
 
         cannonPhase = CannonPhase.Recovering;
         cannonTimer = cannonRecoveryDuration;

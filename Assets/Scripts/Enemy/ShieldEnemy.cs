@@ -183,6 +183,11 @@ public class ShieldEnemy : EnemyBase
             bullet.Launch(new Vector2(facingDir, 0f), transform);
         }
 
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlaySE(SoundType.EnemyShoot);
+        }
+
         if (gunController != null)
         {
             gunController.PlayBurstRecoil();
@@ -264,11 +269,15 @@ public class ShieldEnemy : EnemyBase
             Vector3 breakPos = shieldTransform != null ? shieldTransform.position : (Vector3)effectPos;
             EffectManager.Instance.Play(EffectType.GuardBreak, breakPos, 1f);
         }
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlaySE(SoundType.ShieldBreak);
+        }
 
         if (shieldTransform != null)
         {
             shieldTransform.DOKill();
-            shieldTransform.SetParent(null); // 本体と切り離して吹き飛ばす
+            shieldTransform.SetParent(null);
 
             float flyDir = (hitSourcePos.HasValue) ? Mathf.Sign(transform.position.x - hitSourcePos.Value.x) : -facingDir;
             Vector3 targetPos = shieldTransform.position + new Vector3(flyDir * 2.5f, -1.0f, 0f);
@@ -293,6 +302,10 @@ public class ShieldEnemy : EnemyBase
         if (EffectManager.Instance != null)
         {
             EffectManager.Instance.Play(EffectType.ShieldDeflect, effectPos, 1f);
+        }
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlaySE(SoundType.ShieldDeflect);
         }
 
         if (shieldTransform == null) return;

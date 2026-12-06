@@ -202,6 +202,7 @@ public class ArmorCombat : MonoBehaviour
     // 毎フレームの入力検知、ガトリング／ショットガン＆ビームソード分岐、エイム制御
     void Update()
     {
+        if (PauseManager.IsPaused) return;
         if (playerInput == null) return;
 
         // 被弾ノックバック中は足止め処理を行わず即中断
@@ -395,6 +396,8 @@ public class ArmorCombat : MonoBehaviour
     {
         if (activeBeamSword != null) return;
 
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.BeamSwordStart);
+
         if (!isShotgunPoseActive)
         {
             isShotgunPoseActive = true;
@@ -434,6 +437,7 @@ public class ArmorCombat : MonoBehaviour
         }
         else
         {
+            if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.BeamSwordEnd);
             activeBeamSword.StartRetract();
         }
         activeBeamSword = null;
@@ -445,6 +449,8 @@ public class ArmorCombat : MonoBehaviour
         shotgunCooldownTimer = shotgunFireInterval;
         shotgunVisualTimer = shotgunVisualDuration;
         shotgunHoldTimer = shotgunPoseHoldDuration;
+
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.ShotgunBlast);
 
         if (!isShotgunPoseActive)
         {
@@ -632,6 +638,8 @@ public class ArmorCombat : MonoBehaviour
         {
             missile.Launch(launchDir, target);
         }
+
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.HomingMissile);
     }
 
     // 前方にいる最も近い敵を探索する
@@ -697,6 +705,8 @@ public class ArmorCombat : MonoBehaviour
         isReadying = true;
         readyTimer = readyDuration;
 
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.GatlingReady);
+
         if (mover != null && mover.IsWallSliding)
         {
             mover.transform.localScale = new Vector3(-mover.WallDirection, 1f, 1f);
@@ -746,6 +756,8 @@ public class ArmorCombat : MonoBehaviour
         {
             bullet.Launch(shootDir, playerVx);
         }
+
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.GatlingShot);
     }
 
     // 弾の進行方向ベクトルを算出する（壁ずり中は壁の反対方向を基準にする）
@@ -765,6 +777,8 @@ public class ArmorCombat : MonoBehaviour
         inputBufferTimer = 0f;
         continuousFireDuration = 0f;
         missileTimer = 0f;
+
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.GatlingEnd);
 
         recoveryTimer = postFireRecovery;
         if (mover != null) mover.ApplyRecovery(postFireRecovery);

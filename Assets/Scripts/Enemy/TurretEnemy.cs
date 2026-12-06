@@ -141,6 +141,11 @@ public class TurretEnemy : EnemyBase
         {
             bullet.Launch(shootDir, transform);
         }
+
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlaySE(SoundType.EnemyShoot);
+        }
     }
 
     // Sceneビューでの索敵範囲（黄色の円）の可視化

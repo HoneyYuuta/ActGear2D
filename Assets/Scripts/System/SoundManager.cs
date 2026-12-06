@@ -136,6 +136,7 @@ public class SoundEntry
 public class SoundManager : MonoBehaviour
 {
     [Header("全体ボリューム・チャンネル設定")]
+    [SerializeField][Range(0f, 1f)] private float globalMasterVolume = 1.0f;
     [SerializeField][Range(0f, 1f)] private float masterBgmVolume = 1.0f;
     [SerializeField][Range(0f, 1f)] private float masterSeVolume = 1.0f;
     [SerializeField] private int seChannelCount = 16;
@@ -152,6 +153,7 @@ public class SoundManager : MonoBehaviour
 
     public static SoundManager Instance { get; private set; }
 
+    public float GlobalMasterVolume => globalMasterVolume;
     public float MasterBgmVolume => masterBgmVolume;
     public float MasterSeVolume => masterSeVolume;
 
@@ -372,8 +374,18 @@ public class SoundManager : MonoBehaviour
 
         channel.clip = entry.clip;
         channel.pitch = pitch;
-        channel.volume = Mathf.Clamp01(entry.volume * masterSeVolume * volumeMultiplier);
+        channel.volume = Mathf.Clamp01(entry.volume * masterSeVolume * globalMasterVolume * volumeMultiplier);
         channel.Play();
+    }
+
+    // 全体のMASTER音量変更（オプション画面向け）
+    public void SetGlobalMasterVolume(float volume)
+    {
+        globalMasterVolume = Mathf.Clamp01(volume);
+        if (bgmSource != null && bgmSource.isPlaying)
+        {
+            bgmSource.volume = GetTargetBgmVolume();
+        }
     }
 
     // BGM全体のマスター音量変更（オプション画面向け）
@@ -392,10 +404,10 @@ public class SoundManager : MonoBehaviour
         masterSeVolume = Mathf.Clamp01(volume);
     }
 
-    // スロー状態を加味した現在の目標BGM音量を算出
+    // スロー状態とMASTER音量を加味した現在の目標BGM音量を算出
     private float GetTargetBgmVolume()
     {
-        float baseVol = currentEntryBgmVolume * masterBgmVolume;
+        float baseVol = currentEntryBgmVolume * masterBgmVolume * globalMasterVolume;
         return isSlowMotionAudio ? (baseVol * slowMotionBgmVolumeRatio) : baseVol;
     }
 

@@ -104,8 +104,13 @@ public class HomingMissile : MonoBehaviour
     }
 
     // 着弾爆発エフェクトを生成して自身を破棄する
+    // 着弾爆発エフェクトとSEを生成して自身を破棄する
     private void Explode()
     {
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlaySE(SoundType.Explosion);
+        }
         if (explosionPrefab != null)
         {
             Instantiate(explosionPrefab, transform.position, Quaternion.identity);

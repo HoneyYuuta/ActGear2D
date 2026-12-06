@@ -23,14 +23,18 @@ public class RocketBullet : ProjectileBase
         Explode();
     }
 
-    // 爆発プレハブを生成して消滅
+    // 爆発プレハブとSEを生成して消滅
     private void Explode()
     {
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlaySE(SoundType.Explosion);
+        }
         if (explosionPrefab != null)
         {
             GameObject exp = Instantiate(explosionPrefab, transform.position, Quaternion.identity);
             var fe = exp.GetComponent<FighterExplosion>();
-            if (fe != null) fe.SetAttackProperty(AttackProperty.GuardBreak); // ロケラン爆風は盾破壊
+            if (fe != null) fe.SetAttackProperty(AttackProperty.GuardBreak);
         }
         Destroy(gameObject);
     }

@@ -316,6 +316,8 @@ public class FighterCombat : MeleeCombatBase
         isDashKickContactImmune = true;
         if (playerHealth != null) playerHealth.IsContactDamageImmune = true;
 
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.FighterDashKickHop);
+
         ApplyHitboxDamage(PunchHand.Right, dashAttackDamage);
         if (hitboxR != null)
         {
@@ -347,6 +349,7 @@ public class FighterCombat : MeleeCombatBase
                     dashKickTimer = dashKickMaxDuration;
 
                     PlayAnimOrFallback(dashAttackAnimName, "Fighter_Punch2");
+                    if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.FighterDashKick);
 
                     if (hitboxR != null) hitboxR.Activate();
                     if (mover != null)
@@ -390,6 +393,7 @@ public class FighterCombat : MeleeCombatBase
 
         FaceAwayFromWallIfSliding();
         PlayAnimOrFallback(airBlowAnimName, "Fighter_Punch1");
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.FighterPunch);
 
         ApplyHitboxDamage(PunchHand.Right, airBlowDamage);
         if (hitboxR != null) hitboxR.SetAttackProperty(AttackProperty.Normal);
@@ -432,6 +436,10 @@ public class FighterCombat : MeleeCombatBase
         hasBufferedNextAttack = false;
 
         if (anim != null) anim.Play($"Fighter_Punch{comboStep}", 0, 0f);
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlaySE(comboStep == 5 ? SoundType.FighterFinisher : SoundType.FighterPunch);
+        }
 
         ApplyHitboxDamage(data.hand, data.damage);
 
@@ -492,6 +500,7 @@ public class FighterCombat : MeleeCombatBase
         hasBufferedNextAttack = false;
 
         PlayAnimOrFallback(targetAnim, fallbackAnim);
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.FighterPunch);
         ApplyHitboxDamage(data.hand, data.damage);
 
         if (hitboxL != null)
@@ -538,6 +547,7 @@ public class FighterCombat : MeleeCombatBase
         }
 
         PlayAnimOrFallback(fighterCombo3UpAnimName, "Fighter_Punch5");
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.FighterMiniShoryu);
         ApplyHitboxDamage(fighterCombo3.hand, fighterCombo3.damage);
 
         Vector2 tossVel = new Vector2(miniTossForwardX, miniTossUpY);
@@ -581,6 +591,7 @@ public class FighterCombat : MeleeCombatBase
                         miniComboTimer = miniDiveMaxDuration;
 
                         PlayAnimOrFallback(fighterCombo3DownAnimName, "Fighter_Punch2");
+                        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.FighterMiniDive);
 
                         Vector2 slamVel = new Vector2(miniSlamForwardX, -Mathf.Abs(miniSlamDownY));
                         if (hitboxL != null)
@@ -606,6 +617,7 @@ public class FighterCombat : MeleeCombatBase
 
                     if (mover.IsGrounded)
                     {
+                        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.FighterMiniSlam);
                         if (IsBuffActive)
                         {
                             SpawnBuffExplosion(PunchHand.Right, isFinisher: true, scaleMultiplier: 1.55f);
@@ -676,6 +688,7 @@ public class FighterCombat : MeleeCombatBase
 
             case 2:
                 PlayAnimOrFallback(fullChargeAnimName, "Fighter_Punch5");
+                if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.FighterShoryu);
                 ApplyHitboxDamage(data.hand, data.damage);
 
                 if (shoryuInvincibleDuration > 0f && playerHealth != null)
@@ -707,6 +720,7 @@ public class FighterCombat : MeleeCombatBase
 
             case 3:
                 PlayAnimOrFallback(strongChargeAnimName, "Fighter_Punch2");
+                if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.FighterMajinken);
                 ApplyHitboxDamage(data.hand, data.damage);
 
                 majinkenExplosionTween?.Kill();
@@ -750,6 +764,8 @@ public class FighterCombat : MeleeCombatBase
     {
         if (explosionPrefab == null) return;
 
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.Explosion);
+
         Transform punchFist = (hand == PunchHand.Right) ? fistRTransform : fistLTransform;
         if (punchFist == null) punchFist = fistRTransform != null ? fistRTransform : transform;
 
@@ -782,6 +798,8 @@ public class FighterCombat : MeleeCombatBase
             anim.Play(semiDiveAnimName, 0, 0f);
         }
 
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.FighterDiveHop);
+
         ApplyHitboxDamage(semiCharge.hand, finalDamage);
         if (mover != null)
         {
@@ -802,6 +820,7 @@ public class FighterCombat : MeleeCombatBase
                     semiDivePhase = SemiDivePhase.Diving;
                     if (hitboxR != null) hitboxR.Activate();
                     if (mover != null) mover.SetCustomVelocity(new Vector2(0f, -Mathf.Abs(semiDiveSpeed)));
+                    if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.FighterDive);
                 }
                 break;
 
@@ -838,6 +857,8 @@ public class FighterCombat : MeleeCombatBase
             mover.transform.DOKill(complete: true);
             mover.transform.DOPunchPosition(Vector3.down * 0.12f, 0.1f, vibrato: 1);
         }
+
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.FighterDiveLand);
 
         if (hitboxR != null) hitboxR.Activate();
 

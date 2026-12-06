@@ -107,6 +107,11 @@ public class NapalmBullet : MonoBehaviour
         if (hasExploded) return;
         hasExploded = true;
 
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlaySE(SoundType.Explosion);
+        }
+
         if (firePillarPrefab != null)
         {
             Instantiate(firePillarPrefab, spawnPos, Quaternion.identity);

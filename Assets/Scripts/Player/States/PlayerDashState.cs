@@ -324,6 +324,8 @@ public class PlayerDashState : PlayerState
         tackleTimer = tackleStartupDelay;
         tackleHitEnemies.Clear();
 
+        if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.ShieldTackleCharge);
+
         // ガトリングの射撃を確実に停止させる
         if (armorCombat != null)
         {

@@ -184,6 +184,11 @@ public class FlyingEnemy : EnemyBase
         {
             bullet.Launch(shootDir, transform);
         }
+
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlaySE(SoundType.EnemyShoot);
+        }
     }
 
     // Sceneビューでの索敵範囲（黄）とパトロール軌道（水色）の可視化

@@ -85,6 +85,7 @@ public class PlayerController : MonoBehaviour
     // 毎フレームのロジック更新
     void Update()
     {
+        if (PauseManager.IsPaused) return;
         mover.UpdateTimers(Time.deltaTime);
         StateMachine.CurrentState.LogicUpdate();
     }

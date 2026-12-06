@@ -12,7 +12,7 @@ public class GameOverUI : MonoBehaviour
     {
         if (gameOverPanel != null) gameOverPanel.SetActive(false);
 
-        var playerHealth = FindFirstObjectByType<PlayerHealth>();
+        var playerHealth = FindAnyObjectByType<PlayerHealth>();
         if (playerHealth != null)
         {
             playerHealth.OnDied += ShowGameOver;
@@ -21,6 +21,8 @@ public class GameOverUI : MonoBehaviour
 
     private void ShowGameOver()
     {
+        if (PauseManager.Instance != null) PauseManager.Instance.SetPauseLocked(true);
+
         if (SoundManager.Instance != null)
         {
             SoundManager.Instance.StopBGM(0.2f);

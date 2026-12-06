@@ -29,6 +29,8 @@ public class StageClearUI : MonoBehaviour
     {
         if (clearText == null) return;
 
+        if (PauseManager.Instance != null) PauseManager.Instance.SetPauseLocked(true);
+
         if (SoundManager.Instance != null)
         {
             SoundManager.Instance.PlayJingle(BGMType.StageClearJingle);

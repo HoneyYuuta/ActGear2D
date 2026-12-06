@@ -190,13 +190,17 @@ public abstract class ProjectileBase : MonoBehaviour
                (Mathf.Abs(transform.position.y - camPos.y) > h + outOfScreenMargin);
     }
 
-    // 壁着弾エフェクトを生成して弾を破棄
+    // 壁着弾エフェクト・SEを生成して弾を破棄
     protected virtual void OnHitWall(RaycastHit2D hit)
     {
         if (EffectManager.Instance != null)
         {
             Vector2 wallPos = (hit.collider != null) ? hit.point : (Vector2)transform.position;
             EffectManager.Instance.Play(EffectType.WallHit, wallPos, 1f);
+        }
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlaySE(SoundType.WallHit);
         }
         Destroy(gameObject);
     }

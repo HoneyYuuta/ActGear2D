@@ -1,7 +1,7 @@
 using UnityEngine;
 
 /// <summary>
-/// ステージ本編からリザルト画面へデータを引き継ぐ静的クラス
+/// ステージ本編からリザルト画面・リトライ時へデータを引き継ぐ静的クラス
 /// </summary>
 public static class GameSessionData
 {
@@ -11,9 +11,11 @@ public static class GameSessionData
     public static int TotalScore = 0;
     public static string ClearRank = "S";
 
-    /// <summary>
-    /// ステージ開始時にリセット
-    /// </summary>
+    public static int ETankCount = 0;
+    public static bool HasCheckpoint = false;
+    public static Vector3 CheckpointPosition = Vector3.zero;
+
+    // ステージ開始・最初からやり直し時にリセット
     public static void ResetData()
     {
         ClearTime = 0f;
@@ -21,21 +23,28 @@ public static class GameSessionData
         EnemiesDefeated = 0;
         TotalScore = 0;
         ClearRank = "S";
+
+        ETankCount = 0;
+        HasCheckpoint = false;
+        CheckpointPosition = Vector3.zero;
     }
 
-    /// <summary>
-    /// 仮のスコアとランク計算（後でじっくり練り込めます！）
-    /// </summary>
+    // 中間チェックポイントを登録
+    public static void SetCheckpoint(Vector3 position)
+    {
+        HasCheckpoint = true;
+        CheckpointPosition = position;
+    }
+
+    // 仮のスコアとランク計算
     public static void CalculateResult()
     {
-        // 仮計算：基本点10000点から、タイムと被ダメで減点
         int timePenalty = Mathf.RoundToInt(ClearTime * 50);
         int damagePenalty = DamageTaken * 500;
         int enemyBonus = EnemiesDefeated * 1000;
 
         TotalScore = Mathf.Max(0, 10000 - timePenalty - damagePenalty + enemyBonus);
 
-        // 仮のランク判定
         if (DamageTaken == 0 && ClearTime < 40f) ClearRank = "S";
         else if (TotalScore >= 8000) ClearRank = "A";
         else if (TotalScore >= 5000) ClearRank = "B";

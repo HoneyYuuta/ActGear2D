@@ -118,6 +118,11 @@ public class SimpleBoss : EnemyBase
             Vector2 dir = (playerTransform.position - spawnPos).normalized;
             bullet.Launch(dir, transform);
         }
+
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlaySE(SoundType.EnemyShoot);
+        }
     }
 
     // ボス専用の死亡演出（赤フラッシュ ➔ 縮小消滅 ➔ クリア通知）
@@ -131,6 +136,10 @@ public class SimpleBoss : EnemyBase
         if (EffectManager.Instance != null)
         {
             EffectManager.Instance.Play(EffectType.EnemyExplosion, transform.position, 1.8f);
+        }
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlaySE(SoundType.EnemyExplosion);
         }
 
         if (sr != null)

@@ -88,6 +88,7 @@ public class GearManager : MonoBehaviour
 
     void Update()
     {
+        if (PauseManager.IsPaused) return;
         if (playerInput == null || gearList.Count <= 1) return;
 
         // メインギア切り替え
@@ -97,6 +98,22 @@ public class GearManager : MonoBehaviour
         // サブギア切り替え
         if (playerInput.SwapSubGearPressed) RotateSubGear(1);
         else if (playerInput.SwapSubPrevPressed) RotateSubGear(-1);
+    }
+
+    // ポーズメニュー等からインデックス指定でメインギアを変更
+    public void SetMainGear(int index)
+    {
+        if (gearList.Count == 0) return;
+        mainGearIndex = (index % gearList.Count + gearList.Count) % gearList.Count;
+        ApplyMainGear(playEffect: true);
+    }
+
+    // ポーズメニュー等からインデックス指定でサブギアを変更
+    public void SetSubGear(int index)
+    {
+        if (gearList.Count == 0) return;
+        subGearIndex = (index % gearList.Count + gearList.Count) % gearList.Count;
+        ApplySubGear(playEffect: true);
     }
 
     public void RotateMainGear(int dir)

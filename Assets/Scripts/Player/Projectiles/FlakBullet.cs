@@ -69,9 +69,13 @@ public class FlakBullet : ProjectileBase
         Burst();
     }
 
-    // 爆風を生成して消滅
+    // 爆風とSEを生成して消滅
     private void Burst()
     {
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlaySE(SoundType.Explosion);
+        }
         if (explosionPrefab != null)
         {
             GameObject exp = Instantiate(explosionPrefab, transform.position, Quaternion.identity);

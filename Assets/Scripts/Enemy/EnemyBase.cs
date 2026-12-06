@@ -115,7 +115,7 @@ public abstract class EnemyBase : MonoBehaviour
         }
     }
 
-    // 被弾ダメージ処理（攻撃元座標・攻撃属性・個別無敵時間・エフェクト制御に対応）
+    // 被弾ダメージ処理（攻撃元座標・攻撃属性・個別無敵時間・エフェクト＆SE制御に対応）
     public virtual DamageResult TakeDamage(
         int damage,
         float hitStop = -1f,
@@ -142,13 +142,20 @@ public abstract class EnemyBase : MonoBehaviour
             HitStopManager.Play(actualHitStop);
         }
 
+        bool isHeavyHit = (attackProperty == AttackProperty.GuardBreak || damage >= 3);
+
         // 武器指定エフェクトまたは自動スケール調整されたヒット火花を再生
         if (EffectManager.Instance != null)
         {
             EffectType effectToPlay = overrideEffectType ?? EffectType.HitSpark;
             Vector3 sparkPos = hitEffectPos.HasValue ? (Vector3)hitEffectPos.Value : transform.position;
-            float sparkScale = (attackProperty == AttackProperty.GuardBreak || damage >= 3) ? 1.4f : (damage <= 1 ? 0.75f : 1.0f);
+            float sparkScale = isHeavyHit ? 1.4f : (damage <= 1 ? 0.75f : 1.0f);
             EffectManager.Instance.Play(effectToPlay, sparkPos, sparkScale, effectAngle, effectColor);
+        }
+
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlaySE(isHeavyHit ? SoundType.HitHeavy : SoundType.HitLight);
         }
 
         PlayWhiteFlash();
@@ -223,6 +230,10 @@ public abstract class EnemyBase : MonoBehaviour
         if (EffectManager.Instance != null)
         {
             EffectManager.Instance.Play(EffectType.EnemyExplosion, transform.position, 1f);
+        }
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.PlaySE(SoundType.EnemyExplosion);
         }
 
         transform.DOScale(Vector3.zero, 0.15f).SetUpdate(true).OnComplete(() =>

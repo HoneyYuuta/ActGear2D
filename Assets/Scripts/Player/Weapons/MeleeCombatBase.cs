@@ -95,6 +95,7 @@ public abstract class MeleeCombatBase : MonoBehaviour
     // 毎フレームのコンボ時間管理・チャージ計測・期限付き先行入力制御
     protected virtual void Update()
     {
+        if (PauseManager.IsPaused) return;
         OnPreUpdate();
 
         if (ShouldPauseCombatUpdate()) return;
