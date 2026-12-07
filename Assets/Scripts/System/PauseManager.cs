@@ -22,6 +22,7 @@ public class PauseManager : MonoBehaviour
     [SerializeField] private string titleSceneName = "TitleScene";
     [Tooltip("ステップ3で作成するポーズ画面UIの親パネル（未設定でも停止機能は動作）")]
     [SerializeField] private GameObject pauseMenuRoot;
+    [SerializeField] private PauseMenuUI pauseMenuUI;
 
     public static PauseManager Instance { get; private set; }
     public static bool IsPaused { get; private set; }
@@ -44,6 +45,10 @@ public class PauseManager : MonoBehaviour
         IsPaused = false;
         isPauseLocked = false;
 
+        if (pauseMenuUI == null && pauseMenuRoot != null)
+        {
+            pauseMenuUI = pauseMenuRoot.GetComponent<PauseMenuUI>();
+        }
         if (pauseMenuRoot != null)
         {
             pauseMenuRoot.SetActive(false);
@@ -67,19 +72,35 @@ public class PauseManager : MonoBehaviour
         }
     }
 
-    // 固定キー（Esc / Start）によるポーズ開閉入力監視
+    // 固定キー（Esc / Start）によるポーズ開閉・戻る入力監視
     void Update()
     {
         if (isPauseLocked) return;
         if (playerHealth != null && playerHealth.CurrentHp <= 0) return;
 
-        bool pausePressed =
-            (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame) ||
-            (Gamepad.current != null && Gamepad.current.startButton.wasPressedThisFrame);
+        bool escPressed = (Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame);
+        bool startPressed = (Gamepad.current != null && Gamepad.current.startButton.wasPressedThisFrame);
 
-        if (pausePressed)
+        if (IsPaused)
         {
-            TogglePause();
+            if (pauseMenuUI != null && pauseMenuUI.IsCapturingInput) return;
+
+            if (escPressed)
+            {
+                if (pauseMenuUI != null && pauseMenuUI.HandleCancelOrBack()) return;
+                ClosePause();
+                return;
+            }
+
+            if (startPressed)
+            {
+                ClosePause();
+                return;
+            }
+        }
+        else if (escPressed || startPressed)
+        {
+            OpenPause();
         }
     }
 
@@ -100,6 +121,7 @@ public class PauseManager : MonoBehaviour
         Time.timeScale = 0f;
 
         if (pauseMenuRoot != null) pauseMenuRoot.SetActive(true);
+        if (pauseMenuUI != null) pauseMenuUI.OnPauseOpened();
         if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.ButtonClick);
 
         OnPauseStateChanged?.Invoke(true);
@@ -113,6 +135,7 @@ public class PauseManager : MonoBehaviour
         IsPaused = false;
         Time.timeScale = savedTimeScale;
 
+        if (pauseMenuUI != null) pauseMenuUI.OnPauseClosed();
         if (pauseMenuRoot != null) pauseMenuRoot.SetActive(false);
         if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.ButtonClick);
 

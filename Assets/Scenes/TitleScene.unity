@@ -828,6 +828,10 @@ PrefabInstance:
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 3628513573912881295, guid: 6b180af253ef8ae4e80109e0574bf5e2, type: 3}
+      propertyPath: bgmEntries.Array.size
+      value: 5
+      objectReference: {fileID: 0}
+    - target: {fileID: 3628513573912881295, guid: 6b180af253ef8ae4e80109e0574bf5e2, type: 3}
       propertyPath: soundEntries.Array.size
       value: 6
       objectReference: {fileID: 0}
@@ -856,6 +860,14 @@ PrefabInstance:
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 3628513573912881295, guid: 6b180af253ef8ae4e80109e0574bf5e2, type: 3}
+      propertyPath: bgmEntries.Array.data[5].clip
+      value: 
+      objectReference: {fileID: 8300000, guid: 0a2573d18c6b7d64eb4fbbbf90136fe1, type: 3}
+    - target: {fileID: 3628513573912881295, guid: 6b180af253ef8ae4e80109e0574bf5e2, type: 3}
+      propertyPath: bgmEntries.Array.data[5].loop
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3628513573912881295, guid: 6b180af253ef8ae4e80109e0574bf5e2, type: 3}
       propertyPath: bgmEntries.Array.data[0].volume
       value: 0.7
       objectReference: {fileID: 0}
@@ -876,6 +888,10 @@ PrefabInstance:
       value: 0.7
       objectReference: {fileID: 0}
     - target: {fileID: 3628513573912881295, guid: 6b180af253ef8ae4e80109e0574bf5e2, type: 3}
+      propertyPath: bgmEntries.Array.data[5].volume
+      value: 0.7
+      objectReference: {fileID: 0}
+    - target: {fileID: 3628513573912881295, guid: 6b180af253ef8ae4e80109e0574bf5e2, type: 3}
       propertyPath: soundEntries.Array.data[2].clip
       value: 
       objectReference: {fileID: 8300000, guid: 62c36379747ce1f4a8d23937f7ed097b, type: 3}
@@ -886,9 +902,13 @@ PrefabInstance:
     - target: {fileID: 3628513573912881295, guid: 6b180af253ef8ae4e80109e0574bf5e2, type: 3}
       propertyPath: soundEntries.Array.data[4].clip
       value: 
-      objectReference: {fileID: 8300000, guid: d1a0d482ce5d4f542973d73e66a0f15e, type: 3}
+      objectReference: {fileID: 8300000, guid: c3021f3be8b43344e97dfe7153c5b8fa, type: 3}
     - target: {fileID: 3628513573912881295, guid: 6b180af253ef8ae4e80109e0574bf5e2, type: 3}
       propertyPath: soundEntries.Array.data[5].clip
+      value: 
+      objectReference: {fileID: 8300000, guid: c3021f3be8b43344e97dfe7153c5b8fa, type: 3}
+    - target: {fileID: 3628513573912881295, guid: 6b180af253ef8ae4e80109e0574bf5e2, type: 3}
+      propertyPath: soundEntries.Array.data[6].clip
       value: 
       objectReference: {fileID: 8300000, guid: d1a0d482ce5d4f542973d73e66a0f15e, type: 3}
     - target: {fileID: 3628513573912881295, guid: 6b180af253ef8ae4e80109e0574bf5e2, type: 3}
@@ -912,6 +932,10 @@ PrefabInstance:
       value: 5
       objectReference: {fileID: 0}
     - target: {fileID: 3628513573912881295, guid: 6b180af253ef8ae4e80109e0574bf5e2, type: 3}
+      propertyPath: bgmEntries.Array.data[5].bgmType
+      value: 5
+      objectReference: {fileID: 0}
+    - target: {fileID: 3628513573912881295, guid: 6b180af253ef8ae4e80109e0574bf5e2, type: 3}
       propertyPath: soundEntries.Array.data[2].volume
       value: 1
       objectReference: {fileID: 0}
@@ -928,16 +952,24 @@ PrefabInstance:
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 3628513573912881295, guid: 6b180af253ef8ae4e80109e0574bf5e2, type: 3}
+      propertyPath: soundEntries.Array.data[6].volume
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 3628513573912881295, guid: 6b180af253ef8ae4e80109e0574bf5e2, type: 3}
       propertyPath: soundEntries.Array.data[3].soundType
       value: 23
       objectReference: {fileID: 0}
     - target: {fileID: 3628513573912881295, guid: 6b180af253ef8ae4e80109e0574bf5e2, type: 3}
       propertyPath: soundEntries.Array.data[4].soundType
-      value: 24
+      value: 23
       objectReference: {fileID: 0}
     - target: {fileID: 3628513573912881295, guid: 6b180af253ef8ae4e80109e0574bf5e2, type: 3}
       propertyPath: soundEntries.Array.data[5].soundType
-      value: 24
+      value: 23
+      objectReference: {fileID: 0}
+    - target: {fileID: 3628513573912881295, guid: 6b180af253ef8ae4e80109e0574bf5e2, type: 3}
+      propertyPath: soundEntries.Array.data[6].soundType
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 5026111808851396469, guid: 6b180af253ef8ae4e80109e0574bf5e2, type: 3}
       propertyPath: m_Name

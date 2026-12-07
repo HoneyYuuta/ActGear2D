@@ -11091,6 +11091,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 232ca25c8cf69f048826c1e02005b07d, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PauseManager
+  titleSceneName: TitleScene
+  pauseMenuRoot: {fileID: 0}
+  pauseMenuUI: {fileID: 0}
 --- !u!4 &877435550
 Transform:
   m_ObjectHideFlags: 0
@@ -11206,6 +11209,7 @@ RectTransform:
   - {fileID: 1549854481}
   - {fileID: 23074783}
   - {fileID: 526946607}
+  - {fileID: 2099255849}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
@@ -13012,7 +13016,7 @@ MonoBehaviour:
   shotgunWidth: 1.5
   shotgunDamage: 7
   shotgunHitStop: 0
-  shotgunFireInterval: 0.8
+  shotgunFireInterval: 0.7
   shotgunReadyDuration: 0.2
   shotgunRecoveryDuration: 0
   shotgunVisualDuration: 0.14
@@ -15041,6 +15045,141 @@ CanvasRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 2082925738}
+  m_CullTransparentMesh: 1
+--- !u!1 &2099255848
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 2099255849}
+  - component: {fileID: 2099255852}
+  - component: {fileID: 2099255851}
+  - component: {fileID: 2099255850}
+  m_Layer: 5
+  m_Name: PauseMenuPanel
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 0
+--- !u!224 &2099255849
+RectTransform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2099255848}
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 904946806}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+  m_AnchorMin: {x: 0, y: 0}
+  m_AnchorMax: {x: 1, y: 1}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
+  m_Pivot: {x: 0.5, y: 0.5}
+--- !u!114 &2099255850
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2099255848}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a1f073be1ba2703478bb3a2749025d32, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PauseMenuUI
+  gradientBackground: {fileID: 0}
+  descriptionTable: {fileID: 0}
+  footerDescriptionText: {fileID: 0}
+  tabPanels:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  tabHeaderButtons:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  tabFirstSelectables:
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  - {fileID: 0}
+  activeTabColor: {r: 0.2, g: 0.9, b: 1, a: 1}
+  inactiveTabColor: {r: 0.6, g: 0.65, b: 0.75, a: 1}
+  resumeButton: {fileID: 0}
+  eTankButton: {fileID: 0}
+  eTankCountText: {fileID: 0}
+  mainGearRowSelectable: {fileID: 0}
+  mainGearValueText: {fileID: 0}
+  subGearRowSelectable: {fileID: 0}
+  subGearValueText: {fileID: 0}
+  escapeMenuButton: {fileID: 0}
+  statusHpFillImage: {fileID: 0}
+  statusHpValueText: {fileID: 0}
+  synergyTitleText: {fileID: 0}
+  synergyDetailText: {fileID: 0}
+  escapeSubPanel: {fileID: 0}
+  retryButton: {fileID: 0}
+  restartButton: {fileID: 0}
+  titleButton: {fileID: 0}
+  escapeBackButton: {fileID: 0}
+  confirmDialogPanel: {fileID: 0}
+  confirmMessageText: {fileID: 0}
+  confirmYesButton: {fileID: 0}
+  confirmNoButton: {fileID: 0}
+  masterVolumeSlider: {fileID: 0}
+  masterVolumeText: {fileID: 0}
+  bgmVolumeSlider: {fileID: 0}
+  bgmVolumeText: {fileID: 0}
+  seVolumeSlider: {fileID: 0}
+  seVolumeText: {fileID: 0}
+--- !u!114 &2099255851
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2099255848}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
+  m_Material: {fileID: 0}
+  m_Color: {r: 1, g: 1, b: 1, a: 0.392}
+  m_RaycastTarget: 1
+  m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
+  m_Maskable: 1
+  m_OnCullStateChanged:
+    m_PersistentCalls:
+      m_Calls: []
+  m_Sprite: {fileID: 10907, guid: 0000000000000000f000000000000000, type: 0}
+  m_Type: 1
+  m_PreserveAspect: 0
+  m_FillCenter: 1
+  m_FillMethod: 4
+  m_FillAmount: 1
+  m_FillClockwise: 1
+  m_FillOrigin: 0
+  m_UseSpriteMesh: 0
+  m_PixelsPerUnitMultiplier: 1
+--- !u!222 &2099255852
+CanvasRenderer:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2099255848}
   m_CullTransparentMesh: 1
 --- !u!1660057539 &9223372036854775807
 SceneRoots:

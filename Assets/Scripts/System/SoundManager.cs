@@ -171,7 +171,11 @@ public class SoundManager : MonoBehaviour
     private Tween bgmFadeTween;
     private Tween bgmSlowTween;
 
-    // シングルトン初期化・AudioSourceプール構築・登録辞書化
+    private const string MasterVolKey = "ActGear2D_MasterVol";
+    private const string BgmVolKey = "ActGear2D_BgmVol";
+    private const string SeVolKey = "ActGear2D_SeVol";
+
+    // シングルトン初期化・AudioSourceプール構築・登録辞書化・保存音量復元
     void Awake()
     {
         if (Instance != null && Instance != this)
@@ -183,8 +187,17 @@ public class SoundManager : MonoBehaviour
         Instance = this;
         DontDestroyOnLoad(gameObject);
 
+        LoadVolumeSettings();
         SetupAudioSources();
         BuildDictionaries();
+    }
+
+    // 保存された音量を読み込み
+    private void LoadVolumeSettings()
+    {
+        if (PlayerPrefs.HasKey(MasterVolKey)) globalMasterVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(MasterVolKey));
+        if (PlayerPrefs.HasKey(BgmVolKey)) masterBgmVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(BgmVolKey));
+        if (PlayerPrefs.HasKey(SeVolKey)) masterSeVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(SeVolKey));
     }
 
     // 破棄時のTweenと参照クリア
@@ -378,30 +391,36 @@ public class SoundManager : MonoBehaviour
         channel.Play();
     }
 
-    // 全体のMASTER音量変更（オプション画面向け）
+    // 全体のMASTER音量変更（オプション画面向け・自動保存）
     public void SetGlobalMasterVolume(float volume)
     {
         globalMasterVolume = Mathf.Clamp01(volume);
+        PlayerPrefs.SetFloat(MasterVolKey, globalMasterVolume);
+        PlayerPrefs.Save();
         if (bgmSource != null && bgmSource.isPlaying)
         {
             bgmSource.volume = GetTargetBgmVolume();
         }
     }
 
-    // BGM全体のマスター音量変更（オプション画面向け）
+    // BGM全体のマスター音量変更（オプション画面向け・自動保存）
     public void SetBgmVolume(float volume)
     {
         masterBgmVolume = Mathf.Clamp01(volume);
+        PlayerPrefs.SetFloat(BgmVolKey, masterBgmVolume);
+        PlayerPrefs.Save();
         if (bgmSource != null && bgmSource.isPlaying)
         {
             bgmSource.volume = GetTargetBgmVolume();
         }
     }
 
-    // SE全体のマスター音量変更（オプション画面向け）
+    // SE全体のマスター音量変更（オプション画面向け・自動保存）
     public void SetSeVolume(float volume)
     {
         masterSeVolume = Mathf.Clamp01(volume);
+        PlayerPrefs.SetFloat(SeVolKey, masterSeVolume);
+        PlayerPrefs.Save();
     }
 
     // スロー状態とMASTER音量を加味した現在の目標BGM音量を算出

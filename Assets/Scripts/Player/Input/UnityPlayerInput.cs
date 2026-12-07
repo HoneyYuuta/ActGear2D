@@ -4,22 +4,32 @@ using UnityEngine.InputSystem;
 /// <summary>
 /// =========================================================================================
 /// 【クラスの役割・担当】
-/// Unity 6 Input Systemから直接キーボード・マウス・パッド入力を取得し、
-/// IPlayerInputインターフェースを実装してゲーム全体へ入力情報を提供するクラス。
+/// Unity 6 Input Systemから移動・上下エイム入力（固定）を取得し、
+/// 各アクション入力はKeyConfigManagerの設定を参照してIPlayerInput経由で提供するクラス。
 /// 
 /// 主な担当機能：
-/// 1. 左右・上下エイム入力の統合取得
-/// 2. 各種アクションボタン（ジャンプ・ダッシュ・攻撃・サブ攻撃）の押下・ホールド検知
-/// 3. メインギア（Q/Z）およびサブギア（E/C）の順送り・逆送り入力の個別管理
+/// 1. 固定の左右・上下エイム入力（WASD / 矢印キー / 左スティック / 十字キー）の取得
+/// 2. KeyConfigManager（キーマウ・キーボードのみ・コントローラー）に基づく全8アクション判定
+/// 3. ポーズ中の入力安全ブロック
 /// =========================================================================================
 /// </summary>
 public class UnityPlayerInput : MonoBehaviour, IPlayerInput
 {
-    // 水平方向入力（-1.0f ～ 1.0f）
+    private KeyConfigManager keyConfig;
+
+    // 起動時にKeyConfigManager参照を自動確保
+    void Awake()
+    {
+        keyConfig = KeyConfigManager.EnsureInstance();
+    }
+
+    // 水平方向入力（-1.0f ～ 1.0f、固定）
     public float MoveInput
     {
         get
         {
+            if (PauseManager.IsPaused) return 0f;
+
             float move = 0f;
             var keyboard = Keyboard.current;
             if (keyboard != null)
@@ -42,11 +52,13 @@ public class UnityPlayerInput : MonoBehaviour, IPlayerInput
         }
     }
 
-    // 垂直方向入力（-1.0f ～ 1.0f）
+    // 垂直方向入力（-1.0f ～ 1.0f、固定）
     public float VerticalInput
     {
         get
         {
+            if (PauseManager.IsPaused) return 0f;
+
             float v = 0f;
             var keyboard = Keyboard.current;
             if (keyboard != null)
@@ -69,65 +81,31 @@ public class UnityPlayerInput : MonoBehaviour, IPlayerInput
         }
     }
 
-    // ジャンプ押下
-    public bool JumpPressed =>
-        (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame) ||
-        (Gamepad.current != null && (Gamepad.current.buttonSouth.wasPressedThisFrame || Gamepad.current.buttonEast.wasPressedThisFrame));
+    // キーコンフィグ参照の取得
+    private KeyConfigManager Config
+    {
+        get
+        {
+            if (keyConfig == null) keyConfig = KeyConfigManager.EnsureInstance();
+            return keyConfig;
+        }
+    }
 
-    // ジャンプ長押し
-    public bool JumpHeld =>
-        (Keyboard.current != null && Keyboard.current.spaceKey.isPressed) ||
-        (Gamepad.current != null && (Gamepad.current.buttonSouth.isPressed || Gamepad.current.buttonEast.isPressed));
+    public bool JumpPressed => !PauseManager.IsPaused && Config.WasActionPressed(GameAction.Jump);
+    public bool JumpHeld => !PauseManager.IsPaused && Config.IsActionHeld(GameAction.Jump);
 
-    // ダッシュ押下（LeftShiftに一本化）
-    public bool DashPressed =>
-        (Keyboard.current != null && Keyboard.current.leftShiftKey.wasPressedThisFrame) ||
-        (Gamepad.current != null && Gamepad.current.leftShoulder.wasPressedThisFrame);
+    public bool DashPressed => !PauseManager.IsPaused && Config.WasActionPressed(GameAction.Dash);
+    public bool DashHeld => !PauseManager.IsPaused && Config.IsActionHeld(GameAction.Dash);
 
-    // ダッシュ長押し（LeftShiftに一本化）
-    public bool DashHeld =>
-        (Keyboard.current != null && Keyboard.current.leftShiftKey.isPressed) ||
-        (Gamepad.current != null && Gamepad.current.leftShoulder.isPressed);
+    public bool SwapGearPressed => !PauseManager.IsPaused && Config.WasActionPressed(GameAction.SwapMainNext);
+    public bool SwapMainPrevPressed => !PauseManager.IsPaused && Config.WasActionPressed(GameAction.SwapMainPrev);
 
-    // メインギア切り替え順送り (Qキー / Lトリガー)
-    public bool SwapGearPressed =>
-        (Keyboard.current != null && Keyboard.current.qKey.wasPressedThisFrame) ||
-        (Gamepad.current != null && Gamepad.current.leftTrigger.wasPressedThisFrame);
+    public bool SwapSubGearPressed => !PauseManager.IsPaused && Config.WasActionPressed(GameAction.SwapSubNext);
+    public bool SwapSubPrevPressed => !PauseManager.IsPaused && Config.WasActionPressed(GameAction.SwapSubPrev);
 
-    // メインギア逆送り (Zキー)
-    public bool SwapMainPrevPressed =>
-        Keyboard.current != null && Keyboard.current.zKey.wasPressedThisFrame;
+    public bool AttackPressed => !PauseManager.IsPaused && Config.WasActionPressed(GameAction.Attack);
+    public bool AttackHeld => !PauseManager.IsPaused && Config.IsActionHeld(GameAction.Attack);
 
-    // サブギア切り替え順送り (Eキー / Rトリガー)
-    public bool SwapSubGearPressed =>
-        (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame) ||
-        (Gamepad.current != null && Gamepad.current.rightTrigger.wasPressedThisFrame);
-
-    // サブギア逆送り (Cキー専用)
-    public bool SwapSubPrevPressed =>
-        Keyboard.current != null && Keyboard.current.cKey.wasPressedThisFrame;
-
-    // メイン攻撃押下 (J / X / 左クリック / 西ボタン)
-    public bool AttackPressed =>
-        (Keyboard.current != null && (Keyboard.current.jKey.wasPressedThisFrame || Keyboard.current.xKey.wasPressedThisFrame)) ||
-        (Mouse.current != null && Mouse.current.leftButton.wasPressedThisFrame) ||
-        (Gamepad.current != null && Gamepad.current.buttonWest.wasPressedThisFrame);
-
-    // メイン攻撃長押し
-    public bool AttackHeld =>
-        (Keyboard.current != null && (Keyboard.current.jKey.isPressed || Keyboard.current.xKey.isPressed)) ||
-        (Mouse.current != null && Mouse.current.leftButton.isPressed) ||
-        (Gamepad.current != null && Gamepad.current.buttonWest.isPressed);
-
-    // サブ攻撃押下 (K / 右クリック / R1)
-    public bool SubAttackPressed =>
-        (Keyboard.current != null && Keyboard.current.kKey.wasPressedThisFrame) ||
-        (Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame) ||
-        (Gamepad.current != null && Gamepad.current.rightShoulder.wasPressedThisFrame);
-
-    // サブ攻撃長押し
-    public bool SubAttackHeld =>
-        (Keyboard.current != null && Keyboard.current.kKey.isPressed) ||
-        (Mouse.current != null && Mouse.current.rightButton.isPressed) ||
-        (Gamepad.current != null && Gamepad.current.rightShoulder.isPressed);
+    public bool SubAttackPressed => !PauseManager.IsPaused && Config.WasActionPressed(GameAction.SubAttack);
+    public bool SubAttackHeld => !PauseManager.IsPaused && Config.IsActionHeld(GameAction.SubAttack);
 }
