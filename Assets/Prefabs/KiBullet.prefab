@@ -179,14 +179,15 @@ MonoBehaviour:
     m_Bits: 0
   outOfScreenMargin: 2.5
   additiveMaterial: {fileID: 2100000, guid: c63dfbc518ec60142962d343756bfb24, type: 2}
-  semiSpeed: 12
+  semiSpeed: 15
   semiDamage: 2
   semiLifeTime: 0.5
   semiVisualScale: {x: 0.46, y: 0.38}
   semiOuterColor: {r: 0.25, g: 0.9, b: 1, a: 1}
-  fullSpeed: 6
+  fullSpeed: 4
   fullDamage: 4
-  fullLifeTime: 1
-  fullVisualScale: {x: 0.9, y: 0.76}
+  fullLifeTime: 2
+  fullVisualScale: {x: 1, y: 1}
   fullOuterColor: {r: 0.15, g: 0.55, b: 1, a: 1}
   auraParticles: {fileID: 0}
+  auraParticleMaterial: {fileID: 0}
