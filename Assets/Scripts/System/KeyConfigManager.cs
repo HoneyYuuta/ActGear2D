@@ -17,12 +17,11 @@ public enum GameAction
     SwapSubPrev = 7
 }
 
-// 3つの独立操作プロファイル種別
+// 2タブ操作プロファイル種別
 public enum KeyConfigProfileType
 {
     KeyboardMouse = 0,
-    KeyboardOnly = 1,
-    Gamepad = 2
+    Gamepad = 1
 }
 
 // 割り当てデバイス種別
@@ -138,7 +137,7 @@ public struct InputBindingCode : IEquatable<InputBindingCode>
         };
     }
 
-    // UI表示用のわかりやすいボタン名を取得
+    // UI表示用のボタン名を取得
     public string GetDisplayName()
     {
         switch (device)
@@ -192,35 +191,32 @@ public struct InputBindingCode : IEquatable<InputBindingCode>
 [Serializable]
 public class KeyConfigSaveData
 {
-    public KeyConfigProfileType activeKeyboardProfile = KeyConfigProfileType.KeyboardOnly;
-    public InputBindingCode[] kbMouseBindings = new InputBindingCode[8];
-    public InputBindingCode[] kbOnlyBindings = new InputBindingCode[8];
+    public InputBindingCode[] kbMouseBindings = new InputBindingCode[16];
     public InputBindingCode[] gamepadBindings = new InputBindingCode[8];
 }
 
 /// <summary>
 /// =========================================================================================
 /// 【クラスの役割・担当】
-/// ゲーム全体のキーコンフィグ設定（キーマウ・キーボードのみ・コントローラーの3モード）を
-/// 保持・判定・スワップ・リセット・PlayerPrefs自動保存する管理クラス。
+/// ゲーム全体のキーコンフィグ設定（キーボード＆マウス2枠制 ＋ ゲームパッド1枠制の2タブ統合）を
+/// 保持・判定・スワップ・消去保護・リセット・PlayerPrefs自動保存する管理クラス。
 /// 
 /// 主な担当機能：
-/// 1. 選択中のキーボードモード（キーマウ or キーボードのみ）＋ コントローラーの入力判定提供
-/// 2. 同一プロファイル内での重複時自動スワップ付きリバインド
-/// 3. リバインド待ち中のキーボード・マウス・ゲームパッド入力のリアルタイムキャプチャ
-/// 4. PlayerPrefsへの自動保存・読み込み・初期設定へのリセット機能
+/// 1. キーボード＆マウス（各アクション2枠とも同時有効）＋ ゲームパッド（1枠）の入力判定提供
+/// 2. 同一プロファイル内での重複時自動スワップ付きリバインド（同一アクション内枠間スワップ含む）
+/// 3. 必須アクションの最後の1枠を消滅させない消去・スワップ保護
+/// 4. リバインド待ち中の入力キャプチャ（Delete / Selectで未設定解除、Esc / Startでキャンセル）
+/// 5. PlayerPrefsへの自動保存・読み込み・初期設定へのリセット機能
 /// =========================================================================================
 /// </summary>
 public class KeyConfigManager : MonoBehaviour
 {
-    private const string SaveKey = "ActGear2D_KeyConfig_v1";
-
-    [Header("初期選択キーボードモード")]
-    [SerializeField] private KeyConfigProfileType defaultKeyboardProfile = KeyConfigProfileType.KeyboardOnly;
+    private const string SaveKey = "ActGear2D_KeyConfig_v2";
+    private const int ActionCount = 8;
+    private const int KbMouseSlotsPerAction = 2;
 
     public static KeyConfigManager Instance { get; private set; }
 
-    public KeyConfigProfileType ActiveKeyboardProfile => saveData.activeKeyboardProfile;
     public event Action OnConfigChanged;
 
     private KeyConfigSaveData saveData;
@@ -274,70 +270,179 @@ public class KeyConfigManager : MonoBehaviour
         }
     }
 
-    // 指定アクションが今フレーム押されたか（有効なキーボードモード＋ゲームパッド）
+    // 指定アクションが今フレーム押されたか（キーボード/マウス2枠＋ゲームパッドを同時判定）
     public bool WasActionPressed(GameAction action)
     {
-        int idx = (int)action;
-        InputBindingCode[] activeKb = GetProfileArray(saveData.activeKeyboardProfile);
-        if (activeKb != null && activeKb[idx].WasPressedThisFrame()) return true;
-        if (saveData.gamepadBindings[idx].WasPressedThisFrame()) return true;
+        int baseIdx = (int)action * KbMouseSlotsPerAction;
+        if (saveData.kbMouseBindings[baseIdx].WasPressedThisFrame()) return true;
+        if (saveData.kbMouseBindings[baseIdx + 1].WasPressedThisFrame()) return true;
+        if (saveData.gamepadBindings[(int)action].WasPressedThisFrame()) return true;
         return false;
     }
 
-    // 指定アクションが長押しされているか（有効なキーボードモード＋ゲームパッド）
+    // 指定アクションが長押しされているか（キーボード/マウス2枠＋ゲームパッドを同時判定）
     public bool IsActionHeld(GameAction action)
     {
-        int idx = (int)action;
-        InputBindingCode[] activeKb = GetProfileArray(saveData.activeKeyboardProfile);
-        if (activeKb != null && activeKb[idx].IsPressed()) return true;
-        if (saveData.gamepadBindings[idx].IsPressed()) return true;
+        int baseIdx = (int)action * KbMouseSlotsPerAction;
+        if (saveData.kbMouseBindings[baseIdx].IsPressed()) return true;
+        if (saveData.kbMouseBindings[baseIdx + 1].IsPressed()) return true;
+        if (saveData.gamepadBindings[(int)action].IsPressed()) return true;
         return false;
     }
 
-    // 使用するキーボードモード（キーマウ or キーボードのみ）を切り替え保存
-    public void SetActiveKeyboardProfile(KeyConfigProfileType profile)
+    // 指定プロファイルのスロット数を取得（KeyboardMouseは2、Gamepadは1）
+    public int GetSlotCount(KeyConfigProfileType profile)
     {
-        if (profile != KeyConfigProfileType.KeyboardMouse && profile != KeyConfigProfileType.KeyboardOnly) return;
-
-        saveData.activeKeyboardProfile = profile;
-        SaveConfig();
-        OnConfigChanged?.Invoke();
+        return profile == KeyConfigProfileType.KeyboardMouse ? KbMouseSlotsPerAction : 1;
     }
 
-    // 指定プロファイル・アクションの現在割り当てを取得
-    public InputBindingCode GetBinding(KeyConfigProfileType profile, GameAction action)
+    // 最低1枠の割り当てが必須のアクションか判定（逆送り2種のみ全枠未設定を許可）
+    public bool IsRequiredAction(GameAction action)
     {
-        InputBindingCode[] arr = GetProfileArray(profile);
-        return (arr != null) ? arr[(int)action] : InputBindingCode.None;
+        return action != GameAction.SwapMainPrev && action != GameAction.SwapSubPrev;
     }
 
-    // 重複があれば互いに入れ替え（スワップ）して割り当てを変更・自動保存
-    public void SetBindingWithSwap(KeyConfigProfileType profile, GameAction targetAction, InputBindingCode newCode)
+    // 指定プロファイル・アクション・枠の現在割り当てを取得
+    public InputBindingCode GetBinding(KeyConfigProfileType profile, GameAction action, int slotIndex = 0)
     {
-        InputBindingCode[] arr = GetProfileArray(profile);
-        if (arr == null) return;
-
-        int targetIdx = (int)targetAction;
-        InputBindingCode oldCode = arr[targetIdx];
-
-        if (newCode.device != BindingDevice.None)
+        if (profile == KeyConfigProfileType.KeyboardMouse)
         {
-            for (int i = 0; i < arr.Length; i++)
+            int clampedSlot = Mathf.Clamp(slotIndex, 0, KbMouseSlotsPerAction - 1);
+            return saveData.kbMouseBindings[(int)action * KbMouseSlotsPerAction + clampedSlot];
+        }
+        return saveData.gamepadBindings[(int)action];
+    }
+
+    // 重複スワップおよび必須枠保護付きで割り当てを変更・自動保存（制限により拒否された場合はfalseを返す）
+    public bool SetBindingWithSwap(KeyConfigProfileType profile, GameAction targetAction, int slotIndex, InputBindingCode newCode)
+    {
+        if (profile == KeyConfigProfileType.KeyboardMouse)
+        {
+            return SetKbMouseBindingWithSwap(targetAction, slotIndex, newCode);
+        }
+        return SetGamepadBindingWithSwap(targetAction, newCode);
+    }
+
+    // 1枠指定の簡易オーバーロード
+    public bool SetBindingWithSwap(KeyConfigProfileType profile, GameAction targetAction, InputBindingCode newCode)
+    {
+        return SetBindingWithSwap(profile, targetAction, 0, newCode);
+    }
+
+    // キーボード＆マウス（2枠制）のスワップ・消去保護付き割り当て処理
+    private bool SetKbMouseBindingWithSwap(GameAction targetAction, int slotIndex, InputBindingCode newCode)
+    {
+        int clampedSlot = Mathf.Clamp(slotIndex, 0, KbMouseSlotsPerAction - 1);
+        int targetFlatIdx = (int)targetAction * KbMouseSlotsPerAction + clampedSlot;
+        InputBindingCode[] arr = saveData.kbMouseBindings;
+        InputBindingCode oldCode = arr[targetFlatIdx];
+
+        if (oldCode.Equals(newCode)) return true;
+
+        // 未設定への消去リクエスト時：必須アクションの最後の1枠は消去不可
+        if (newCode.device == BindingDevice.None)
+        {
+            int otherSlotFlatIdx = (int)targetAction * KbMouseSlotsPerAction + (1 - clampedSlot);
+            if (IsRequiredAction(targetAction) && arr[otherSlotFlatIdx].device == BindingDevice.None)
             {
-                if (i != targetIdx && arr[i].Equals(newCode))
+                return false;
+            }
+
+            arr[targetFlatIdx] = InputBindingCode.None;
+            SaveConfig();
+            OnConfigChanged?.Invoke();
+            return true;
+        }
+
+        // 重複キーが同プロファイル内の別枠にあるか探索
+        int duplicateIdx = -1;
+        for (int i = 0; i < arr.Length; i++)
+        {
+            if (i != targetFlatIdx && arr[i].Equals(newCode))
+            {
+                duplicateIdx = i;
+                break;
+            }
+        }
+
+        if (duplicateIdx >= 0)
+        {
+            GameAction dupAction = (GameAction)(duplicateIdx / KbMouseSlotsPerAction);
+            int dupSlot = duplicateIdx % KbMouseSlotsPerAction;
+
+            // 別アクションの最後の1枠を奪って空にしてしまうスワップは拒否
+            if (dupAction != targetAction && oldCode.device == BindingDevice.None && IsRequiredAction(dupAction))
+            {
+                int dupOtherFlatIdx = (int)dupAction * KbMouseSlotsPerAction + (1 - dupSlot);
+                if (arr[dupOtherFlatIdx].device == BindingDevice.None)
                 {
-                    arr[i] = oldCode;
-                    break;
+                    return false;
                 }
             }
+
+            arr[duplicateIdx] = oldCode;
+        }
+
+        arr[targetFlatIdx] = newCode;
+        SaveConfig();
+        OnConfigChanged?.Invoke();
+        return true;
+    }
+
+    // ゲームパッド（1枠制）のスワップ・消去保護付き割り当て処理
+    private bool SetGamepadBindingWithSwap(GameAction targetAction, InputBindingCode newCode)
+    {
+        int targetIdx = (int)targetAction;
+        InputBindingCode[] arr = saveData.gamepadBindings;
+        InputBindingCode oldCode = arr[targetIdx];
+
+        if (oldCode.Equals(newCode)) return true;
+
+        // 未設定への消去リクエスト時：必須アクションは消去不可
+        if (newCode.device == BindingDevice.None)
+        {
+            if (IsRequiredAction(targetAction))
+            {
+                return false;
+            }
+
+            arr[targetIdx] = InputBindingCode.None;
+            SaveConfig();
+            OnConfigChanged?.Invoke();
+            return true;
+        }
+
+        // 重複ボタンが他アクションにあるか探索
+        int duplicateIdx = -1;
+        for (int i = 0; i < arr.Length; i++)
+        {
+            if (i != targetIdx && arr[i].Equals(newCode))
+            {
+                duplicateIdx = i;
+                break;
+            }
+        }
+
+        if (duplicateIdx >= 0)
+        {
+            GameAction dupAction = (GameAction)duplicateIdx;
+
+            // 必須アクションの唯一のボタンを奪って未設定にしてしまうスワップは拒否
+            if (oldCode.device == BindingDevice.None && IsRequiredAction(dupAction))
+            {
+                return false;
+            }
+
+            arr[duplicateIdx] = oldCode;
         }
 
         arr[targetIdx] = newCode;
         SaveConfig();
         OnConfigChanged?.Invoke();
+        return true;
     }
 
-    // リバインド待ち中に新しい入力（またはキャンセル）を検知
+    // リバインド待ち中に新しい入力（または消去・キャンセル）を検知
     public bool TryCaptureInputForProfile(KeyConfigProfileType profile, out InputBindingCode captured, out bool cancelled)
     {
         captured = InputBindingCode.None;
@@ -351,8 +456,15 @@ public class KeyConfigManager : MonoBehaviour
             return false;
         }
 
-        if (profile == KeyConfigProfileType.KeyboardMouse || profile == KeyConfigProfileType.KeyboardOnly)
+        if (profile == KeyConfigProfileType.KeyboardMouse)
         {
+            // Deleteキーで未設定（None）へ消去
+            if (Keyboard.current != null && Keyboard.current.deleteKey.wasPressedThisFrame)
+            {
+                captured = InputBindingCode.None;
+                return true;
+            }
+
             if (Keyboard.current != null)
             {
                 foreach (KeyControl kc in Keyboard.current.allKeys)
@@ -365,7 +477,7 @@ public class KeyConfigManager : MonoBehaviour
                 }
             }
 
-            if (profile == KeyConfigProfileType.KeyboardMouse && Mouse.current != null)
+            if (Mouse.current != null)
             {
                 if (Mouse.current.leftButton.wasPressedThisFrame) { captured = InputBindingCode.FromMouse(MouseButtonType.Left); return true; }
                 if (Mouse.current.rightButton.wasPressedThisFrame) { captured = InputBindingCode.FromMouse(MouseButtonType.Right); return true; }
@@ -376,6 +488,13 @@ public class KeyConfigManager : MonoBehaviour
         }
         else if (profile == KeyConfigProfileType.Gamepad && Gamepad.current != null)
         {
+            // Selectボタンで未設定（None）へ消去
+            if (Gamepad.current.selectButton.wasPressedThisFrame)
+            {
+                captured = InputBindingCode.None;
+                return true;
+            }
+
             foreach (GamepadButton btn in RebindableGamepadButtons)
             {
                 ButtonControl ctrl = Gamepad.current[btn];
@@ -390,11 +509,12 @@ public class KeyConfigManager : MonoBehaviour
         return false;
     }
 
-    // 移動固定キーおよびシステム固定キーをリバインド対象から除外
+    // 移動固定キーおよびシステム・消去固定キーをリバインド対象から除外
     private bool IsFixedMovementOrSystemKey(Key k)
     {
         return k == Key.None ||
                k == Key.Escape ||
+               k == Key.Delete ||
                k == Key.W || k == Key.A || k == Key.S || k == Key.D ||
                k == Key.UpArrow || k == Key.DownArrow || k == Key.LeftArrow || k == Key.RightArrow;
     }
@@ -402,17 +522,13 @@ public class KeyConfigManager : MonoBehaviour
     // 指定したプロファイルのみ初期設定へ戻す
     public void ResetProfileToDefault(KeyConfigProfileType profile)
     {
-        switch (profile)
+        if (profile == KeyConfigProfileType.KeyboardMouse)
         {
-            case KeyConfigProfileType.KeyboardMouse:
-                ApplyDefaultKeyboardMouse(saveData.kbMouseBindings);
-                break;
-            case KeyConfigProfileType.KeyboardOnly:
-                ApplyDefaultKeyboardOnly(saveData.kbOnlyBindings);
-                break;
-            case KeyConfigProfileType.Gamepad:
-                ApplyDefaultGamepad(saveData.gamepadBindings);
-                break;
+            ApplyDefaultKeyboardMouse(saveData.kbMouseBindings);
+        }
+        else
+        {
+            ApplyDefaultGamepad(saveData.gamepadBindings);
         }
 
         SaveConfig();
@@ -427,7 +543,7 @@ public class KeyConfigManager : MonoBehaviour
         OnConfigChanged?.Invoke();
     }
 
-    // PlayerPrefsから読み込み（未保存時は初期値生成）
+    // PlayerPrefsから読み込み（未保存時や不正サイズ時は初期値生成）
     private void LoadConfig()
     {
         if (PlayerPrefs.HasKey(SaveKey))
@@ -435,9 +551,8 @@ public class KeyConfigManager : MonoBehaviour
             string json = PlayerPrefs.GetString(SaveKey);
             KeyConfigSaveData loaded = JsonUtility.FromJson<KeyConfigSaveData>(json);
             if (loaded != null &&
-                loaded.kbMouseBindings != null && loaded.kbMouseBindings.Length == 8 &&
-                loaded.kbOnlyBindings != null && loaded.kbOnlyBindings.Length == 8 &&
-                loaded.gamepadBindings != null && loaded.gamepadBindings.Length == 8)
+                loaded.kbMouseBindings != null && loaded.kbMouseBindings.Length == ActionCount * KbMouseSlotsPerAction &&
+                loaded.gamepadBindings != null && loaded.gamepadBindings.Length == ActionCount)
             {
                 saveData = loaded;
                 return;
@@ -455,56 +570,37 @@ public class KeyConfigManager : MonoBehaviour
         PlayerPrefs.Save();
     }
 
-    // プロファイル種別に応じた配列取得
-    private InputBindingCode[] GetProfileArray(KeyConfigProfileType profile)
-    {
-        return profile switch
-        {
-            KeyConfigProfileType.KeyboardMouse => saveData.kbMouseBindings,
-            KeyConfigProfileType.KeyboardOnly => saveData.kbOnlyBindings,
-            KeyConfigProfileType.Gamepad => saveData.gamepadBindings,
-            _ => null
-        };
-    }
-
     // デフォルト一式を生成
     private KeyConfigSaveData CreateDefaultSaveData()
     {
         KeyConfigSaveData data = new KeyConfigSaveData();
-        data.activeKeyboardProfile = defaultKeyboardProfile;
         ApplyDefaultKeyboardMouse(data.kbMouseBindings);
-        ApplyDefaultKeyboardOnly(data.kbOnlyBindings);
         ApplyDefaultGamepad(data.gamepadBindings);
         return data;
     }
 
-    // キーマウ初期割り当て
+    // 指定アクションのキーボード＆マウス枠1・枠2へ初期値を設定
+    private void SetKbMouseDefaultPair(InputBindingCode[] arr, GameAction action, InputBindingCode slot0, InputBindingCode slot1)
+    {
+        int baseIdx = (int)action * KbMouseSlotsPerAction;
+        arr[baseIdx] = slot0;
+        arr[baseIdx + 1] = slot1;
+    }
+
+    // キーボード＆マウス2枠制の初期割り当て
     private void ApplyDefaultKeyboardMouse(InputBindingCode[] arr)
     {
-        arr[(int)GameAction.Jump] = InputBindingCode.FromKey(Key.Space);
-        arr[(int)GameAction.Dash] = InputBindingCode.FromKey(Key.LeftShift);
-        arr[(int)GameAction.Attack] = InputBindingCode.FromMouse(MouseButtonType.Left);
-        arr[(int)GameAction.SubAttack] = InputBindingCode.FromMouse(MouseButtonType.Right);
-        arr[(int)GameAction.SwapMainNext] = InputBindingCode.FromKey(Key.Q);
-        arr[(int)GameAction.SwapMainPrev] = InputBindingCode.FromKey(Key.Z);
-        arr[(int)GameAction.SwapSubNext] = InputBindingCode.FromKey(Key.E);
-        arr[(int)GameAction.SwapSubPrev] = InputBindingCode.FromKey(Key.C);
+        SetKbMouseDefaultPair(arr, GameAction.Jump, InputBindingCode.FromKey(Key.Space), InputBindingCode.None);
+        SetKbMouseDefaultPair(arr, GameAction.Dash, InputBindingCode.FromKey(Key.LeftShift), InputBindingCode.None);
+        SetKbMouseDefaultPair(arr, GameAction.Attack, InputBindingCode.FromKey(Key.J), InputBindingCode.FromMouse(MouseButtonType.Left));
+        SetKbMouseDefaultPair(arr, GameAction.SubAttack, InputBindingCode.FromKey(Key.K), InputBindingCode.FromMouse(MouseButtonType.Right));
+        SetKbMouseDefaultPair(arr, GameAction.SwapMainNext, InputBindingCode.FromKey(Key.Q), InputBindingCode.None);
+        SetKbMouseDefaultPair(arr, GameAction.SwapMainPrev, InputBindingCode.FromKey(Key.Z), InputBindingCode.None);
+        SetKbMouseDefaultPair(arr, GameAction.SwapSubNext, InputBindingCode.FromKey(Key.E), InputBindingCode.None);
+        SetKbMouseDefaultPair(arr, GameAction.SwapSubPrev, InputBindingCode.FromKey(Key.C), InputBindingCode.None);
     }
 
-    // キーボードのみ初期割り当て
-    private void ApplyDefaultKeyboardOnly(InputBindingCode[] arr)
-    {
-        arr[(int)GameAction.Jump] = InputBindingCode.FromKey(Key.Space);
-        arr[(int)GameAction.Dash] = InputBindingCode.FromKey(Key.LeftShift);
-        arr[(int)GameAction.Attack] = InputBindingCode.FromKey(Key.J);
-        arr[(int)GameAction.SubAttack] = InputBindingCode.FromKey(Key.K);
-        arr[(int)GameAction.SwapMainNext] = InputBindingCode.FromKey(Key.Q);
-        arr[(int)GameAction.SwapMainPrev] = InputBindingCode.FromKey(Key.Z);
-        arr[(int)GameAction.SwapSubNext] = InputBindingCode.FromKey(Key.E);
-        arr[(int)GameAction.SwapSubPrev] = InputBindingCode.FromKey(Key.C);
-    }
-
-    // コントローラー初期割り当て
+    // コントローラー1枠制の初期割り当て
     private void ApplyDefaultGamepad(InputBindingCode[] arr)
     {
         arr[(int)GameAction.Jump] = InputBindingCode.FromGamepad(GamepadButton.South);
