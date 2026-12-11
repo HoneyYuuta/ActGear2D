@@ -70,6 +70,9 @@ public class PauseMenuUI : MonoBehaviour
     [SerializeField] private Slider seVolumeSlider;
     [SerializeField] private TextMeshProUGUI seVolumeText;
 
+    [Header("③ キーコンフィグ画面")]
+    [SerializeField] private KeyConfigPanelUI keyConfigPanelUI;
+
     private enum ConfirmActionType { None, Retry, Restart, Title }
     private enum GearSlotTarget { None, Main, Sub }
 
@@ -90,7 +93,9 @@ public class PauseMenuUI : MonoBehaviour
     void Awake()
     {
         if (lifeTankIconTemplate != null) lifeTankIconTemplate.SetActive(false);
+        if (keyConfigPanelUI == null) keyConfigPanelUI = GetComponentInChildren<KeyConfigPanelUI>(true);
         SetupButtonListeners();
+        SetupHeaderHoverHooks();
         BindSelectableItems();
     }
 
@@ -133,12 +138,19 @@ public class PauseMenuUI : MonoBehaviour
         if (seVolumeSlider != null) seVolumeSlider.onValueChanged.AddListener(OnSeVolumeChanged);
     }
 
-    // 子孫の全SelectableItemを拾って説明更新コールバックを紐づけ
+    // 子孫の全Selectableへ統一ハイライトを自動付与し説明更新コールバックを紐づけ
     private void BindSelectableItems()
     {
-        PauseMenuSelectableItem[] items = GetComponentsInChildren<PauseMenuSelectableItem>(true);
-        foreach (var item in items)
+        Selectable[] allSelectables = GetComponentsInChildren<Selectable>(true);
+        foreach (var sel in allSelectables)
         {
+            if (sel == null || IsHeaderTabButton(sel)) continue;
+
+            PauseMenuSelectableItem item = sel.GetComponent<PauseMenuSelectableItem>();
+            if (item == null)
+            {
+                item = sel.gameObject.AddComponent<PauseMenuSelectableItem>();
+            }
             item.Bind(OnItemSelected);
         }
     }
@@ -165,6 +177,7 @@ public class PauseMenuUI : MonoBehaviour
     {
         activeSlotTarget = GearSlotTarget.None;
         UpdateSlotVisibility();
+        if (keyConfigPanelUI != null) keyConfigPanelUI.OnTabClosed();
         if (escapeSubPanel != null) escapeSubPanel.SetActive(false);
         if (confirmDialogPanel != null) confirmDialogPanel.SetActive(false);
         pendingConfirmAction = ConfirmActionType.None;
@@ -245,6 +258,10 @@ public class PauseMenuUI : MonoBehaviour
             CloseEscapeSubMenu();
             return true;
         }
+        if (currentTabIndex == 2 && keyConfigPanelUI != null && keyConfigPanelUI.HandleBackToLeftTab())
+        {
+            return true;
+        }
         return false;
     }
 
@@ -254,6 +271,10 @@ public class PauseMenuUI : MonoBehaviour
         if (tabPanels == null || tabIndex < 0 || tabIndex >= tabPanels.Length) return;
 
         if (activeSlotTarget != GearSlotTarget.None) CloseGearSlot();
+        if (currentTabIndex == 2 && tabIndex != 2 && keyConfigPanelUI != null)
+        {
+            keyConfigPanelUI.OnTabClosed();
+        }
 
         currentTabIndex = tabIndex;
         for (int i = 0; i < tabPanels.Length; i++)
@@ -265,6 +286,11 @@ public class PauseMenuUI : MonoBehaviour
                 var label = tabHeaderButtons[i].GetComponentInChildren<TextMeshProUGUI>();
                 if (label != null) label.color = (i == currentTabIndex) ? activeTabColor : inactiveTabColor;
             }
+        }
+
+        if (currentTabIndex == 2 && keyConfigPanelUI != null)
+        {
+            keyConfigPanelUI.OnTabOpened();
         }
 
         if (playSound && SoundManager.Instance != null)
@@ -562,11 +588,67 @@ public class PauseMenuUI : MonoBehaviour
         if (label != null) label.text = $"{Mathf.RoundToInt(value * 100f)}%";
     }
 
-    // 項目が選択された時に下部説明帯を更新
+    // 項目が選択された時に下部説明帯を更新（ID未設定の項目は上書きしない）
     private void OnItemSelected(PauseMenuSelectableItem item)
     {
+        if (string.IsNullOrEmpty(item.DescriptionId)) return;
         if (footerDescriptionText == null || descriptionTable == null) return;
         footerDescriptionText.text = descriptionTable.GetDescription(item.DescriptionId);
+    }
+
+    // 上部ヘッダータブへマウスホバー即切替フックを登録
+    private void SetupHeaderHoverHooks()
+    {
+        for (int i = 0; i < tabHeaderButtons.Length; i++)
+        {
+            if (tabHeaderButtons[i] == null) continue;
+            int tabIdx = i;
+            HeaderTabHoverHook hook = tabHeaderButtons[i].GetComponent<HeaderTabHoverHook>();
+            if (hook == null) hook = tabHeaderButtons[i].gameObject.AddComponent<HeaderTabHoverHook>();
+            hook.Initialize(this, tabIdx);
+        }
+    }
+
+    // 指定Selectableが上部ヘッダータブに含まれるか判定
+    private bool IsHeaderTabButton(Selectable sel)
+    {
+        if (tabHeaderButtons == null) return false;
+        for (int i = 0; i < tabHeaderButtons.Length; i++)
+        {
+            if (tabHeaderButtons[i] == sel) return true;
+        }
+        return false;
+    }
+
+    // マウスホバーで上部ヘッダータブを即切り替えできる状態か判定
+    public void OnHeaderTabHovered(int tabIndex)
+    {
+        if (!PauseManager.IsPaused || IsCapturingInput) return;
+        if (confirmDialogPanel != null && confirmDialogPanel.activeSelf) return;
+        if (escapeSubPanel != null && escapeSubPanel.activeSelf) return;
+        if (tabIndex == currentTabIndex) return;
+
+        SwitchTab(tabIndex);
+    }
+
+    // 上部ヘッダータブ用のマウスホバー検知フック
+    private class HeaderTabHoverHook : MonoBehaviour, IPointerEnterHandler
+    {
+        private PauseMenuUI owner;
+        private int index;
+
+        // 所有者とタブ番号を設定
+        public void Initialize(PauseMenuUI pauseMenu, int tabIndex)
+        {
+            owner = pauseMenu;
+            index = tabIndex;
+        }
+
+        // マウスカーソルが乗ったら即ページ切り替えを依頼
+        public void OnPointerEnter(PointerEventData eventData)
+        {
+            owner?.OnHeaderTabHovered(index);
+        }
     }
 
     // 下部説明帯へ直接テキストをセット（ステップ4の操作説明連携用）

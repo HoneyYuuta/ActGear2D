@@ -85,15 +85,9 @@ public class PauseManager : MonoBehaviour
         {
             if (pauseMenuUI != null && pauseMenuUI.IsCapturingInput) return;
 
-            if (escPressed)
+            if (escPressed || startPressed)
             {
                 if (pauseMenuUI != null && pauseMenuUI.HandleCancelOrBack()) return;
-                ClosePause();
-                return;
-            }
-
-            if (startPressed)
-            {
                 ClosePause();
                 return;
             }
