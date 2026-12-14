@@ -9,7 +9,7 @@ using DG.Tweening;
 /// <summary>
 /// =========================================================================================
 /// 【クラスの役割・担当】
-/// ポーズメニュー全体の4タブ切り替え・スロット式ギア選択・ライフタンクアイコン表示・
+/// ポーズメニュー全体の4タブ切り替え・ギア展開＆収納選択・ライフタンクアイコン表示・
 /// ESCAPEサブメニュー・確認ダイアログ・オプション画面・フォーカス維持を統括するUIクラス。
 /// =========================================================================================
 /// </summary>
@@ -27,7 +27,7 @@ public class PauseMenuUI : MonoBehaviour
     [SerializeField] private Color activeTabColor = new Color(0.2f, 0.9f, 1f);
     [SerializeField] private Color inactiveTabColor = new Color(0.6f, 0.65f, 0.75f);
 
-    [Header("① デフォルトメニュー：ボタン＆スロットUI")]
+    [Header("① デフォルトメニュー：ボタン＆ギア展開UI（左:Balance / 中:Fighter / 右:Armor）")]
     [SerializeField] private Button mainGearButton;
     [SerializeField] private Button mainSlotPrevButton;
     [SerializeField] private Button mainSlotCurrentButton;
@@ -37,6 +37,8 @@ public class PauseMenuUI : MonoBehaviour
     [SerializeField] private Button subSlotPrevButton;
     [SerializeField] private Button subSlotCurrentButton;
     [SerializeField] private Button subSlotNextButton;
+
+    [SerializeField] private float slotTweenDuration = 0.2f;
 
     [SerializeField] private Button lifeTankButton;
     [SerializeField] private Transform lifeTankIconContainer;
@@ -70,6 +72,9 @@ public class PauseMenuUI : MonoBehaviour
     [SerializeField] private Slider seVolumeSlider;
     [SerializeField] private TextMeshProUGUI seVolumeText;
 
+    [Header("② ガイド画面")]
+    [SerializeField] private GuidePanelUI guidePanelUI;
+
     [Header("③ キーコンフィグ画面")]
     [SerializeField] private KeyConfigPanelUI keyConfigPanelUI;
 
@@ -80,26 +85,53 @@ public class PauseMenuUI : MonoBehaviour
     private GameObject lastValidSelectedObject;
     private ConfirmActionType pendingConfirmAction = ConfirmActionType.None;
     private GearSlotTarget activeSlotTarget = GearSlotTarget.None;
-    private float slotInputCooldown = 0f;
 
     private readonly List<GameObject> spawnedLifeTankIcons = new List<GameObject>();
+
+    private Button[] mainGearButtons;
+    private Button[] subGearButtons;
+    private Vector2[] mainSlotPositions = new Vector2[3];
+    private Vector2[] subSlotPositions = new Vector2[3];
+    private bool isMainLayoutCaptured = false;
+    private bool isSubLayoutCaptured = false;
+    private Sequence slotAnimSequence;
 
     private GearManager gearManager;
     private PlayerHealth playerHealth;
 
     public bool IsCapturingInput { get; set; } = false;
+    public bool IsGearSlotOpen => activeSlotTarget != GearSlotTarget.None;
+
+    // 指定オブジェクトが現在展開中の3ギアボタンのいずれかか判定
+    public bool IsActiveSlotButton(GameObject obj)
+    {
+        if (obj == null || activeSlotTarget == GearSlotTarget.None) return false;
+        Button[] buttons = (activeSlotTarget == GearSlotTarget.Main) ? mainGearButtons : subGearButtons;
+        if (buttons == null) return false;
+
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            if (buttons[i] != null && buttons[i].gameObject == obj) return true;
+        }
+        return false;
+    }
 
     // 初期イベントバインドとテンプレート非表示化
     void Awake()
     {
         if (lifeTankIconTemplate != null) lifeTankIconTemplate.SetActive(false);
+        if (guidePanelUI == null) guidePanelUI = GetComponentInChildren<GuidePanelUI>(true);
         if (keyConfigPanelUI == null) keyConfigPanelUI = GetComponentInChildren<KeyConfigPanelUI>(true);
+
+        mainGearButtons = new Button[] { mainSlotPrevButton, mainSlotCurrentButton, mainSlotNextButton };
+        subGearButtons = new Button[] { subSlotPrevButton, subSlotCurrentButton, subSlotNextButton };
+
         SetupButtonListeners();
         SetupHeaderHoverHooks();
         BindSelectableItems();
     }
 
-    // 各種ボタン・スロット・スライダーのイベント接続
+    // 各種ボタン・ギアスロット・スライダーのイベント接続
     private void SetupButtonListeners()
     {
         for (int i = 0; i < tabHeaderButtons.Length; i++)
@@ -112,14 +144,20 @@ public class PauseMenuUI : MonoBehaviour
         }
 
         if (mainGearButton != null) mainGearButton.onClick.AddListener(() => ToggleGearSlot(GearSlotTarget.Main));
-        if (mainSlotPrevButton != null) mainSlotPrevButton.onClick.AddListener(() => RotateActiveGear(-1));
-        if (mainSlotCurrentButton != null) mainSlotCurrentButton.onClick.AddListener(CloseGearSlot);
-        if (mainSlotNextButton != null) mainSlotNextButton.onClick.AddListener(() => RotateActiveGear(1));
-
         if (subGearButton != null) subGearButton.onClick.AddListener(() => ToggleGearSlot(GearSlotTarget.Sub));
-        if (subSlotPrevButton != null) subSlotPrevButton.onClick.AddListener(() => RotateActiveGear(-1));
-        if (subSlotCurrentButton != null) subSlotCurrentButton.onClick.AddListener(CloseGearSlot);
-        if (subSlotNextButton != null) subSlotNextButton.onClick.AddListener(() => RotateActiveGear(1));
+
+        for (int i = 0; i < 3; i++)
+        {
+            GearType gear = (GearType)i;
+            if (mainGearButtons[i] != null)
+            {
+                mainGearButtons[i].onClick.AddListener(() => OnGearOptionChosen(GearSlotTarget.Main, gear));
+            }
+            if (subGearButtons[i] != null)
+            {
+                subGearButtons[i].onClick.AddListener(() => OnGearOptionChosen(GearSlotTarget.Sub, gear));
+            }
+        }
 
         if (lifeTankButton != null) lifeTankButton.onClick.AddListener(OnClickLifeTank);
         if (escapeMenuButton != null) escapeMenuButton.onClick.AddListener(OpenEscapeSubMenu);
@@ -155,7 +193,7 @@ public class PauseMenuUI : MonoBehaviour
         }
     }
 
-    // ポーズを開いた瞬間の初期化（スロット閉じ・最新ステータス反映）
+    // ポーズを開いた瞬間の初期化（スロット収納・最新ステータス反映）
     public void OnPauseOpened()
     {
         if (gearManager == null) gearManager = FindAnyObjectByType<GearManager>();
@@ -166,29 +204,31 @@ public class PauseMenuUI : MonoBehaviour
         if (confirmDialogPanel != null) confirmDialogPanel.SetActive(false);
         pendingConfirmAction = ConfirmActionType.None;
 
-        UpdateSlotVisibility();
+        SwitchTab(0, playSound: false);
+        EnsureSlotLayoutsCaptured();
+        ApplyAllGearButtonLabels();
+        SnapAllSlotsClosedImmediate();
         RefreshStatusAndGearView();
         RefreshOptionSliders();
-        SwitchTab(0, playSound: false);
     }
 
     // ポーズ終了時のクリーンアップ
     public void OnPauseClosed()
     {
+        slotAnimSequence?.Kill();
         activeSlotTarget = GearSlotTarget.None;
-        UpdateSlotVisibility();
+        SnapAllSlotsClosedImmediate();
+        if (guidePanelUI != null) guidePanelUI.OnTabClosed();
         if (keyConfigPanelUI != null) keyConfigPanelUI.OnTabClosed();
         if (escapeSubPanel != null) escapeSubPanel.SetActive(false);
         if (confirmDialogPanel != null) confirmDialogPanel.SetActive(false);
         pendingConfirmAction = ConfirmActionType.None;
     }
 
-    // ポーズ中のタブ切替・ギアスロット操作・キャンセル・フォーカス維持を処理
+    // ポーズ中のタブ切替・キャンセル・フォーカス維持を処理
     void Update()
     {
         if (!PauseManager.IsPaused || IsCapturingInput) return;
-
-        if (slotInputCooldown > 0f) slotInputCooldown -= Time.unscaledDeltaTime;
 
         MaintainEventSystemFocus();
 
@@ -200,25 +240,11 @@ public class PauseMenuUI : MonoBehaviour
             return;
         }
 
-        // ギアスロット展開中は左右入力でギア切り替え、上下での意図しない離脱を抑止
-        if (activeSlotTarget != GearSlotTarget.None)
-        {
-            if (slotInputCooldown <= 0f)
-            {
-                int dir = ReadHorizontalStepDirection();
-                if (dir != 0)
-                {
-                    slotInputCooldown = 0.16f;
-                    RotateActiveGear(dir);
-                }
-            }
-            return;
-        }
-
-        // ダイアログ／ESCAPEメニューが開いている間はタブ切替を行わない
-        bool isModalOpen = (confirmDialogPanel != null && confirmDialogPanel.activeSelf) ||
-                           (escapeSubPanel != null && escapeSubPanel.activeSelf);
-        if (isModalOpen) return;
+        // ギア展開中・モーダル表示中は上部タブ切り替えを行わない
+        bool isLockedBySubFlow = (activeSlotTarget != GearSlotTarget.None) ||
+                                 (confirmDialogPanel != null && confirmDialogPanel.activeSelf) ||
+                                 (escapeSubPanel != null && escapeSubPanel.activeSelf);
+        if (isLockedBySubFlow) return;
 
         // タブ切り替え（LB/RB または Q/E）
         bool prevTab =
@@ -240,12 +266,12 @@ public class PauseMenuUI : MonoBehaviour
         }
     }
 
-    // Esc等から呼ばれる「1つ戻る」処理（スロットやサブ画面を閉じたならtrueを返す）
+    // Esc / Start / B等から呼ばれる「1つ戻る」処理（戻ったならtrueを返す）
     public bool HandleCancelOrBack()
     {
         if (activeSlotTarget != GearSlotTarget.None)
         {
-            CloseGearSlot();
+            CloseGearSlotWithoutChange();
             return true;
         }
         if (confirmDialogPanel != null && confirmDialogPanel.activeSelf)
@@ -270,7 +296,16 @@ public class PauseMenuUI : MonoBehaviour
     {
         if (tabPanels == null || tabIndex < 0 || tabIndex >= tabPanels.Length) return;
 
-        if (activeSlotTarget != GearSlotTarget.None) CloseGearSlot();
+        if (activeSlotTarget != GearSlotTarget.None)
+        {
+            slotAnimSequence?.Kill();
+            activeSlotTarget = GearSlotTarget.None;
+            SnapAllSlotsClosedImmediate();
+        }
+        if (currentTabIndex == 1 && tabIndex != 1 && guidePanelUI != null)
+        {
+            guidePanelUI.OnTabClosed();
+        }
         if (currentTabIndex == 2 && tabIndex != 2 && keyConfigPanelUI != null)
         {
             keyConfigPanelUI.OnTabClosed();
@@ -288,11 +323,6 @@ public class PauseMenuUI : MonoBehaviour
             }
         }
 
-        if (currentTabIndex == 2 && keyConfigPanelUI != null)
-        {
-            keyConfigPanelUI.OnTabOpened();
-        }
-
         if (playSound && SoundManager.Instance != null)
         {
             SoundManager.Instance.PlaySE(SoundType.ButtonClick);
@@ -302,95 +332,306 @@ public class PauseMenuUI : MonoBehaviour
         {
             SelectObject(tabFirstSelectables[tabIndex].gameObject);
         }
+
+        if (currentTabIndex == 0)
+        {
+            EnsureSlotLayoutsCaptured();
+            SnapAllSlotsClosedImmediate();
+        }
+        else if (currentTabIndex == 1 && guidePanelUI != null)
+        {
+            guidePanelUI.OnTabOpened();
+        }
+        else if (currentTabIndex == 2 && keyConfigPanelUI != null)
+        {
+            keyConfigPanelUI.OnTabOpened();
+        }
     }
 
-    // メイン／サブギアのスロット展開・閉じる切り替え
+    // 初回アクティブ時にHorizontalLayoutGroupから左・中・右の座標とサイズを取得しアニメ用に解放
+    private void EnsureSlotLayoutsCaptured()
+    {
+        if (!isMainLayoutCaptured)
+        {
+            isMainLayoutCaptured = CaptureSingleSlotLayout(mainGearButtons, mainSlotPositions);
+        }
+        if (!isSubLayoutCaptured)
+        {
+            isSubLayoutCaptured = CaptureSingleSlotLayout(subGearButtons, subSlotPositions);
+        }
+    }
+
+    // 3つのギアボタンの配置座標を記憶しHorizontalLayoutGroupを停止
+    private bool CaptureSingleSlotLayout(Button[] buttons, Vector2[] positions)
+    {
+        if (buttons == null || buttons.Length < 3 || buttons[0] == null || buttons[1] == null || buttons[2] == null)
+        {
+            return false;
+        }
+
+        Transform parent = buttons[0].transform.parent;
+        if (parent == null || !parent.gameObject.activeInHierarchy) return false;
+
+        for (int i = 0; i < 3; i++) buttons[i].gameObject.SetActive(true);
+
+        RectTransform parentRect = parent as RectTransform;
+        HorizontalLayoutGroup hlg = parent.GetComponent<HorizontalLayoutGroup>();
+        if (hlg != null && parentRect != null)
+        {
+            LayoutRebuilder.ForceRebuildLayoutImmediate(parentRect);
+
+            Vector2[] capturedSizes = new Vector2[3];
+            for (int i = 0; i < 3; i++)
+            {
+                RectTransform rt = buttons[i].GetComponent<RectTransform>();
+                positions[i] = rt.anchoredPosition;
+                capturedSizes[i] = rt.rect.size;
+            }
+
+            hlg.enabled = false;
+
+            for (int i = 0; i < 3; i++)
+            {
+                RectTransform rt = buttons[i].GetComponent<RectTransform>();
+                rt.sizeDelta = capturedSizes[i];
+                rt.anchoredPosition = positions[i];
+            }
+        }
+        else
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                RectTransform rt = buttons[i].GetComponent<RectTransform>();
+                positions[i] = rt.anchoredPosition;
+            }
+        }
+
+        return true;
+    }
+
+    // 全ギアボタンの固定ラベル（BALANCE / FIGHTER / ARMOR）を設定
+    private void ApplyAllGearButtonLabels()
+    {
+        for (int i = 0; i < 3; i++)
+        {
+            GearType gear = (GearType)i;
+            string label = GetGearLabel(gear);
+            Color color = GetGearThemeColor(gear);
+            SetSlotButtonText(mainGearButtons[i], label, color);
+            SetSlotButtonText(subGearButtons[i], label, color);
+        }
+    }
+
+    // 全ギアスロットを即座に収納済み状態（現在装備ギアのみ中央表示）へ戻す
+    private void SnapAllSlotsClosedImmediate()
+    {
+        GearType currentMain = (gearManager != null && gearManager.CurrentMainGear != null) ? gearManager.CurrentMainGear.gearType : GearType.Balance;
+        GearType currentSub = (gearManager != null && gearManager.CurrentSubGear != null) ? gearManager.CurrentSubGear.gearType : GearType.Balance;
+
+        SnapSingleSlotClosed(mainGearButtons, mainSlotPositions, isMainLayoutCaptured, currentMain);
+        SnapSingleSlotClosed(subGearButtons, subSlotPositions, isSubLayoutCaptured, currentSub);
+    }
+
+    // 1グループのスロットを即座に中央収納状態へ整える
+    private void SnapSingleSlotClosed(Button[] buttons, Vector2[] positions, bool layoutReady, GearType equippedGear)
+    {
+        if (buttons == null || buttons.Length < 3) return;
+        int equippedIdx = (int)equippedGear;
+
+        for (int i = 0; i < 3; i++)
+        {
+            if (buttons[i] == null) continue;
+            RectTransform rt = buttons[i].GetComponent<RectTransform>();
+            rt.DOKill();
+            if (layoutReady) rt.anchoredPosition = positions[1];
+            buttons[i].interactable = false;
+            buttons[i].gameObject.SetActive(i == equippedIdx);
+        }
+
+        if (buttons[equippedIdx] != null)
+        {
+            buttons[equippedIdx].transform.SetAsLastSibling();
+        }
+    }
+
+    // メイン／サブギアの展開トグル
     private void ToggleGearSlot(GearSlotTarget target)
     {
         if (activeSlotTarget == target)
         {
-            CloseGearSlot();
+            CloseGearSlotWithoutChange();
             return;
         }
 
+        if (activeSlotTarget != GearSlotTarget.None)
+        {
+            slotAnimSequence?.Kill();
+            SnapAllSlotsClosedImmediate();
+        }
+
+        OpenGearSlot(target);
+    }
+
+    // 指定ギアグループを現在装備中のギアが中央から押し出すように左右へ展開する
+    private void OpenGearSlot(GearSlotTarget target)
+    {
+        EnsureSlotLayoutsCaptured();
         activeSlotTarget = target;
-        UpdateSlotVisibility();
-        RefreshStatusAndGearView();
+
+        bool isMain = (target == GearSlotTarget.Main);
+        Button[] buttons = isMain ? mainGearButtons : subGearButtons;
+        Vector2[] positions = isMain ? mainSlotPositions : subSlotPositions;
+        bool layoutReady = isMain ? isMainLayoutCaptured : isSubLayoutCaptured;
+
+        GearType equippedGear = GetEquippedGearType(target);
+        int equippedIdx = (int)equippedGear;
+
+        slotAnimSequence?.Kill();
+        slotAnimSequence = DOTween.Sequence().SetUpdate(true);
+
+        for (int i = 0; i < 3; i++)
+        {
+            if (buttons[i] == null) continue;
+            RectTransform rt = buttons[i].GetComponent<RectTransform>();
+            rt.DOKill();
+            if (layoutReady) rt.anchoredPosition = positions[1];
+            buttons[i].gameObject.SetActive(true);
+            buttons[i].interactable = true;
+        }
+
+        // 現在装備ギアを最前面に配置してから、裏のギアと合わせて左・中・右へ展開
+        if (buttons[equippedIdx] != null)
+        {
+            buttons[equippedIdx].transform.SetAsLastSibling();
+        }
+
+        SetupExpandedGearNavigation(buttons);
+
+        if (layoutReady)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                if (buttons[i] == null) continue;
+                RectTransform rt = buttons[i].GetComponent<RectTransform>();
+                slotAnimSequence.Join(rt.DOAnchorPos(positions[i], slotTweenDuration).SetEase(Ease.OutBack));
+            }
+        }
 
         if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.ButtonClick);
 
-        if (target == GearSlotTarget.Main && mainSlotCurrentButton != null)
+        if (buttons[equippedIdx] != null)
         {
-            mainSlotCurrentButton.transform.parent.DOKill(complete: true);
-            mainSlotCurrentButton.transform.parent.DOPunchScale(Vector3.one * 0.08f, 0.12f, vibrato: 1).SetUpdate(true);
-            SelectObject(mainSlotCurrentButton.gameObject);
-        }
-        else if (target == GearSlotTarget.Sub && subSlotCurrentButton != null)
-        {
-            subSlotCurrentButton.transform.parent.DOKill(complete: true);
-            subSlotCurrentButton.transform.parent.DOPunchScale(Vector3.one * 0.08f, 0.12f, vibrato: 1).SetUpdate(true);
-            SelectObject(subSlotCurrentButton.gameObject);
+            SelectObject(buttons[equippedIdx].gameObject);
+            UpdateFooterForGearConcept(equippedGear);
         }
     }
 
-    // スロットを閉じて確定し、元のギアボタンへフォーカスを戻す
-    private void CloseGearSlot()
+    // 展開中の3ギアボタンへ「上下完全無効・左右ループ」のNavigationを設定
+    private void SetupExpandedGearNavigation(Button[] buttons)
     {
-        GearSlotTarget prev = activeSlotTarget;
+        if (buttons == null || buttons.Length < 3) return;
+
+        for (int i = 0; i < 3; i++)
+        {
+            if (buttons[i] == null) continue;
+            Navigation nav = new Navigation { mode = Navigation.Mode.Explicit };
+            nav.selectOnLeft = buttons[(i + 2) % 3];
+            nav.selectOnRight = buttons[(i + 1) % 3];
+            nav.selectOnUp = null;
+            nav.selectOnDown = null;
+            buttons[i].navigation = nav;
+        }
+    }
+
+    // 展開中のギアボタンが決定された時の切り替え・収納処理
+    private void OnGearOptionChosen(GearSlotTarget target, GearType chosenGear)
+    {
+        if (activeSlotTarget != target) return;
+
+        if (gearManager != null)
+        {
+            if (target == GearSlotTarget.Main) gearManager.SetMainGear((int)chosenGear);
+            else gearManager.SetSubGear((int)chosenGear);
+        }
+
+        RefreshStatusAndGearView();
+        CloseGearSlotWithAnimation(target, chosenGear);
+    }
+
+    // キャンセル時：ギア変更せず現在の装備ギアを前面にして収納
+    private void CloseGearSlotWithoutChange()
+    {
+        if (activeSlotTarget == GearSlotTarget.None) return;
+        GearType currentEquipped = GetEquippedGearType(activeSlotTarget);
+        CloseGearSlotWithAnimation(activeSlotTarget, currentEquipped);
+    }
+
+    // 選択されたギアを最前面にして左右のギアを中央へ重ねて収納する
+    private void CloseGearSlotWithAnimation(GearSlotTarget target, GearType frontGear)
+    {
         activeSlotTarget = GearSlotTarget.None;
-        UpdateSlotVisibility();
+
+        bool isMain = (target == GearSlotTarget.Main);
+        Button[] buttons = isMain ? mainGearButtons : subGearButtons;
+        Vector2[] positions = isMain ? mainSlotPositions : subSlotPositions;
+        bool layoutReady = isMain ? isMainLayoutCaptured : isSubLayoutCaptured;
+        int frontIdx = (int)frontGear;
+
+        // フォーカスを元のギアボタンへ戻してからボタン群を操作不可にする
+        Button returnBtn = isMain ? mainGearButton : subGearButton;
+        if (returnBtn != null) SelectObject(returnBtn.gameObject);
+
+        for (int i = 0; i < 3; i++)
+        {
+            if (buttons[i] != null) buttons[i].interactable = false;
+        }
+
+        if (buttons[frontIdx] != null)
+        {
+            buttons[frontIdx].transform.SetAsLastSibling();
+        }
 
         if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.ButtonClick);
 
-        if (prev == GearSlotTarget.Main && mainGearButton != null) SelectObject(mainGearButton.gameObject);
-        else if (prev == GearSlotTarget.Sub && subGearButton != null) SelectObject(subGearButton.gameObject);
-    }
+        slotAnimSequence?.Kill();
+        slotAnimSequence = DOTween.Sequence().SetUpdate(true);
 
-    // 展開中スロットのギアを左右へ回す
-    private void RotateActiveGear(int dir)
-    {
-        if (gearManager == null) return;
-
-        if (activeSlotTarget == GearSlotTarget.Main) gearManager.RotateMainGear(dir);
-        else if (activeSlotTarget == GearSlotTarget.Sub) gearManager.RotateSubGear(dir);
-
-        RefreshStatusAndGearView();
-    }
-
-    // スロット左右枠の表示・非表示更新（閉時はCurrentのみ表示）
-    private void UpdateSlotVisibility()
-    {
-        bool showMainSides = (activeSlotTarget == GearSlotTarget.Main);
-        if (mainSlotPrevButton != null) mainSlotPrevButton.gameObject.SetActive(showMainSides);
-        if (mainSlotNextButton != null) mainSlotNextButton.gameObject.SetActive(showMainSides);
-        if (mainSlotCurrentButton != null) mainSlotCurrentButton.interactable = showMainSides;
-
-        bool showSubSides = (activeSlotTarget == GearSlotTarget.Sub);
-        if (subSlotPrevButton != null) subSlotPrevButton.gameObject.SetActive(showSubSides);
-        if (subSlotNextButton != null) subSlotNextButton.gameObject.SetActive(showSubSides);
-        if (subSlotCurrentButton != null) subSlotCurrentButton.interactable = showSubSides;
-    }
-
-    // キーボード・ゲームパッドの左右1ステップ入力取得
-    private int ReadHorizontalStepDirection()
-    {
-        if (Keyboard.current != null)
+        if (layoutReady)
         {
-            if (Keyboard.current.aKey.wasPressedThisFrame || Keyboard.current.leftArrowKey.wasPressedThisFrame) return -1;
-            if (Keyboard.current.dKey.wasPressedThisFrame || Keyboard.current.rightArrowKey.wasPressedThisFrame) return 1;
+            for (int i = 0; i < 3; i++)
+            {
+                if (buttons[i] == null) continue;
+                RectTransform rt = buttons[i].GetComponent<RectTransform>();
+                rt.DOKill();
+                slotAnimSequence.Join(rt.DOAnchorPos(positions[1], slotTweenDuration * 0.85f).SetEase(Ease.InQuad));
+            }
         }
-        if (Gamepad.current != null)
+
+        slotAnimSequence.OnComplete(() =>
         {
-            if (Gamepad.current.dpad.left.wasPressedThisFrame) return -1;
-            if (Gamepad.current.dpad.right.wasPressedThisFrame) return 1;
-            float stickX = Gamepad.current.leftStick.x.ReadValue();
-            if (stickX < -0.5f) return -1;
-            if (stickX > 0.5f) return 1;
-        }
-        return 0;
+            for (int i = 0; i < 3; i++)
+            {
+                if (buttons[i] != null) buttons[i].gameObject.SetActive(i == frontIdx);
+            }
+        });
     }
 
-    // ギア表示・スロット3枠・ライフタンクアイコン・シナジー・背景グラデーションを最新状態へ更新
+    // 指定グループの現在装備中のGearTypeを取得
+    private GearType GetEquippedGearType(GearSlotTarget target)
+    {
+        if (gearManager == null) return GearType.Balance;
+        if (target == GearSlotTarget.Main && gearManager.CurrentMainGear != null)
+        {
+            return gearManager.CurrentMainGear.gearType;
+        }
+        if (target == GearSlotTarget.Sub && gearManager.CurrentSubGear != null)
+        {
+            return gearManager.CurrentSubGear.gearType;
+        }
+        return GearType.Balance;
+    }
+
+    // ライフタンク・シナジー・背景グラデーションを最新状態へ更新
     public void RefreshStatusAndGearView()
     {
         RefreshLifeTankIcons();
@@ -399,9 +640,6 @@ public class PauseMenuUI : MonoBehaviour
         {
             GearType mainType = gearManager.CurrentMainGear.gearType;
             GearType subType = gearManager.CurrentSubGear.gearType;
-
-            UpdateThreeGearSlots(mainType, mainSlotPrevButton, mainSlotCurrentButton, mainSlotNextButton);
-            UpdateThreeGearSlots(subType, subSlotPrevButton, subSlotCurrentButton, subSlotNextButton);
 
             if (gradientBackground != null)
             {
@@ -415,18 +653,6 @@ public class PauseMenuUI : MonoBehaviour
                 if (synergyDetailText != null) synergyDetailText.text = sDetail;
             }
         }
-    }
-
-    // 3枠スロット（前・現在・次）のテキストと色を反映
-    private void UpdateThreeGearSlots(GearType current, Button prevBtn, Button curBtn, Button nextBtn)
-    {
-        int idx = (int)current;
-        GearType prevGear = (GearType)((idx + 2) % 3);
-        GearType nextGear = (GearType)((idx + 1) % 3);
-
-        SetSlotButtonText(prevBtn, GetGearLabel(prevGear), GetGearThemeColor(prevGear) * 0.75f);
-        SetSlotButtonText(curBtn, GetGearLabel(current), GetGearThemeColor(current));
-        SetSlotButtonText(nextBtn, GetGearLabel(nextGear), GetGearThemeColor(nextGear) * 0.75f);
     }
 
     private void SetSlotButtonText(Button btn, string label, Color color)
@@ -472,6 +698,66 @@ public class PauseMenuUI : MonoBehaviour
                 }
             }
         }
+
+        SetupStatusNavigation();
+    }
+
+    // STATUS画面左列の縦ループおよびESCAPE・RESUME間の横ループナビゲーションを設定
+    private void SetupStatusNavigation()
+    {
+        bool canUseLifeTank = (lifeTankButton != null && lifeTankButton.interactable);
+        Selectable bottomEntry = (escapeMenuButton != null) ? (Selectable)escapeMenuButton : resumeButton;
+        Selectable aboveBottom = canUseLifeTank ? (Selectable)lifeTankButton : subGearButton;
+
+        if (mainGearButton != null)
+        {
+            Navigation nav = new Navigation { mode = Navigation.Mode.Explicit };
+            nav.selectOnUp = bottomEntry;
+            nav.selectOnDown = subGearButton;
+            nav.selectOnLeft = null;
+            nav.selectOnRight = null;
+            mainGearButton.navigation = nav;
+        }
+
+        if (subGearButton != null)
+        {
+            Navigation nav = new Navigation { mode = Navigation.Mode.Explicit };
+            nav.selectOnUp = mainGearButton;
+            nav.selectOnDown = canUseLifeTank ? (Selectable)lifeTankButton : bottomEntry;
+            nav.selectOnLeft = null;
+            nav.selectOnRight = null;
+            subGearButton.navigation = nav;
+        }
+
+        if (lifeTankButton != null)
+        {
+            Navigation nav = new Navigation { mode = Navigation.Mode.Explicit };
+            nav.selectOnUp = subGearButton;
+            nav.selectOnDown = bottomEntry;
+            nav.selectOnLeft = null;
+            nav.selectOnRight = null;
+            lifeTankButton.navigation = nav;
+        }
+
+        if (escapeMenuButton != null)
+        {
+            Navigation nav = new Navigation { mode = Navigation.Mode.Explicit };
+            nav.selectOnUp = aboveBottom;
+            nav.selectOnDown = mainGearButton;
+            nav.selectOnLeft = resumeButton;
+            nav.selectOnRight = resumeButton;
+            escapeMenuButton.navigation = nav;
+        }
+
+        if (resumeButton != null)
+        {
+            Navigation nav = new Navigation { mode = Navigation.Mode.Explicit };
+            nav.selectOnUp = aboveBottom;
+            nav.selectOnDown = mainGearButton;
+            nav.selectOnLeft = escapeMenuButton;
+            nav.selectOnRight = escapeMenuButton;
+            resumeButton.navigation = nav;
+        }
     }
 
     // ライフタンク（E缶）使用ボタン押下
@@ -480,6 +766,10 @@ public class PauseMenuUI : MonoBehaviour
         if (PauseManager.Instance != null && PauseManager.Instance.TryUseETank())
         {
             RefreshStatusAndGearView();
+            if (lifeTankButton != null && !lifeTankButton.interactable && subGearButton != null)
+            {
+                SelectObject(subGearButton.gameObject);
+            }
         }
     }
 
@@ -588,12 +878,45 @@ public class PauseMenuUI : MonoBehaviour
         if (label != null) label.text = $"{Mathf.RoundToInt(value * 100f)}%";
     }
 
-    // 項目が選択された時に下部説明帯を更新（ID未設定の項目は上書きしない）
+    // 項目が選択された時に下部説明帯を更新（ギア展開中ボタンはコンセプト説明を表示）
     private void OnItemSelected(PauseMenuSelectableItem item)
     {
+        if (TryUpdateGearConceptFooter(item.gameObject)) return;
         if (string.IsNullOrEmpty(item.DescriptionId)) return;
         if (footerDescriptionText == null || descriptionTable == null) return;
         footerDescriptionText.text = descriptionTable.GetDescription(item.DescriptionId);
+    }
+
+    // 展開中のギアボタンが選択された場合に該当ギアのコンセプト説明を表示
+    private bool TryUpdateGearConceptFooter(GameObject selectedObj)
+    {
+        if (activeSlotTarget == GearSlotTarget.None) return false;
+        Button[] buttons = (activeSlotTarget == GearSlotTarget.Main) ? mainGearButtons : subGearButtons;
+        if (buttons == null) return false;
+
+        for (int i = 0; i < 3; i++)
+        {
+            if (buttons[i] != null && buttons[i].gameObject == selectedObj)
+            {
+                UpdateFooterForGearConcept((GearType)i);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ギア単体のコンセプト説明（メイン／サブ別）を下部説明帯へセット
+    private void UpdateFooterForGearConcept(GearType gear)
+    {
+        if (footerDescriptionText == null || descriptionTable == null) return;
+        bool isMain = (activeSlotTarget == GearSlotTarget.Main);
+        footerDescriptionText.text = descriptionTable.GetGearConceptDescription(gear, isMain);
+    }
+
+    // 下部説明帯へ直接テキストをセット（KEY CONFIG等の連携用）
+    public void SetFooterDescriptionText(string text)
+    {
+        if (footerDescriptionText != null) footerDescriptionText.text = text;
     }
 
     // 上部ヘッダータブへマウスホバー即切替フックを登録
@@ -624,37 +947,12 @@ public class PauseMenuUI : MonoBehaviour
     public void OnHeaderTabHovered(int tabIndex)
     {
         if (!PauseManager.IsPaused || IsCapturingInput) return;
+        if (activeSlotTarget != GearSlotTarget.None) return;
         if (confirmDialogPanel != null && confirmDialogPanel.activeSelf) return;
         if (escapeSubPanel != null && escapeSubPanel.activeSelf) return;
         if (tabIndex == currentTabIndex) return;
 
         SwitchTab(tabIndex);
-    }
-
-    // 上部ヘッダータブ用のマウスホバー検知フック
-    private class HeaderTabHoverHook : MonoBehaviour, IPointerEnterHandler
-    {
-        private PauseMenuUI owner;
-        private int index;
-
-        // 所有者とタブ番号を設定
-        public void Initialize(PauseMenuUI pauseMenu, int tabIndex)
-        {
-            owner = pauseMenu;
-            index = tabIndex;
-        }
-
-        // マウスカーソルが乗ったら即ページ切り替えを依頼
-        public void OnPointerEnter(PointerEventData eventData)
-        {
-            owner?.OnHeaderTabHovered(index);
-        }
-    }
-
-    // 下部説明帯へ直接テキストをセット（ステップ4の操作説明連携用）
-    public void SetFooterDescriptionText(string text)
-    {
-        if (footerDescriptionText != null) footerDescriptionText.text = text;
     }
 
     // フォーカス外れを検知して最後に有効だったUIへ自動復帰
@@ -702,5 +1000,25 @@ public class PauseMenuUI : MonoBehaviour
             GearType.Armor => new Color(1f, 0.8f, 0.15f),
             _ => Color.white
         };
+    }
+
+    // 上部ヘッダータブ用のマウスホバー検知フック
+    private class HeaderTabHoverHook : MonoBehaviour, IPointerEnterHandler
+    {
+        private PauseMenuUI owner;
+        private int index;
+
+        // 所有者とタブ番号を設定
+        public void Initialize(PauseMenuUI pauseMenu, int tabIndex)
+        {
+            owner = pauseMenu;
+            index = tabIndex;
+        }
+
+        // マウスカーソルが乗ったら即ページ切り替えを依頼
+        public void OnPointerEnter(PointerEventData eventData)
+        {
+            owner?.OnHeaderTabHovered(index);
+        }
     }
 }

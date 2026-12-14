@@ -126,10 +126,14 @@ public class PauseMenuSelectableItem : MonoBehaviour, ISelectHandler, IDeselectH
         ResetVisualState();
     }
 
-    // マウスカーソルが乗った時に即フォーカスを合わせる（キーコン入力待ち中はロック）
+    // マウスカーソルが乗った時に即フォーカスを合わせる（入力待ち中やギア展開中の外項目はブロック）
     public void OnPointerEnter(PointerEventData eventData)
     {
-        if (pauseMenuUI != null && pauseMenuUI.IsCapturingInput) return;
+        if (pauseMenuUI != null)
+        {
+            if (pauseMenuUI.IsCapturingInput) return;
+            if (pauseMenuUI.IsGearSlotOpen && !pauseMenuUI.IsActiveSlotButton(gameObject)) return;
+        }
         if (selectable == null || !selectable.IsInteractable() || EventSystem.current == null) return;
 
         if (EventSystem.current.currentSelectedGameObject != gameObject)

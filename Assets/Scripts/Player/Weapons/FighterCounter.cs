@@ -230,9 +230,11 @@ public class FighterCounter : MonoBehaviour
     // スロー受付タイムアウト・キャンセル時の終了処理
     private void EndCounterWindow()
     {
+        if (!isInCounterWindow) return;
+
         isInCounterWindow = false;
         counterTimer = 0f;
-        Time.timeScale = 1f;
+        PauseManager.RestoreTimeScaleSafely(1f);
 
         if (SoundManager.Instance != null)
         {

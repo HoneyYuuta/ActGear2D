@@ -68,6 +68,40 @@ public class PauseDescriptionTable : ScriptableObject
         GetDefaultSynergy(main, sub, out title, out detail);
     }
 
+    // ギア展開中にカーソルが合っているギア単体のコンセプト説明をメイン・サブ別に返す
+    public string GetGearConceptDescription(GearType gear, bool isMainGear = true)
+    {
+        string prefix = isMainGear ? "MainGearConcept" : "SubGearConcept";
+        string id = $"{prefix}_{gear}";
+
+        foreach (var entry in descriptions)
+        {
+            if (entry.id == id && !string.IsNullOrEmpty(entry.description))
+            {
+                return entry.description;
+            }
+        }
+
+        if (isMainGear)
+        {
+            return gear switch
+            {
+                GearType.Balance => "MAIN [BALANCE]：標準的な機動力と、3段斬り・チャージ斬りを扱う万能セイバーを装備します。",
+                GearType.Fighter => "MAIN [FIGHTER]：高い機動力と、連続拳・昇竜・急降下を繰り出す高速格闘を装備します。",
+                GearType.Armor => "MAIN [ARMOR]：重厚な動作と、上下エイム可能な連射ガトリングを装備します。",
+                _ => "メインギアを選択して決定します。"
+            };
+        }
+
+        return gear switch
+        {
+            GearType.Balance => "SUB [BALANCE]：チャージ短縮＋水鉄砲バスターと空中機動（ホバー／2段／ブースト）を付与します。",
+            GearType.Fighter => "SUB [FIGHTER]：ダッシュ硬直キャンセル＋気功弾やダッシュ攻撃・コンボ変化を解放します。",
+            GearType.Armor => "SUB [ARMOR]：スーパーアーマー系能力＋赤チャージ（Lv3）と重火器サブ兵装を解放します。",
+            _ => "サブギアを選択して決定します。"
+        };
+    }
+
     // テーブル未登録時の既定説明文
     private string GetDefaultDescription(string id)
     {
