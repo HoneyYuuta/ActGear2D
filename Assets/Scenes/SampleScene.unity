@@ -21405,7 +21405,7 @@ MonoBehaviour:
   napalmPrefab: {fileID: 6112397686315181756, guid: 0d11830fe5d282f4c9374ebdf75df4da, type: 3}
   flakPrefab: {fileID: 6112397686315181756, guid: fe441ea172b35d64aaab187891e672c4, type: 3}
   cannonAdditiveMaterial: {fileID: 2100000, guid: c63dfbc518ec60142962d343756bfb24, type: 2}
-  beamLength: 22
+  beamLength: 20
   beamHeight: 5
   beamExtendDuration: 0.1
   beamWidenDuration: 0.2
