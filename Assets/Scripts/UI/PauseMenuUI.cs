@@ -10,7 +10,8 @@ using DG.Tweening;
 /// =========================================================================================
 /// 【クラスの役割・担当】
 /// ポーズメニュー全体の4タブ切り替え・ギア展開＆収納選択・ライフタンクアイコン表示・
-/// ESCAPEサブメニュー・確認ダイアログ・オプション画面・フォーカス維持を統括するUIクラス。
+/// ESCAPEサブメニュー・確認ダイアログ・オプション画面・長文横スクロール説明帯・
+/// フォーカス維持を統括するUIクラス。
 /// =========================================================================================
 /// </summary>
 public class PauseMenuUI : MonoBehaviour
@@ -19,6 +20,9 @@ public class PauseMenuUI : MonoBehaviour
     [SerializeField] private DiagonalGradientBackground gradientBackground;
     [SerializeField] private PauseDescriptionTable descriptionTable;
     [SerializeField] private TextMeshProUGUI footerDescriptionText;
+    [SerializeField] private float footerMarqueeWaitTime = 1.2f;
+    [SerializeField] private float footerMarqueeSpeed = 140f;
+    [SerializeField] private float footerMarqueePadding = 32f;
 
     [Header("上部タブ設定（0:STATUS 1:GUIDE 2:KEY CONFIG 3:OPTION）")]
     [SerializeField] private GameObject[] tabPanels = new GameObject[4];
@@ -39,6 +43,8 @@ public class PauseMenuUI : MonoBehaviour
     [SerializeField] private Button subSlotNextButton;
 
     [SerializeField] private float slotTweenDuration = 0.2f;
+    [SerializeField] private float gearExpandSpacing = 135f;
+    [SerializeField] private float closedGearFontScale = 1.5f;
 
     [SerializeField] private Button lifeTankButton;
     [SerializeField] private Transform lifeTankIconContainer;
@@ -94,10 +100,28 @@ public class PauseMenuUI : MonoBehaviour
     private Vector2[] subSlotPositions = new Vector2[3];
     private bool isMainLayoutCaptured = false;
     private bool isSubLayoutCaptured = false;
+    private float mainExpandedFontSize = 24f;
+    private float mainClosedFontSize = 36f;
+    private float subExpandedFontSize = 24f;
+    private float subClosedFontSize = 36f;
     private Sequence slotAnimSequence;
 
     private GearManager gearManager;
     private PlayerHealth playerHealth;
+
+    private RectTransform footerTextRect;
+    private RectTransform footerBarRect;
+    private Vector3 footerDefaultLocalPos;
+    private TextAlignmentOptions footerDefaultAlignment;
+    private TextWrappingModes footerDefaultWrapping;
+    private TextOverflowModes footerDefaultOverflow;
+    private bool isFooterInitialized = false;
+    private bool isFooterMarqueeActive = false;
+    private float footerMarqueeStartX = 0f;
+    private float footerMarqueeEndX = 0f;
+    private float footerMarqueeTimer = 0f;
+    private float footerMarqueeScrollDuration = 0f;
+    private string lastFooterText = string.Empty;
 
     public bool IsCapturingInput { get; set; } = false;
     public bool IsGearSlotOpen => activeSlotTarget != GearSlotTarget.None;
@@ -126,8 +150,9 @@ public class PauseMenuUI : MonoBehaviour
         mainGearButtons = new Button[] { mainSlotPrevButton, mainSlotCurrentButton, mainSlotNextButton };
         subGearButtons = new Button[] { subSlotPrevButton, subSlotCurrentButton, subSlotNextButton };
 
+        InitializeFooterMarquee();
         SetupButtonListeners();
-        SetupHeaderHoverHooks();
+        ApplyAllGearButtonLabels();
         BindSelectableItems();
     }
 
@@ -139,7 +164,7 @@ public class PauseMenuUI : MonoBehaviour
             int tabIdx = i;
             if (tabHeaderButtons[i] != null)
             {
-                tabHeaderButtons[i].onClick.AddListener(() => SwitchTab(tabIdx));
+                tabHeaderButtons[i].onClick.AddListener(() => OnHeaderTabClicked(tabIdx));
             }
         }
 
@@ -189,8 +214,33 @@ public class PauseMenuUI : MonoBehaviour
             {
                 item = sel.gameObject.AddComponent<PauseMenuSelectableItem>();
             }
+            if (IsAnyGearOptionButton(sel.gameObject))
+            {
+                item.SetPulseToWhite(true);
+            }
             item.Bind(OnItemSelected);
         }
+    }
+
+    // メイン・サブの3ギア選択肢ボタンのいずれかか判定
+    private bool IsAnyGearOptionButton(GameObject obj)
+    {
+        if (obj == null) return false;
+        if (mainGearButtons != null)
+        {
+            for (int i = 0; i < mainGearButtons.Length; i++)
+            {
+                if (mainGearButtons[i] != null && mainGearButtons[i].gameObject == obj) return true;
+            }
+        }
+        if (subGearButtons != null)
+        {
+            for (int i = 0; i < subGearButtons.Length; i++)
+            {
+                if (subGearButtons[i] != null && subGearButtons[i].gameObject == obj) return true;
+            }
+        }
+        return false;
     }
 
     // ポーズを開いた瞬間の初期化（スロット収納・最新ステータス反映）
@@ -200,6 +250,7 @@ public class PauseMenuUI : MonoBehaviour
         if (playerHealth == null) playerHealth = FindAnyObjectByType<PlayerHealth>();
 
         activeSlotTarget = GearSlotTarget.None;
+        lastFooterText = string.Empty;
         if (escapeSubPanel != null) escapeSubPanel.SetActive(false);
         if (confirmDialogPanel != null) confirmDialogPanel.SetActive(false);
         pendingConfirmAction = ConfirmActionType.None;
@@ -225,10 +276,14 @@ public class PauseMenuUI : MonoBehaviour
         pendingConfirmAction = ConfirmActionType.None;
     }
 
-    // ポーズ中のタブ切替・キャンセル・フォーカス維持を処理
+    // ポーズ中のタブ切替・キャンセル・フォーカス維持・説明文スクロールを処理
     void Update()
     {
-        if (!PauseManager.IsPaused || IsCapturingInput) return;
+        if (!PauseManager.IsPaused) return;
+
+        UpdateFooterMarquee();
+
+        if (IsCapturingInput) return;
 
         MaintainEventSystemFocus();
 
@@ -348,26 +403,35 @@ public class PauseMenuUI : MonoBehaviour
         }
     }
 
-    // 初回アクティブ時にHorizontalLayoutGroupから左・中・右の座標とサイズを取得しアニメ用に解放
+    // 初回アクティブ時にHorizontalLayoutGroupから座標を取得し展開幅・文字サイズを設定
     private void EnsureSlotLayoutsCaptured()
     {
         if (!isMainLayoutCaptured)
         {
-            isMainLayoutCaptured = CaptureSingleSlotLayout(mainGearButtons, mainSlotPositions);
+            isMainLayoutCaptured = CaptureSingleSlotLayout(mainGearButtons, mainSlotPositions, out mainExpandedFontSize, out mainClosedFontSize);
         }
         if (!isSubLayoutCaptured)
         {
-            isSubLayoutCaptured = CaptureSingleSlotLayout(subGearButtons, subSlotPositions);
+            isSubLayoutCaptured = CaptureSingleSlotLayout(subGearButtons, subSlotPositions, out subExpandedFontSize, out subClosedFontSize);
         }
     }
 
-    // 3つのギアボタンの配置座標を記憶しHorizontalLayoutGroupを停止
-    private bool CaptureSingleSlotLayout(Button[] buttons, Vector2[] positions)
+    // 3つのギアボタンの配置座標・サイズを記憶しHorizontalLayoutGroupを停止
+    private bool CaptureSingleSlotLayout(Button[] buttons, Vector2[] positions, out float expandedSize, out float closedSize)
     {
+        expandedSize = 24f;
+        closedSize = 36f;
+
         if (buttons == null || buttons.Length < 3 || buttons[0] == null || buttons[1] == null || buttons[2] == null)
         {
             return false;
         }
+
+        var prevTmp = buttons[0].GetComponentInChildren<TextMeshProUGUI>(true);
+        var curTmp = buttons[1].GetComponentInChildren<TextMeshProUGUI>(true);
+        if (prevTmp != null) expandedSize = prevTmp.fontSize;
+        float curFontSize = (curTmp != null) ? curTmp.fontSize : expandedSize;
+        closedSize = Mathf.Max(curFontSize, expandedSize * closedGearFontScale);
 
         Transform parent = buttons[0].transform.parent;
         if (parent == null || !parent.gameObject.activeInHierarchy) return false;
@@ -394,7 +458,6 @@ public class PauseMenuUI : MonoBehaviour
             {
                 RectTransform rt = buttons[i].GetComponent<RectTransform>();
                 rt.sizeDelta = capturedSizes[i];
-                rt.anchoredPosition = positions[i];
             }
         }
         else
@@ -406,10 +469,23 @@ public class PauseMenuUI : MonoBehaviour
             }
         }
 
+        // 重なりを防ぐため、中央座標を基準に十分な間隔で左・中・右の位置を確定する
+        Vector2 center = positions[1];
+        float actualSpacing = Mathf.Max(Mathf.Abs(positions[2].x - positions[1].x), gearExpandSpacing);
+        positions[0] = new Vector2(center.x - actualSpacing, center.y);
+        positions[1] = center;
+        positions[2] = new Vector2(center.x + actualSpacing, center.y);
+
+        for (int i = 0; i < 3; i++)
+        {
+            RectTransform rt = buttons[i].GetComponent<RectTransform>();
+            rt.anchoredPosition = positions[i];
+        }
+
         return true;
     }
 
-    // 全ギアボタンの固定ラベル（BALANCE / FIGHTER / ARMOR）を設定
+    // 全ギアボタンの固定ラベル（BALANCE / FIGHTER / ARMOR）と折り返し無効を設定
     private void ApplyAllGearButtonLabels()
     {
         for (int i = 0; i < 3; i++)
@@ -422,18 +498,34 @@ public class PauseMenuUI : MonoBehaviour
         }
     }
 
-    // 全ギアスロットを即座に収納済み状態（現在装備ギアのみ中央表示）へ戻す
+    // グループ内の全ボタンへ指定フォントサイズを適用
+    private void ApplyGearGroupFontSize(Button[] buttons, float fontSize)
+    {
+        if (buttons == null) return;
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            if (buttons[i] == null) continue;
+            var tmp = buttons[i].GetComponentInChildren<TextMeshProUGUI>(true);
+            if (tmp != null)
+            {
+                tmp.enableAutoSizing = false;
+                tmp.fontSize = fontSize;
+            }
+        }
+    }
+
+    // 全ギアスロットを即座に収納済み状態（現在装備ギアのみ大きく中央表示）へ戻す
     private void SnapAllSlotsClosedImmediate()
     {
         GearType currentMain = (gearManager != null && gearManager.CurrentMainGear != null) ? gearManager.CurrentMainGear.gearType : GearType.Balance;
         GearType currentSub = (gearManager != null && gearManager.CurrentSubGear != null) ? gearManager.CurrentSubGear.gearType : GearType.Balance;
 
-        SnapSingleSlotClosed(mainGearButtons, mainSlotPositions, isMainLayoutCaptured, currentMain);
-        SnapSingleSlotClosed(subGearButtons, subSlotPositions, isSubLayoutCaptured, currentSub);
+        SnapSingleSlotClosed(mainGearButtons, mainSlotPositions, isMainLayoutCaptured, currentMain, mainExpandedFontSize, mainClosedFontSize);
+        SnapSingleSlotClosed(subGearButtons, subSlotPositions, isSubLayoutCaptured, currentSub, subExpandedFontSize, subClosedFontSize);
     }
 
     // 1グループのスロットを即座に中央収納状態へ整える
-    private void SnapSingleSlotClosed(Button[] buttons, Vector2[] positions, bool layoutReady, GearType equippedGear)
+    private void SnapSingleSlotClosed(Button[] buttons, Vector2[] positions, bool layoutReady, GearType equippedGear, float expandedSize, float closedSize)
     {
         if (buttons == null || buttons.Length < 3) return;
         int equippedIdx = (int)equippedGear;
@@ -445,6 +537,14 @@ public class PauseMenuUI : MonoBehaviour
             rt.DOKill();
             if (layoutReady) rt.anchoredPosition = positions[1];
             buttons[i].interactable = false;
+
+            var tmp = buttons[i].GetComponentInChildren<TextMeshProUGUI>(true);
+            if (tmp != null)
+            {
+                tmp.enableAutoSizing = false;
+                tmp.fontSize = (i == equippedIdx) ? closedSize : expandedSize;
+            }
+
             buttons[i].gameObject.SetActive(i == equippedIdx);
         }
 
@@ -482,9 +582,14 @@ public class PauseMenuUI : MonoBehaviour
         Button[] buttons = isMain ? mainGearButtons : subGearButtons;
         Vector2[] positions = isMain ? mainSlotPositions : subSlotPositions;
         bool layoutReady = isMain ? isMainLayoutCaptured : isSubLayoutCaptured;
+        float expandedSize = isMain ? mainExpandedFontSize : subExpandedFontSize;
 
         GearType equippedGear = GetEquippedGearType(target);
         int equippedIdx = (int)equippedGear;
+
+        // 展開中は3つとも同じサイズ・本来のギアカラーへ整える
+        ApplyAllGearButtonLabels();
+        ApplyGearGroupFontSize(buttons, expandedSize);
 
         slotAnimSequence?.Kill();
         slotAnimSequence = DOTween.Sequence().SetUpdate(true);
@@ -497,6 +602,9 @@ public class PauseMenuUI : MonoBehaviour
             if (layoutReady) rt.anchoredPosition = positions[1];
             buttons[i].gameObject.SetActive(true);
             buttons[i].interactable = true;
+
+            var selectableItem = buttons[i].GetComponent<PauseMenuSelectableItem>();
+            if (selectableItem != null) selectableItem.RefreshBaseColors();
         }
 
         // 現在装備ギアを最前面に配置してから、裏のギアと合わせて左・中・右へ展開
@@ -575,6 +683,7 @@ public class PauseMenuUI : MonoBehaviour
         Button[] buttons = isMain ? mainGearButtons : subGearButtons;
         Vector2[] positions = isMain ? mainSlotPositions : subSlotPositions;
         bool layoutReady = isMain ? isMainLayoutCaptured : isSubLayoutCaptured;
+        float closedSize = isMain ? mainClosedFontSize : subClosedFontSize;
         int frontIdx = (int)frontGear;
 
         // フォーカスを元のギアボタンへ戻してからボタン群を操作不可にする
@@ -611,7 +720,18 @@ public class PauseMenuUI : MonoBehaviour
         {
             for (int i = 0; i < 3; i++)
             {
-                if (buttons[i] != null) buttons[i].gameObject.SetActive(i == frontIdx);
+                if (buttons[i] == null) continue;
+                bool isFront = (i == frontIdx);
+                buttons[i].gameObject.SetActive(isFront);
+                if (isFront)
+                {
+                    var tmp = buttons[i].GetComponentInChildren<TextMeshProUGUI>(true);
+                    if (tmp != null)
+                    {
+                        tmp.enableAutoSizing = false;
+                        tmp.fontSize = closedSize;
+                    }
+                }
             }
         });
     }
@@ -655,6 +775,7 @@ public class PauseMenuUI : MonoBehaviour
         }
     }
 
+    // スロットボタンテキスト・テーマカラー・改行無効を設定
     private void SetSlotButtonText(Button btn, string label, Color color)
     {
         if (btn == null) return;
@@ -663,6 +784,9 @@ public class PauseMenuUI : MonoBehaviour
         {
             tmp.text = label;
             tmp.color = color;
+            tmp.textWrappingMode = TextWrappingModes.NoWrap;
+            tmp.overflowMode = TextOverflowModes.Overflow;
+            tmp.alignment = TextAlignmentOptions.Center;
         }
     }
 
@@ -883,8 +1007,8 @@ public class PauseMenuUI : MonoBehaviour
     {
         if (TryUpdateGearConceptFooter(item.gameObject)) return;
         if (string.IsNullOrEmpty(item.DescriptionId)) return;
-        if (footerDescriptionText == null || descriptionTable == null) return;
-        footerDescriptionText.text = descriptionTable.GetDescription(item.DescriptionId);
+        if (descriptionTable == null) return;
+        SetFooterDescriptionText(descriptionTable.GetDescription(item.DescriptionId));
     }
 
     // 展開中のギアボタンが選択された場合に該当ギアのコンセプト説明を表示
@@ -908,28 +1032,110 @@ public class PauseMenuUI : MonoBehaviour
     // ギア単体のコンセプト説明（メイン／サブ別）を下部説明帯へセット
     private void UpdateFooterForGearConcept(GearType gear)
     {
-        if (footerDescriptionText == null || descriptionTable == null) return;
+        if (descriptionTable == null) return;
         bool isMain = (activeSlotTarget == GearSlotTarget.Main);
-        footerDescriptionText.text = descriptionTable.GetGearConceptDescription(gear, isMain);
+        SetFooterDescriptionText(descriptionTable.GetGearConceptDescription(gear, isMain));
     }
 
-    // 下部説明帯へ直接テキストをセット（KEY CONFIG等の連携用）
+    // 下部説明帯へテキストをセットし、横幅を超える長文なら横スクロールを開始
     public void SetFooterDescriptionText(string text)
     {
-        if (footerDescriptionText != null) footerDescriptionText.text = text;
+        if (footerDescriptionText == null) return;
+        InitializeFooterMarquee();
+
+        string safeText = text ?? string.Empty;
+        if (safeText == lastFooterText) return;
+        lastFooterText = safeText;
+
+        footerDescriptionText.text = safeText;
+        ConfigureFooterMarquee(safeText);
     }
 
-    // 上部ヘッダータブへマウスホバー即切替フックを登録
-    private void SetupHeaderHoverHooks()
+    // 下部説明帯の初期状態記憶とクリップ用RectMask2Dセットアップ
+    private void InitializeFooterMarquee()
     {
-        for (int i = 0; i < tabHeaderButtons.Length; i++)
+        if (isFooterInitialized || footerDescriptionText == null) return;
+        isFooterInitialized = true;
+
+        footerTextRect = footerDescriptionText.GetComponent<RectTransform>();
+        footerBarRect = footerDescriptionText.transform.parent as RectTransform;
+        footerDefaultLocalPos = footerTextRect.localPosition;
+        footerDefaultAlignment = footerDescriptionText.alignment;
+        footerDefaultWrapping = footerDescriptionText.textWrappingMode;
+        footerDefaultOverflow = footerDescriptionText.overflowMode;
+
+        if (footerBarRect != null && footerBarRect.GetComponent<RectMask2D>() == null)
         {
-            if (tabHeaderButtons[i] == null) continue;
-            int tabIdx = i;
-            HeaderTabHoverHook hook = tabHeaderButtons[i].GetComponent<HeaderTabHoverHook>();
-            if (hook == null) hook = tabHeaderButtons[i].gameObject.AddComponent<HeaderTabHoverHook>();
-            hook.Initialize(this, tabIdx);
+            footerBarRect.gameObject.AddComponent<RectMask2D>();
         }
+    }
+
+    // テキストの横幅を計測し、枠に収まるなら静止・はみ出るなら横スクロール設定を適用
+    private void ConfigureFooterMarquee(string text)
+    {
+        if (footerTextRect == null || footerBarRect == null) return;
+
+        Canvas.ForceUpdateCanvases();
+        footerDescriptionText.textWrappingMode = TextWrappingModes.NoWrap;
+        float preferredWidth = footerDescriptionText.GetPreferredValues(text, Mathf.Infinity, Mathf.Infinity).x;
+        float availableWidth = footerBarRect.rect.width - (footerMarqueePadding * 2f);
+
+        if (availableWidth <= 10f || preferredWidth <= availableWidth)
+        {
+            isFooterMarqueeActive = false;
+            footerDescriptionText.textWrappingMode = footerDefaultWrapping;
+            footerDescriptionText.overflowMode = footerDefaultOverflow;
+            footerDescriptionText.alignment = footerDefaultAlignment;
+            footerTextRect.localPosition = footerDefaultLocalPos;
+            return;
+        }
+
+        isFooterMarqueeActive = true;
+        footerDescriptionText.overflowMode = TextOverflowModes.Overflow;
+        footerDescriptionText.alignment = TextAlignmentOptions.MidlineLeft;
+
+        footerMarqueeStartX = (footerBarRect.rect.xMin + footerMarqueePadding) - footerTextRect.rect.xMin;
+        footerMarqueeEndX = (footerBarRect.rect.xMax - footerMarqueePadding) - (footerTextRect.rect.xMin + preferredWidth);
+
+        float distance = Mathf.Max(1f, footerMarqueeStartX - footerMarqueeEndX);
+        footerMarqueeScrollDuration = distance / Mathf.Max(20f, footerMarqueeSpeed);
+        footerMarqueeTimer = 0f;
+
+        footerTextRect.localPosition = new Vector3(footerMarqueeStartX, footerDefaultLocalPos.y, footerDefaultLocalPos.z);
+    }
+
+    // 長文説明の待機 ➔ 横スクロール ➔ 末尾待機 ➔ ループ更新
+    private void UpdateFooterMarquee()
+    {
+        if (!isFooterMarqueeActive || footerTextRect == null) return;
+
+        footerMarqueeTimer += Time.unscaledDeltaTime;
+
+        float tScrollStart = footerMarqueeWaitTime;
+        float tScrollEnd = tScrollStart + footerMarqueeScrollDuration;
+        float tCycleEnd = tScrollEnd + footerMarqueeWaitTime;
+
+        float currentX;
+        if (footerMarqueeTimer < tScrollStart)
+        {
+            currentX = footerMarqueeStartX;
+        }
+        else if (footerMarqueeTimer < tScrollEnd)
+        {
+            float progress = (footerMarqueeTimer - tScrollStart) / footerMarqueeScrollDuration;
+            currentX = Mathf.Lerp(footerMarqueeStartX, footerMarqueeEndX, progress);
+        }
+        else if (footerMarqueeTimer < tCycleEnd)
+        {
+            currentX = footerMarqueeEndX;
+        }
+        else
+        {
+            footerMarqueeTimer = 0f;
+            currentX = footerMarqueeStartX;
+        }
+
+        footerTextRect.localPosition = new Vector3(currentX, footerDefaultLocalPos.y, footerDefaultLocalPos.z);
     }
 
     // 指定Selectableが上部ヘッダータブに含まれるか判定
@@ -943,8 +1149,8 @@ public class PauseMenuUI : MonoBehaviour
         return false;
     }
 
-    // マウスホバーで上部ヘッダータブを即切り替えできる状態か判定
-    public void OnHeaderTabHovered(int tabIndex)
+    // 上部ヘッダータブがクリックされた時の安全ガード付きタブ切り替え
+    private void OnHeaderTabClicked(int tabIndex)
     {
         if (!PauseManager.IsPaused || IsCapturingInput) return;
         if (activeSlotTarget != GearSlotTarget.None) return;
@@ -1000,25 +1206,5 @@ public class PauseMenuUI : MonoBehaviour
             GearType.Armor => new Color(1f, 0.8f, 0.15f),
             _ => Color.white
         };
-    }
-
-    // 上部ヘッダータブ用のマウスホバー検知フック
-    private class HeaderTabHoverHook : MonoBehaviour, IPointerEnterHandler
-    {
-        private PauseMenuUI owner;
-        private int index;
-
-        // 所有者とタブ番号を設定
-        public void Initialize(PauseMenuUI pauseMenu, int tabIndex)
-        {
-            owner = pauseMenu;
-            index = tabIndex;
-        }
-
-        // マウスカーソルが乗ったら即ページ切り替えを依頼
-        public void OnPointerEnter(PointerEventData eventData)
-        {
-            owner?.OnHeaderTabHovered(index);
-        }
     }
 }

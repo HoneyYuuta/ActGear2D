@@ -25,6 +25,8 @@ public class PauseMenuSelectableItem : MonoBehaviour, ISelectHandler, IDeselectH
     [SerializeField] private float pulseSpeed = 5f;
     [SerializeField][Range(0f, 1f)] private float minBlend = 0.45f;
     [SerializeField][Range(0f, 1f)] private float maxBlend = 0.85f;
+    [SerializeField] private bool expandFromLeftPivot = false;
+    [SerializeField] private bool pulseToWhite = false;
 
     public string DescriptionId => descriptionId;
 
@@ -47,11 +49,49 @@ public class PauseMenuSelectableItem : MonoBehaviour, ISelectHandler, IDeselectH
         EnsureInitialized();
     }
 
+    // 左端基準で拡大するモードを設定
+    public void SetExpandFromLeftPivot(bool enable)
+    {
+        expandFromLeftPivot = enable;
+        if (enable && transform is RectTransform rt)
+        {
+            rt.pivot = new Vector2(0f, 0.5f);
+        }
+    }
+
+    // 元の文字色・背景色を保ったまま白方向へ明るく明滅するモードを設定
+    public void SetPulseToWhite(bool enable)
+    {
+        pulseToWhite = enable;
+    }
+
+    // 動的に塗り替えられた最新の背景色・文字色をベースカラーとして再記憶する
+    public void RefreshBaseColors()
+    {
+        if (!isInitialized || isSelected) return;
+
+        if (targetGraphic != null)
+        {
+            baseGraphicColor = targetGraphic.color;
+            useFallbackLabelColor = (baseGraphicColor.a < 0.05f);
+        }
+        if (useFallbackLabelColor || targetGraphic == null)
+        {
+            if (fallbackLabel == null) fallbackLabel = GetComponentInChildren<TextMeshProUGUI>(true);
+            if (fallbackLabel != null) baseLabelColor = fallbackLabel.color;
+        }
+    }
+
     // コンポーネント参照と初期視覚パラメータのキャッシュ
     private void EnsureInitialized()
     {
         if (isInitialized) return;
         isInitialized = true;
+
+        if (expandFromLeftPivot && transform is RectTransform rt)
+        {
+            rt.pivot = new Vector2(0f, 0.5f);
+        }
 
         selectable = GetComponent<Selectable>();
         pauseMenuUI = GetComponentInParent<PauseMenuUI>();
@@ -105,10 +145,14 @@ public class PauseMenuSelectableItem : MonoBehaviour, ISelectHandler, IDeselectH
         ApplyHighlightBlend(t);
     }
 
-    // フォーカスが当たった時に拡大・ハイライト開始・説明通知
+    // フォーカスが当たった時に最新色をベース記憶した上で拡大・ハイライト開始・説明通知
     public void OnSelect(BaseEventData eventData)
     {
         EnsureInitialized();
+        if (!isSelected)
+        {
+            RefreshBaseColors();
+        }
         isSelected = true;
 
         if (highlightObject != null) highlightObject.SetActive(true);
@@ -169,19 +213,21 @@ public class PauseMenuSelectableItem : MonoBehaviour, ISelectHandler, IDeselectH
         }
     }
 
-    // 指定したブレンド率でベース色とハイライト色を補間適用
+    // 指定したブレンド率でベース色とハイライト色（または白）を補間適用
     private void ApplyHighlightBlend(float blend)
     {
+        Color targetHighlight = pulseToWhite ? Color.white : highlightColor;
+
         if (useFallbackLabelColor)
         {
             if (fallbackLabel != null)
             {
-                fallbackLabel.color = Color.Lerp(baseLabelColor, highlightColor, blend);
+                fallbackLabel.color = Color.Lerp(baseLabelColor, targetHighlight, blend);
             }
         }
         else if (targetGraphic != null)
         {
-            Color target = new Color(highlightColor.r, highlightColor.g, highlightColor.b, Mathf.Max(baseGraphicColor.a, 0.75f));
+            Color target = new Color(targetHighlight.r, targetHighlight.g, targetHighlight.b, Mathf.Max(baseGraphicColor.a, 0.75f));
             targetGraphic.color = Color.Lerp(baseGraphicColor, target, blend);
         }
     }

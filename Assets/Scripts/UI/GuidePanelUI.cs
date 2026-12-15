@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -8,24 +7,17 @@ using UnityEngine.Video;
 using TMPro;
 using DG.Tweening;
 
-[Serializable]
-public class GuideCategorySection
-{
-    public GuideCategory category;
-    public Button headerButton;
-    public Transform itemsContainer;
-}
-
 /// <summary>
 /// =========================================================================================
 /// 【クラスの役割・担当】
 /// ポーズメニュー内の「GUIDE」タブUIを統括するクラス。
 /// 
 /// 主な担当機能：
-/// 1. 4見出しのアコーディオン制御（マウスホバー展開＋上下移動によるシームレス見出し跨ぎ）
-/// 2. 現在の装備ギア構成に応じた表示技の自動フィルタリングおよび選択項目の強調表示
+/// 1. GuideDatabaseのCategories定義に基づく見出し・子項目アコーディオンの完全自動生成
+/// 2. 左端ピボット基準の強調拡大（見切れ防止）＋上下シームレス見出し跨ぎ制御
 /// 3. 右側実演動画（VideoPlayer + RenderTexture自動生成、ポーズ中Unscaled再生＆Cue同期）
 /// 4. K&M / GAMEPADの表示切替ボタンおよび左右入力でのリアルタイムキーコン表記更新
+/// 5. 技の詳細解説をPauseMenuUIの下部帯（FooterDescriptionBar）へ自動出力
 /// =========================================================================================
 /// </summary>
 public class GuidePanelUI : MonoBehaviour
@@ -34,8 +26,9 @@ public class GuidePanelUI : MonoBehaviour
     [SerializeField] private PauseMenuUI pauseMenuUI;
     [SerializeField] private GuideDatabase guideDatabase;
 
-    [Header("左側：見出しセクション（4つ上から順に登録）")]
-    [SerializeField] private List<GuideCategorySection> sections = new List<GuideCategorySection>();
+    [Header("左側：アコーディオン生成設定")]
+    [SerializeField] private Transform sectionsParent;
+    [SerializeField] private Button headerTemplateButton;
     [SerializeField] private Button itemTemplateButton;
     [SerializeField] private ScrollRect listScrollRect;
 
@@ -54,12 +47,21 @@ public class GuidePanelUI : MonoBehaviour
     [SerializeField] private TextMeshProUGUI detailCommandText;
     [SerializeField] private TextMeshProUGUI detailDescriptionText;
 
+    private class SpawnedSection
+    {
+        public GuideCategoryData categoryData;
+        public Button headerButton;
+        public Transform itemsContainer;
+        public List<SpawnedGuideItem> items = new List<SpawnedGuideItem>();
+    }
+
     private class SpawnedGuideItem
     {
         public GuideEntryData data;
         public Button button;
         public TextMeshProUGUI titleText;
         public TextMeshProUGUI badgeText;
+        public Color defaultBadgeColor;
         public int sectionIndex;
     }
 
@@ -95,7 +97,7 @@ public class GuidePanelUI : MonoBehaviour
         }
     }
 
-    private readonly List<List<SpawnedGuideItem>> sectionItems = new List<List<SpawnedGuideItem>>();
+    private readonly List<SpawnedSection> spawnedSections = new List<SpawnedSection>();
     private int openSectionIndex = 0;
     private SpawnedGuideItem currentSelectedItem;
     private KeyConfigProfileType displayProfile = KeyConfigProfileType.KeyboardMouse;
@@ -105,6 +107,8 @@ public class GuidePanelUI : MonoBehaviour
     private RenderTexture runtimeRenderTexture;
     private float hoverOpenCooldown = 0f;
     private float navCooldown = 0f;
+    private float verticalHoldTimer = 0f;
+    private int lastVerticalDir = 0;
 
     // 参照確保と動画プレイヤー・テンプレート初期化
     void Awake()
@@ -113,10 +117,11 @@ public class GuidePanelUI : MonoBehaviour
         if (pauseMenuUI == null) pauseMenuUI = GetComponentInParent<PauseMenuUI>();
         if (guideDatabase == null) guideDatabase = ScriptableObject.CreateInstance<GuideDatabase>();
 
+        if (sectionsParent == null && listScrollRect != null) sectionsParent = listScrollRect.content;
+        if (headerTemplateButton != null) headerTemplateButton.gameObject.SetActive(false);
         if (itemTemplateButton != null) itemTemplateButton.gameObject.SetActive(false);
 
         SetupDisplayModeButton();
-        SetupHeaderHooks();
         SetupVideoPlayer();
     }
 
@@ -148,24 +153,6 @@ public class GuidePanelUI : MonoBehaviour
         }
     }
 
-    // 各見出しボタンにホバー展開とクリック展開を登録
-    private void SetupHeaderHooks()
-    {
-        for (int i = 0; i < sections.Count; i++)
-        {
-            if (sections[i] == null || sections[i].headerButton == null) continue;
-            int idx = i;
-            Button headerBtn = sections[i].headerButton;
-            headerBtn.navigation = new Navigation { mode = Navigation.Mode.None };
-            headerBtn.onClick.AddListener(() => OpenSection(idx, focusFirstItem: true, playSound: true));
-
-            HeaderHoverHook hook = headerBtn.GetComponent<HeaderHoverHook>();
-            if (hook == null) hook = headerBtn.gameObject.AddComponent<HeaderHoverHook>();
-            hook.owner = this;
-            hook.sectionIndex = idx;
-        }
-    }
-
     // ポーズ中（UnscaledTime）でも再生できるVideoPlayerとRenderTextureをセットアップ
     private void SetupVideoPlayer()
     {
@@ -193,16 +180,24 @@ public class GuidePanelUI : MonoBehaviour
         }
     }
 
-    // GUIDEタブが開かれた時に現在の装備ギアでリストを再構築して先頭を開く
+    // GUIDEタブが開かれた時に現在の装備ギアと最新DBでリストを再構築して先頭を開く
     public void OnTabOpened()
     {
         if (gearManager == null) gearManager = FindAnyObjectByType<GearManager>();
         if (keyConfig == null) keyConfig = KeyConfigManager.EnsureInstance();
 
+        if (detailDescriptionText != null)
+        {
+            detailDescriptionText.gameObject.SetActive(false);
+        }
+
         RebuildAllSections();
         UpdateDisplayModeLabel();
-        OpenSection(0, focusFirstItem: true, playSound: false);
-        pauseMenuUI?.SetFooterDescriptionText("↑↓: 項目移動（端で次・前の見出しへ） / ←→: K&M・パッド表記切替");
+
+        int firstOpen = (spawnedSections.Count > 0 && spawnedSections[0].items.Count > 0)
+            ? 0
+            : FindNextNonEmptySection(0, 1);
+        OpenSection(firstOpen, focusFirstItem: true, playSound: false);
     }
 
     // 他タブ切替時・ポーズ終了時の動画停止
@@ -215,27 +210,59 @@ public class GuidePanelUI : MonoBehaviour
         currentSelectedItem = null;
     }
 
-    // 現在の装備ギアに合わせて4見出しの子項目を生成し直す
+    // GuideDatabaseの見出しリストと現在の装備ギアからアコーディオン全体を再生成
     private void RebuildAllSections()
     {
         GearType mainGear = (gearManager != null && gearManager.CurrentMainGear != null) ? gearManager.CurrentMainGear.gearType : GearType.Balance;
         GearType subGear = (gearManager != null && gearManager.CurrentSubGear != null) ? gearManager.CurrentSubGear.gearType : GearType.Balance;
 
-        ClearSpawnedItems();
+        ClearSpawnedSections();
 
-        for (int i = 0; i < sections.Count; i++)
+        if (sectionsParent == null || headerTemplateButton == null || itemTemplateButton == null) return;
+
+        // 配置先に残っていたテンプレート以外の旧オブジェクトを整理
+        CleanupUnmanagedChildren();
+
+        List<GuideCategoryData> categories = guideDatabase.GetCategories();
+        for (int i = 0; i < categories.Count; i++)
         {
-            List<SpawnedGuideItem> itemsInSection = new List<SpawnedGuideItem>();
-            sectionItems.Add(itemsInSection);
+            GuideCategoryData cat = categories[i];
+            if (cat == null) continue;
 
-            GuideCategorySection sec = sections[i];
-            if (sec == null || sec.itemsContainer == null || itemTemplateButton == null) continue;
+            int secIdx = spawnedSections.Count;
+            Button headerBtn = Instantiate(headerTemplateButton, sectionsParent);
+            headerBtn.gameObject.SetActive(true);
+            headerBtn.name = $"Header_{cat.categoryId}";
+            headerBtn.navigation = new Navigation { mode = Navigation.Mode.None };
 
-            List<GuideEntryData> entries = guideDatabase.GetEntries(sec.category, mainGear, subGear);
+            TextMeshProUGUI headerLabel = headerBtn.GetComponentInChildren<TextMeshProUGUI>(true);
+            if (headerLabel != null) headerLabel.text = cat.headerTitle;
+
+            headerBtn.onClick.AddListener(() => OpenSection(secIdx, focusFirstItem: true, playSound: true));
+            HeaderHoverHook headerHook = headerBtn.GetComponent<HeaderHoverHook>();
+            if (headerHook == null) headerHook = headerBtn.gameObject.AddComponent<HeaderHoverHook>();
+            headerHook.owner = this;
+            headerHook.sectionIndex = secIdx;
+
+            Transform containerTr = CreateItemsContainer(cat.categoryId);
+
+            SpawnedSection spawnedSec = new SpawnedSection
+            {
+                categoryData = cat,
+                headerButton = headerBtn,
+                itemsContainer = containerTr
+            };
+
+            List<GuideEntryData> entries = guideDatabase.GetEntries(cat.categoryId, mainGear, subGear);
             foreach (var entry in entries)
             {
-                Button newBtn = Instantiate(itemTemplateButton, sec.itemsContainer);
+                Button newBtn = Instantiate(itemTemplateButton, containerTr);
                 newBtn.gameObject.SetActive(true);
+                newBtn.navigation = new Navigation { mode = Navigation.Mode.None };
+
+                // 左端ピボットにすることで選択拡大時に左側の文字が見切れないようにする
+                RectTransform itemRt = newBtn.GetComponent<RectTransform>();
+                if (itemRt != null) itemRt.pivot = new Vector2(0f, 0.5f);
 
                 TextMeshProUGUI[] labels = newBtn.GetComponentsInChildren<TextMeshProUGUI>(true);
                 TextMeshProUGUI titleTmp = (labels.Length > 0) ? labels[0] : null;
@@ -243,84 +270,115 @@ public class GuidePanelUI : MonoBehaviour
 
                 if (titleTmp != null) titleTmp.text = entry.title;
 
-                SpawnedGuideItem spawned = new SpawnedGuideItem
+                SpawnedGuideItem spawnedItem = new SpawnedGuideItem
                 {
                     data = entry,
                     button = newBtn,
                     titleText = titleTmp,
                     badgeText = badgeTmp,
-                    sectionIndex = i
+                    defaultBadgeColor = (badgeTmp != null) ? badgeTmp.color : Color.black,
+                    sectionIndex = secIdx
                 };
 
-                if (newBtn.GetComponent<PauseMenuSelectableItem>() == null)
+                PauseMenuSelectableItem selectableItem = newBtn.GetComponent<PauseMenuSelectableItem>();
+                if (selectableItem == null)
                 {
-                    newBtn.gameObject.AddComponent<PauseMenuSelectableItem>();
+                    selectableItem = newBtn.gameObject.AddComponent<PauseMenuSelectableItem>();
                 }
+                selectableItem.SetExpandFromLeftPivot(true);
 
                 GuideItemHook hook = newBtn.GetComponent<GuideItemHook>();
                 if (hook == null) hook = newBtn.gameObject.AddComponent<GuideItemHook>();
                 hook.owner = this;
-                hook.item = spawned;
+                hook.item = spawnedItem;
 
-                itemsInSection.Add(spawned);
+                spawnedSec.items.Add(spawnedItem);
             }
 
-            SetupSectionInternalNavigation(itemsInSection);
+            spawnedSections.Add(spawnedSec);
         }
 
         RefreshAllBadgesAndSynergyHighlights(mainGear, subGear);
     }
 
-    // 既存の子項目ボタンを破棄
-    private void ClearSpawnedItems()
+    // 見出しに紐づく子項目コンテナを自動生成（左隙間ゼロ・右側拡大余白あり）
+    private Transform CreateItemsContainer(string categoryId)
     {
-        foreach (var list in sectionItems)
-        {
-            foreach (var item in list)
-            {
-                if (item != null && item.button != null)
-                {
-                    Destroy(item.button.gameObject);
-                }
-            }
-        }
-        sectionItems.Clear();
+        GameObject obj = new GameObject($"Items_{categoryId}", typeof(RectTransform));
+        obj.transform.SetParent(sectionsParent, false);
+
+        VerticalLayoutGroup vlg = obj.AddComponent<VerticalLayoutGroup>();
+        vlg.padding = new RectOffset(0, 48, 4, 4);
+        vlg.spacing = 4f;
+        vlg.childAlignment = TextAnchor.UpperLeft;
+        vlg.childControlWidth = true;
+        vlg.childControlHeight = false;
+        vlg.childForceExpandWidth = true;
+        vlg.childForceExpandHeight = false;
+
+        ContentSizeFitter fitter = obj.AddComponent<ContentSizeFitter>();
+        fitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+        fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+        return obj.transform;
     }
 
-    // 開いているセクション内のみの上下移動を設定（見出し跨ぎはUpdateでシームレス制御）
-    private void SetupSectionInternalNavigation(List<SpawnedGuideItem> items)
+    // テンプレート以外の既存静的見出し・コンテナが残っていれば非表示にする
+    private void CleanupUnmanagedChildren()
     {
-        for (int i = 0; i < items.Count; i++)
+        for (int i = sectionsParent.childCount - 1; i >= 0; i--)
         {
-            Navigation nav = new Navigation { mode = Navigation.Mode.Explicit };
-            nav.selectOnUp = (i > 0) ? items[i - 1].button : null;
-            nav.selectOnDown = (i < items.Count - 1) ? items[i + 1].button : null;
-            nav.selectOnLeft = null;
-            nav.selectOnRight = null;
-            items[i].button.navigation = nav;
+            Transform child = sectionsParent.GetChild(i);
+            if (headerTemplateButton != null && child == headerTemplateButton.transform) continue;
+            if (itemTemplateButton != null && child == itemTemplateButton.transform) continue;
+            child.gameObject.SetActive(false);
         }
+    }
+
+    // 動的生成した見出し・コンテナ・子項目をすべて破棄
+    private void ClearSpawnedSections()
+    {
+        foreach (var sec in spawnedSections)
+        {
+            if (sec == null) continue;
+            if (sec.headerButton != null) Destroy(sec.headerButton.gameObject);
+            if (sec.itemsContainer != null) Destroy(sec.itemsContainer.gameObject);
+        }
+        spawnedSections.Clear();
     }
 
     // 指定見出しのみ展開し、他見出しを閉じる
     private void OpenSection(int targetIndex, bool focusFirstItem, bool playSound, bool focusLastInstead = false)
     {
-        if (sections.Count == 0) return;
+        if (spawnedSections.Count == 0) return;
 
-        int clampedIdx = (targetIndex % sections.Count + sections.Count) % sections.Count;
+        int clampedIdx = (targetIndex % spawnedSections.Count + spawnedSections.Count) % spawnedSections.Count;
         openSectionIndex = clampedIdx;
         hoverOpenCooldown = 0.16f;
 
-        for (int i = 0; i < sections.Count; i++)
+        for (int i = 0; i < spawnedSections.Count; i++)
         {
             bool isOpen = (i == openSectionIndex);
-            if (sections[i].itemsContainer != null)
+            if (spawnedSections[i].itemsContainer != null)
             {
-                sections[i].itemsContainer.gameObject.SetActive(isOpen);
+                spawnedSections[i].itemsContainer.gameObject.SetActive(isOpen);
             }
-            if (sections[i].headerButton != null)
+            if (spawnedSections[i].headerButton != null)
             {
-                var headerLabel = sections[i].headerButton.GetComponentInChildren<TextMeshProUGUI>(true);
+                var headerLabel = spawnedSections[i].headerButton.GetComponentInChildren<TextMeshProUGUI>(true);
                 if (headerLabel != null) headerLabel.color = isOpen ? activeHeaderColor : inactiveHeaderColor;
+            }
+        }
+
+        ForceRebuildListLayout();
+
+        // 見出し切替直前に残っていたスクロール慣性と位置ズレをリセット
+        if (listScrollRect != null && listScrollRect.content != null)
+        {
+            listScrollRect.velocity = Vector2.zero;
+            if (!focusLastInstead)
+            {
+                listScrollRect.content.anchoredPosition = new Vector2(listScrollRect.content.anchoredPosition.x, 0f);
             }
         }
 
@@ -329,9 +387,9 @@ public class GuidePanelUI : MonoBehaviour
             SoundManager.Instance.PlaySE(SoundType.ButtonClick);
         }
 
-        if (openSectionIndex < sectionItems.Count && sectionItems[openSectionIndex].Count > 0)
+        if (openSectionIndex < spawnedSections.Count && spawnedSections[openSectionIndex].items.Count > 0)
         {
-            List<SpawnedGuideItem> activeList = sectionItems[openSectionIndex];
+            List<SpawnedGuideItem> activeList = spawnedSections[openSectionIndex].items;
             SpawnedGuideItem targetItem = focusLastInstead ? activeList[activeList.Count - 1] : activeList[0];
 
             if (focusFirstItem && targetItem.button != null)
@@ -339,8 +397,6 @@ public class GuidePanelUI : MonoBehaviour
                 SelectUIObject(targetItem.button.gameObject);
             }
         }
-
-        ForceRebuildListLayout();
     }
 
     // マウスが閉じた見出しに乗った時にその見出しを開く
@@ -350,7 +406,7 @@ public class GuidePanelUI : MonoBehaviour
         OpenSection(sectionIndex, focusFirstItem: true, playSound: true);
     }
 
-    // 毎フレームの上下シームレス見出し跨ぎ・左右切替・動画Cue同期監視
+    // 毎フレームの上下移動・見出し跨ぎ・左右切替・動画Cue同期監視
     void Update()
     {
         if (!PauseManager.IsPaused) return;
@@ -358,36 +414,74 @@ public class GuidePanelUI : MonoBehaviour
         if (hoverOpenCooldown > 0f) hoverOpenCooldown -= Time.unscaledDeltaTime;
         if (navCooldown > 0f) navCooldown -= Time.unscaledDeltaTime;
 
-        HandleSectionBoundaryNavigation();
+        HandleVerticalNavigation();
         HandleDisplayToggleInput();
         UpdateVideoCuePrompt();
     }
 
-    // 展開中見出しの先頭で↑・末尾で↓を押した時に自動で見出しを切り替える
-    private void HandleSectionBoundaryNavigation()
+    // 単押し1段移動・長押し連続移動・端での自動見出し跨ぎを一元制御
+    private void HandleVerticalNavigation()
     {
-        if (navCooldown > 0f || currentSelectedItem == null || openSectionIndex >= sectionItems.Count) return;
+        if (currentSelectedItem == null || openSectionIndex >= spawnedSections.Count) return;
 
-        List<SpawnedGuideItem> activeList = sectionItems[openSectionIndex];
+        List<SpawnedGuideItem> activeList = spawnedSections[openSectionIndex].items;
         if (activeList.Count == 0) return;
 
-        int vDir = ReadVerticalStep();
-        if (vDir == 0) return;
+        int vDir = ReadVerticalHeldDirection();
+        if (vDir == 0)
+        {
+            lastVerticalDir = 0;
+            verticalHoldTimer = 0f;
+            return;
+        }
+
+        bool shouldMove = false;
+        if (vDir != lastVerticalDir)
+        {
+            shouldMove = true;
+            lastVerticalDir = vDir;
+            verticalHoldTimer = 0.35f;
+        }
+        else
+        {
+            verticalHoldTimer -= Time.unscaledDeltaTime;
+            if (verticalHoldTimer <= 0f)
+            {
+                shouldMove = true;
+                verticalHoldTimer = 0.085f;
+            }
+        }
+
+        if (!shouldMove) return;
 
         int currentIdx = activeList.IndexOf(currentSelectedItem);
         if (currentIdx < 0) return;
 
-        if (vDir > 0 && currentIdx == 0)
+        if (vDir > 0)
         {
-            navCooldown = 0.16f;
-            int prevSec = FindNextNonEmptySection(openSectionIndex, -1);
-            OpenSection(prevSec, focusFirstItem: true, playSound: true, focusLastInstead: true);
+            if (currentIdx > 0)
+            {
+                if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.ButtonClick);
+                SelectUIObject(activeList[currentIdx - 1].button.gameObject);
+            }
+            else
+            {
+                int prevSec = FindNextNonEmptySection(openSectionIndex, -1);
+                OpenSection(prevSec, focusFirstItem: true, playSound: true, focusLastInstead: true);
+            }
         }
-        else if (vDir < 0 && currentIdx == activeList.Count - 1)
+        else
         {
-            navCooldown = 0.16f;
-            int nextSec = FindNextNonEmptySection(openSectionIndex, 1);
-            OpenSection(nextSec, focusFirstItem: true, playSound: true, focusLastInstead: false);
+            if (currentIdx < activeList.Count - 1)
+            {
+                if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.ButtonClick);
+                SelectUIObject(activeList[currentIdx + 1].button.gameObject);
+            }
+            else
+            {
+                int nextSec = FindNextNonEmptySection(openSectionIndex, 1);
+                OpenSection(nextSec, focusFirstItem: true, playSound: true, focusLastInstead: false);
+            }
         }
     }
 
@@ -478,6 +572,10 @@ public class GuidePanelUI : MonoBehaviour
         if (currentSelectedItem != null && currentSelectedItem.data != null)
         {
             RefreshDetailView(currentSelectedItem.data, restartVideo: false);
+            if (currentSelectedItem.button != null)
+            {
+                SelectUIObject(currentSelectedItem.button.gameObject);
+            }
         }
     }
 
@@ -493,13 +591,16 @@ public class GuidePanelUI : MonoBehaviour
     // 全子項目の右端バッジと現在シナジーのハイライトを更新
     private void RefreshAllBadgesAndSynergyHighlights(GearType mainGear, GearType subGear)
     {
-        foreach (var list in sectionItems)
+        foreach (var sec in spawnedSections)
         {
-            foreach (var item in list)
+            if (sec == null) continue;
+            bool isSynergySec = (sec.categoryData != null && sec.categoryData.highlightCurrentSynergy);
+
+            foreach (var item in sec.items)
             {
                 if (item == null || item.data == null) continue;
 
-                bool isCurrentSynergy = (item.data.category == GuideCategory.Synergy) &&
+                bool isCurrentSynergy = isSynergySec &&
                                         (item.data.targetMainGear == mainGear && item.data.targetSubGear == subGear);
 
                 if (item.badgeText != null)
@@ -512,14 +613,14 @@ public class GuidePanelUI : MonoBehaviour
                     else
                     {
                         item.badgeText.text = GuideDatabase.FormatCommandText(item.data.badgeTemplate, keyConfig, displayProfile);
-                        item.badgeText.color = Color.white;
+                        item.badgeText.color = item.defaultBadgeColor;
                     }
                 }
             }
         }
     }
 
-    // 右側詳細エリア（タイトル・コマンド・解説・実演動画）を更新
+    // 右側詳細エリア（タイトル・コマンド・実演動画）と下部説明帯の解説を更新
     private void RefreshDetailView(GuideEntryData data, bool restartVideo = true)
     {
         if (detailTitleText != null) detailTitleText.text = data.title;
@@ -527,10 +628,9 @@ public class GuidePanelUI : MonoBehaviour
         {
             detailCommandText.text = GuideDatabase.FormatCommandText(data.commandTemplate, keyConfig, displayProfile);
         }
-        if (detailDescriptionText != null)
-        {
-            detailDescriptionText.text = GuideDatabase.FormatCommandText(data.descriptionTemplate, keyConfig, displayProfile);
-        }
+
+        string formattedDesc = GuideDatabase.FormatCommandText(data.descriptionTemplate, keyConfig, displayProfile);
+        pauseMenuUI?.SetFooterDescriptionText(formattedDesc);
 
         if (restartVideo)
         {
@@ -568,11 +668,13 @@ public class GuidePanelUI : MonoBehaviour
     // 項目を保有している次または前のセクション番号を検索
     private int FindNextNonEmptySection(int fromIndex, int step)
     {
-        int count = sections.Count;
+        int count = spawnedSections.Count;
+        if (count == 0) return 0;
+
         for (int offset = 1; offset <= count; offset++)
         {
             int idx = (fromIndex + step * offset + count * 2) % count;
-            if (idx < sectionItems.Count && sectionItems[idx].Count > 0)
+            if (spawnedSections[idx].items.Count > 0)
             {
                 return idx;
             }
@@ -580,21 +682,34 @@ public class GuidePanelUI : MonoBehaviour
         return fromIndex;
     }
 
-    // アコーディオン開閉後にレイアウト再計算を実行
+    // 子コンテナから順にレイアウト再計算を行い、見出しとの重なりを防ぐ
     private void ForceRebuildListLayout()
     {
-        if (listScrollRect != null && listScrollRect.content != null)
+        for (int i = 0; i < spawnedSections.Count; i++)
         {
-            LayoutRebuilder.ForceRebuildLayoutImmediate(listScrollRect.content);
+            var sec = spawnedSections[i];
+            if (sec == null || sec.itemsContainer == null || !sec.itemsContainer.gameObject.activeSelf) continue;
+
+            RectTransform secRect = sec.itemsContainer as RectTransform;
+            if (secRect == null) continue;
+
+            LayoutRebuilder.ForceRebuildLayoutImmediate(secRect);
+            float preferredH = LayoutUtility.GetPreferredHeight(secRect);
+            secRect.SetSizeWithCurrentAnchors(RectTransform.Axis.Vertical, preferredH);
+
+            LayoutElement le = secRect.GetComponent<LayoutElement>();
+            if (le == null) le = secRect.gameObject.AddComponent<LayoutElement>();
+            le.minHeight = preferredH;
+            le.preferredHeight = preferredH;
         }
-        else if (sections.Count > 0 && sections[0].headerButton != null)
-        {
-            RectTransform parentRect = sections[0].headerButton.transform.parent as RectTransform;
-            if (parentRect != null) LayoutRebuilder.ForceRebuildLayoutImmediate(parentRect);
-        }
+
+        RectTransform contentRect = (listScrollRect != null && listScrollRect.content != null)
+            ? listScrollRect.content
+            : (sectionsParent as RectTransform);
+        if (contentRect != null) LayoutRebuilder.ForceRebuildLayoutImmediate(contentRect);
     }
 
-    // ScrollRectがある場合に選択項目が画面内に収まるよう自動スクロール
+    // ScrollRectがある場合にPivot非依存の計算で選択項目が枠内に収まるよう滑らかに補正
     private void ScrollToItem(RectTransform itemRect)
     {
         if (listScrollRect == null || listScrollRect.content == null || itemRect == null) return;
@@ -604,18 +719,32 @@ public class GuidePanelUI : MonoBehaviour
         RectTransform viewport = (listScrollRect.viewport != null) ? listScrollRect.viewport : (listScrollRect.transform as RectTransform);
         if (viewport == null) return;
 
-        Bounds itemBounds = RectTransformUtility.CalculateRelativeRectTransformBounds(viewport, itemRect);
-        float viewportHeight = viewport.rect.height;
-        float halfViewport = viewportHeight * 0.5f;
+        listScrollRect.velocity = Vector2.zero;
 
-        if (itemBounds.max.y > halfViewport)
+        float maxScrollY = Mathf.Max(0f, content.rect.height - viewport.rect.height);
+        if (maxScrollY <= 0.5f)
         {
-            content.anchoredPosition -= new Vector2(0f, itemBounds.max.y - halfViewport + 12f);
+            content.anchoredPosition = new Vector2(content.anchoredPosition.x, 0f);
+            return;
         }
-        else if (itemBounds.min.y < -halfViewport)
+
+        Bounds itemBounds = RectTransformUtility.CalculateRelativeRectTransformBounds(viewport, itemRect);
+        float viewTop = viewport.rect.yMax;
+        float viewBottom = viewport.rect.yMin;
+        float margin = 12f;
+
+        Vector2 pos = content.anchoredPosition;
+        if (itemBounds.max.y > viewTop - margin)
         {
-            content.anchoredPosition += new Vector2(0f, (-halfViewport - itemBounds.min.y) + 12f);
+            pos.y -= (itemBounds.max.y - (viewTop - margin));
         }
+        else if (itemBounds.min.y < viewBottom + margin)
+        {
+            pos.y += ((viewBottom + margin) - itemBounds.min.y);
+        }
+
+        pos.y = Mathf.Clamp(pos.y, 0f, maxScrollY);
+        content.anchoredPosition = pos;
     }
 
     // 指定UIオブジェクトへ確実にフォーカスを合わせる
@@ -632,18 +761,18 @@ public class GuidePanelUI : MonoBehaviour
         }
     }
 
-    // 上下単発入力を取得
-    private int ReadVerticalStep()
+    // 現在押し続けられている上下方向を取得
+    private int ReadVerticalHeldDirection()
     {
         if (Keyboard.current != null)
         {
-            if (Keyboard.current.wKey.wasPressedThisFrame || Keyboard.current.upArrowKey.wasPressedThisFrame) return 1;
-            if (Keyboard.current.sKey.wasPressedThisFrame || Keyboard.current.downArrowKey.wasPressedThisFrame) return -1;
+            if (Keyboard.current.wKey.isPressed || Keyboard.current.upArrowKey.isPressed) return 1;
+            if (Keyboard.current.sKey.isPressed || Keyboard.current.downArrowKey.isPressed) return -1;
         }
         if (Gamepad.current != null)
         {
-            if (Gamepad.current.dpad.up.wasPressedThisFrame) return 1;
-            if (Gamepad.current.dpad.down.wasPressedThisFrame) return -1;
+            if (Gamepad.current.dpad.up.isPressed) return 1;
+            if (Gamepad.current.dpad.down.isPressed) return -1;
             float stickY = Gamepad.current.leftStick.y.ReadValue();
             if (stickY > 0.65f) return 1;
             if (stickY < -0.65f) return -1;
