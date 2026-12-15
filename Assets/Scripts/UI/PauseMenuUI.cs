@@ -243,7 +243,7 @@ public class PauseMenuUI : MonoBehaviour
         return false;
     }
 
-    // ポーズを開いた瞬間の初期化（スロット収納・最新ステータス反映）
+    // ポーズを開いた瞬間の初期化（スロット収納・最新ステータス反映・背景演出再生）
     public void OnPauseOpened()
     {
         if (gearManager == null) gearManager = FindAnyObjectByType<GearManager>();
@@ -261,6 +261,8 @@ public class PauseMenuUI : MonoBehaviour
         SnapAllSlotsClosedImmediate();
         RefreshStatusAndGearView();
         RefreshOptionSliders();
+
+        if (gradientBackground != null) gradientBackground.PlayOpenTransition();
     }
 
     // ポーズ終了時のクリーンアップ
@@ -662,7 +664,7 @@ public class PauseMenuUI : MonoBehaviour
             else gearManager.SetSubGear((int)chosenGear);
         }
 
-        RefreshStatusAndGearView();
+        RefreshStatusAndGearView(playBackgroundWave: true, waveFromTopLeft: target == GearSlotTarget.Main);
         CloseGearSlotWithAnimation(target, chosenGear);
     }
 
@@ -754,6 +756,12 @@ public class PauseMenuUI : MonoBehaviour
     // ライフタンク・シナジー・背景グラデーションを最新状態へ更新
     public void RefreshStatusAndGearView()
     {
+        RefreshStatusAndGearView(playBackgroundWave: false, waveFromTopLeft: true);
+    }
+
+    // ライフタンク・シナジー・背景グラデーション更新（ギア変更時は方向付き波演出を実行）
+    private void RefreshStatusAndGearView(bool playBackgroundWave, bool waveFromTopLeft)
+    {
         RefreshLifeTankIcons();
 
         if (gearManager != null && gearManager.CurrentMainGear != null && gearManager.CurrentSubGear != null)
@@ -763,7 +771,17 @@ public class PauseMenuUI : MonoBehaviour
 
             if (gradientBackground != null)
             {
-                gradientBackground.UpdateColors(GetGearThemeColor(mainType), GetGearThemeColor(subType));
+                Color mainColor = GetGearThemeColor(mainType);
+                Color subColor = GetGearThemeColor(subType);
+
+                if (playBackgroundWave)
+                {
+                    gradientBackground.UpdateColorsWithWave(mainColor, subColor, waveFromTopLeft);
+                }
+                else
+                {
+                    gradientBackground.UpdateColors(mainColor, subColor);
+                }
             }
 
             if (descriptionTable != null)

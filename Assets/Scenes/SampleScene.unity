@@ -4175,9 +4175,14 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 5011b4fb68895524fb0b5d08514fa4a1, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::DiagonalGradientBackground
-  darkBaseColor: {r: 0.05, g: 0.07, b: 0.12, a: 1}
-  colorTintStrength: 0.42
-  backgroundAlpha: 0.88
+  pentagonShader: {fileID: 4800000, guid: 04ebb5ed096a7684890c7e729ae894e6, type: 3}
+  darkBaseColor: {r: 0.05, g: 0.07, b: 0.12, a: 0.99607843}
+  lineIntensity: 0.2
+  tileDensity: 9
+  hexRadius: 0.5
+  lineThickness: 0.024
+  openTransitionDuration: 0.32
+  gearSwapWaveDuration: 0.32
 --- !u!114 &333420433
 MonoBehaviour:
   m_ObjectHideFlags: 0
