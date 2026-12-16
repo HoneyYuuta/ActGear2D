@@ -23,12 +23,15 @@ public class UnityPlayerInput : MonoBehaviour, IPlayerInput
         keyConfig = KeyConfigManager.EnsureInstance();
     }
 
+    // ゲームプレイ入力をブロックすべき状態か判定
+    private bool IsGameplayInputBlocked => PauseManager.IsPaused || GearManager.IsQuickSwapOpen;
+
     // 水平方向入力（-1.0f ～ 1.0f、固定）
     public float MoveInput
     {
         get
         {
-            if (PauseManager.IsPaused) return 0f;
+            if (IsGameplayInputBlocked) return 0f;
 
             float move = 0f;
             var keyboard = Keyboard.current;
@@ -57,7 +60,7 @@ public class UnityPlayerInput : MonoBehaviour, IPlayerInput
     {
         get
         {
-            if (PauseManager.IsPaused) return 0f;
+            if (IsGameplayInputBlocked) return 0f;
 
             float v = 0f;
             var keyboard = Keyboard.current;
@@ -91,21 +94,25 @@ public class UnityPlayerInput : MonoBehaviour, IPlayerInput
         }
     }
 
-    public bool JumpPressed => !PauseManager.IsPaused && Config.WasActionPressed(GameAction.Jump);
-    public bool JumpHeld => !PauseManager.IsPaused && Config.IsActionHeld(GameAction.Jump);
+    public bool JumpPressed => !IsGameplayInputBlocked && Config.WasActionPressed(GameAction.Jump);
+    public bool JumpHeld => !IsGameplayInputBlocked && Config.IsActionHeld(GameAction.Jump);
 
-    public bool DashPressed => !PauseManager.IsPaused && Config.WasActionPressed(GameAction.Dash);
-    public bool DashHeld => !PauseManager.IsPaused && Config.IsActionHeld(GameAction.Dash);
+    public bool DashPressed => !IsGameplayInputBlocked && Config.WasActionPressed(GameAction.Dash);
+    public bool DashHeld => !IsGameplayInputBlocked && Config.IsActionHeld(GameAction.Dash);
 
-    public bool SwapGearPressed => !PauseManager.IsPaused && Config.WasActionPressed(GameAction.SwapMainNext);
-    public bool SwapMainPrevPressed => !PauseManager.IsPaused && Config.WasActionPressed(GameAction.SwapMainPrev);
+    public bool SwapGearPressed => !IsGameplayInputBlocked && Config.WasActionPressed(GameAction.SwapMainNext);
+    public bool SwapMainPrevPressed => !IsGameplayInputBlocked && Config.WasActionPressed(GameAction.SwapMainPrev);
+    public bool SwapMainNextHeld => !PauseManager.IsPaused && Config.IsActionHeld(GameAction.SwapMainNext);
+    public bool SwapMainPrevHeld => !PauseManager.IsPaused && Config.IsActionHeld(GameAction.SwapMainPrev);
 
-    public bool SwapSubGearPressed => !PauseManager.IsPaused && Config.WasActionPressed(GameAction.SwapSubNext);
-    public bool SwapSubPrevPressed => !PauseManager.IsPaused && Config.WasActionPressed(GameAction.SwapSubPrev);
+    public bool SwapSubGearPressed => !IsGameplayInputBlocked && Config.WasActionPressed(GameAction.SwapSubNext);
+    public bool SwapSubPrevPressed => !IsGameplayInputBlocked && Config.WasActionPressed(GameAction.SwapSubPrev);
+    public bool SwapSubNextHeld => !PauseManager.IsPaused && Config.IsActionHeld(GameAction.SwapSubNext);
+    public bool SwapSubPrevHeld => !PauseManager.IsPaused && Config.IsActionHeld(GameAction.SwapSubPrev);
 
-    public bool AttackPressed => !PauseManager.IsPaused && Config.WasActionPressed(GameAction.Attack);
-    public bool AttackHeld => !PauseManager.IsPaused && Config.IsActionHeld(GameAction.Attack);
+    public bool AttackPressed => !IsGameplayInputBlocked && Config.WasActionPressed(GameAction.Attack);
+    public bool AttackHeld => !IsGameplayInputBlocked && Config.IsActionHeld(GameAction.Attack);
 
-    public bool SubAttackPressed => !PauseManager.IsPaused && Config.WasActionPressed(GameAction.SubAttack);
-    public bool SubAttackHeld => !PauseManager.IsPaused && Config.IsActionHeld(GameAction.SubAttack);
+    public bool SubAttackPressed => !IsGameplayInputBlocked && Config.WasActionPressed(GameAction.SubAttack);
+    public bool SubAttackHeld => !IsGameplayInputBlocked && Config.IsActionHeld(GameAction.SubAttack);
 }

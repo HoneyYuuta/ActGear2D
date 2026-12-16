@@ -202,7 +202,7 @@ public class ArmorCombat : MonoBehaviour
     // 毎フレームの入力検知、ガトリング／ショットガン＆ビームソード分岐、エイム制御
     void Update()
     {
-        if (PauseManager.IsPaused) return;
+        if (PauseManager.IsPaused || GearManager.IsQuickSwapOpen) return;
         if (playerInput == null) return;
 
         // 被弾ノックバック中は足止め処理を行わず即中断

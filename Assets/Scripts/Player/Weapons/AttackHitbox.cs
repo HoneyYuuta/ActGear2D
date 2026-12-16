@@ -24,19 +24,23 @@ public class AttackHitbox : MonoBehaviour
     private Vector2 launchVelocityOnHit = Vector2.zero;
     private Collider2D col;
     private Transform playerRoot;
+    private float defaultHitStopDuration;
 
-    // コンポーネント初期化とプレイヤー本体座標の記憶
+    // コンポーネント初期化とプレイヤー本体座標・既定ヒットストップの記憶
     void Awake()
     {
         col = GetComponent<Collider2D>();
         col.isTrigger = true;
         col.enabled = false;
+        defaultHitStopDuration = hitStopDuration;
 
         var player = GetComponentInParent<PlayerController>();
         playerRoot = player != null ? player.transform : transform.root;
     }
 
+    public float DefaultHitStopDuration => defaultHitStopDuration;
     public void SetDamage(int newDamage) => damage = newDamage;
+    public void SetHitStopDuration(float duration) => hitStopDuration = Mathf.Max(0f, duration);
     public void SetCanCutBullets(bool enable) => canCutBullets = enable;
     public void SetIgnoreInvincible(bool enable) => ignoreInvincible = enable;
     public void SetCustomInvincibleTime(float duration) => customInvincibleTime = duration;

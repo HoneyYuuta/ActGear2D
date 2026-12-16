@@ -177,6 +177,7 @@ public class FighterSubWeapon : SubWeaponBase
         if (hitboxL != null)
         {
             hitboxL.SetDamage(palmDamage);
+            hitboxL.SetHitStopDuration(hitboxL.DefaultHitStopDuration);
             hitboxL.SetIgnoreInvincible(false);
             hitboxL.SetAttackProperty(AttackProperty.Normal);
         }

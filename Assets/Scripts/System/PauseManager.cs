@@ -75,6 +75,7 @@ public class PauseManager : MonoBehaviour
     // 固定キー（Esc / Start）によるポーズ開閉・戻る入力監視
     void Update()
     {
+        if (GearManager.IsQuickSwapOpen) return;
         if (isPauseLocked) return;
         if (playerHealth != null && playerHealth.CurrentHp <= 0) return;
 

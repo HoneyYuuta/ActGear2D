@@ -321,6 +321,7 @@ public class FighterCombat : MeleeCombatBase
         ApplyHitboxDamage(PunchHand.Right, dashAttackDamage);
         if (hitboxR != null)
         {
+            hitboxR.SetHitStopDuration(hitboxR.DefaultHitStopDuration);
             hitboxR.SetAttackProperty(AttackProperty.Normal);
             hitboxR.SetIgnoreInvincible(false);
             hitboxR.SetCustomInvincibleTime(-1f);
@@ -396,6 +397,7 @@ public class FighterCombat : MeleeCombatBase
         if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.FighterPunch);
 
         ApplyHitboxDamage(PunchHand.Right, airBlowDamage);
+        ApplyHitboxHitStop(PunchHand.Right, useHitStop: false);
         if (hitboxR != null) hitboxR.SetAttackProperty(AttackProperty.Normal);
 
         if (IsBuffActive)
@@ -442,6 +444,7 @@ public class FighterCombat : MeleeCombatBase
         }
 
         ApplyHitboxDamage(data.hand, data.damage);
+        ApplyHitboxHitStop(data.hand, useHitStop: comboStep == 5);
 
         if (hitboxL != null) hitboxL.SetIgnoreInvincible(comboStep == 5);
         if (hitboxR != null) hitboxR.SetIgnoreInvincible(comboStep == 5);
@@ -481,7 +484,7 @@ public class FighterCombat : MeleeCombatBase
         PlayGroundedStepPunch(1f, 0.08f);
     }
 
-    // サブファイター専用：ワンツー(2hit) ➔ ラッシュ(3hit) ➔ ミニ昇竜落下(2hit)
+    // サブファイター専用：ワンツー(2hit) → ラッシュ(3hit) → ミニ昇竜落下(2hit)
     private void ExecuteSubFighterComboStep()
     {
         if (comboStep == 3)
@@ -502,6 +505,7 @@ public class FighterCombat : MeleeCombatBase
         PlayAnimOrFallback(targetAnim, fallbackAnim);
         if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.FighterPunch);
         ApplyHitboxDamage(data.hand, data.damage);
+        ApplyHitboxHitStop(data.hand, useHitStop: false);
 
         if (hitboxL != null)
         {
@@ -549,6 +553,7 @@ public class FighterCombat : MeleeCombatBase
         PlayAnimOrFallback(fighterCombo3UpAnimName, "Fighter_Punch5");
         if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.FighterMiniShoryu);
         ApplyHitboxDamage(fighterCombo3.hand, fighterCombo3.damage);
+        ApplyHitboxHitStop(fighterCombo3.hand, useHitStop: true);
 
         Vector2 tossVel = new Vector2(miniTossForwardX, miniTossUpY);
         if (hitboxL != null)
@@ -690,6 +695,7 @@ public class FighterCombat : MeleeCombatBase
                 PlayAnimOrFallback(fullChargeAnimName, "Fighter_Punch5");
                 if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.FighterShoryu);
                 ApplyHitboxDamage(data.hand, data.damage);
+                ApplyHitboxHitStop(data.hand, useHitStop: true);
 
                 if (shoryuInvincibleDuration > 0f && playerHealth != null)
                 {
@@ -722,6 +728,7 @@ public class FighterCombat : MeleeCombatBase
                 PlayAnimOrFallback(strongChargeAnimName, "Fighter_Punch2");
                 if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.FighterMajinken);
                 ApplyHitboxDamage(data.hand, data.damage);
+                ApplyHitboxHitStop(data.hand, useHitStop: true);
 
                 majinkenExplosionTween?.Kill();
                 if (majinkenExplosionDelay <= 0f)
@@ -801,6 +808,7 @@ public class FighterCombat : MeleeCombatBase
         if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.FighterDiveHop);
 
         ApplyHitboxDamage(semiCharge.hand, finalDamage);
+        ApplyHitboxHitStop(semiCharge.hand, useHitStop: true);
         if (mover != null)
         {
             mover.BeginCustomPhysics(true, true, true, false, new Vector2(0f, semiHopForce));
@@ -942,6 +950,19 @@ public class FighterCombat : MeleeCombatBase
         }
     }
 
+    // ヒットボックスへのヒットストップ有無適用
+    private void ApplyHitboxHitStop(PunchHand hand, bool useHitStop)
+    {
+        if ((hand == PunchHand.Left || hand == PunchHand.Both) && hitboxL != null)
+        {
+            hitboxL.SetHitStopDuration(useHitStop ? hitboxL.DefaultHitStopDuration : 0f);
+        }
+        if ((hand == PunchHand.Right || hand == PunchHand.Both) && hitboxR != null)
+        {
+            hitboxR.SetHitStopDuration(useHitStop ? hitboxR.DefaultHitStopDuration : 0f);
+        }
+    }
+
     // 待機姿勢への復帰および固有状態のクリーンアップ
     protected override void OnReturnToIdle()
     {
@@ -975,6 +996,7 @@ public class FighterCombat : MeleeCombatBase
 
         if (hitboxL != null)
         {
+            hitboxL.SetHitStopDuration(hitboxL.DefaultHitStopDuration);
             hitboxL.SetIgnoreInvincible(false);
             hitboxL.SetCustomInvincibleTime(-1f);
             hitboxL.SetAttackProperty(AttackProperty.Normal);
@@ -983,6 +1005,7 @@ public class FighterCombat : MeleeCombatBase
         }
         if (hitboxR != null)
         {
+            hitboxR.SetHitStopDuration(hitboxR.DefaultHitStopDuration);
             hitboxR.SetIgnoreInvincible(false);
             hitboxR.SetCustomInvincibleTime(-1f);
             hitboxR.SetAttackProperty(AttackProperty.Normal);

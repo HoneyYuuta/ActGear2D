@@ -24,6 +24,8 @@ public abstract class MeleeCombatBase : MonoBehaviour
     [Header("共通演出・先行入力設定")]
     [SerializeField] protected float stepForwardForce = 0.15f;
     [SerializeField] protected float inputBufferWindow = 0.2f;
+    [Tooltip("攻撃モーション終了後、待機状態からでも次のコンボ段へ繋がる猶予時間（秒）")]
+    [SerializeField] protected float comboGraceWindow = 0.3f;
 
     protected Animator anim;
     protected IPlayerInput playerInput;
@@ -43,6 +45,8 @@ public abstract class MeleeCombatBase : MonoBehaviour
     protected bool isCharging = false;
     protected float pendingReleaseTimer = 0f;
     protected int pendingChargeLevel = 0;
+    protected int savedComboStep = 0;
+    protected float comboGraceTimer = 0f;
 
     public virtual bool IsAttacking => isAttacking;
     protected virtual int MaxComboStep => 3;
@@ -68,11 +72,12 @@ public abstract class MeleeCombatBase : MonoBehaviour
         }
     }
 
-    // オブジェクト無効化時にチャージと先行入力を安全リセット
+    // オブジェクト無効化時にチャージ・先行入力・コンボ猶予を安全リセット
     protected virtual void OnDisable()
     {
         OnCustomDisable();
         pendingReleaseTimer = 0f;
+        ResetComboGrace();
         ResetCharge();
     }
 
@@ -92,13 +97,26 @@ public abstract class MeleeCombatBase : MonoBehaviour
         CancelAttack(resetCharge: true);
     }
 
-    // 毎フレームのコンボ時間管理・チャージ計測・期限付き先行入力制御
+    // 毎フレームのコンボ時間管理・ディレイ猶予監視・チャージ計測・期限付き先行入力制御
     protected virtual void Update()
     {
-        if (PauseManager.IsPaused) return;
+
+        if (PauseManager.IsPaused || GearManager.IsQuickSwapOpen) return;
         OnPreUpdate();
 
         if (ShouldPauseCombatUpdate()) return;
+
+        // 待機中のコンボ猶予タイマー監視（ジャンプ・ダッシュ・被弾・サブ攻撃で即時リセット）
+        if (comboGraceTimer > 0f)
+        {
+            comboGraceTimer -= Time.deltaTime;
+            bool shouldReset = (mover != null && (!mover.IsGrounded || mover.IsDashing || mover.IsKnockedBack)) ||
+                               (playerController != null && playerController.IsSubAttacking);
+            if (comboGraceTimer <= 0f || shouldReset)
+            {
+                ResetComboGrace();
+            }
+        }
 
         if (OnUpdateActiveAttack()) return;
 
@@ -108,25 +126,32 @@ public abstract class MeleeCombatBase : MonoBehaviour
 
             bool isAirSpecial = mover != null && !mover.IsGrounded && IsSubBalance();
 
-            // コンボ途中段の先行入力派生
-            if (!isAirSpecial && actionTimer >= ComboChainDelay && hasBufferedNextAttack && comboStep >= 1 && comboStep < MaxComboStep)
-            {
-                hasBufferedNextAttack = false;
-                PerformNextComboStep();
-                return;
-            }
-
-            // 技の拘束時間終了
+            // 現在の技のActionDurationが終わってから、先行入力があれば次段へ、無ければ猶予を残して待機へ戻す
             if (actionTimer >= currentActionDuration)
             {
-                if (hasBufferedNextAttack && isAirSpecial)
+                if (hasBufferedNextAttack)
                 {
                     hasBufferedNextAttack = false;
-                    PerformAirSpecial();
-                    return;
+                    if (isAirSpecial)
+                    {
+                        PerformAirSpecial();
+                        return;
+                    }
+                    if (comboStep >= 1 && comboStep < MaxComboStep)
+                    {
+                        PerformNextComboStep();
+                        return;
+                    }
                 }
 
+                int finishedStep = comboStep;
                 ReturnToIdle();
+
+                if (!isAirSpecial && finishedStep >= 1 && finishedStep < MaxComboStep && mover != null && mover.IsGrounded)
+                {
+                    savedComboStep = finishedStep;
+                    comboGraceTimer = comboGraceWindow;
+                }
             }
         }
 
@@ -153,6 +178,7 @@ public abstract class MeleeCombatBase : MonoBehaviour
 
             if (levelToRun > 0)
             {
+                ResetComboGrace();
                 ReleaseChargeAttack(levelToRun);
             }
             else if (mover == null || !mover.IsDashing)
@@ -196,6 +222,7 @@ public abstract class MeleeCombatBase : MonoBehaviour
             {
                 if (currentChargeLevel > 0)
                 {
+                    ResetComboGrace();
                     ReleaseChargeAttack();
                 }
                 else if (mover == null || !mover.IsDashing)
@@ -207,11 +234,12 @@ public abstract class MeleeCombatBase : MonoBehaviour
         }
     }
 
-    // 通常攻撃入力の分岐（空中サブバランス専用技または通常コンボ繋ぎ）
+    // 通常攻撃入力の分岐（空中サブバランス専用技、または猶予時間を引き継いだコンボ発動）
     protected void HandleNormalAttackInput()
     {
         if (mover != null && !mover.IsGrounded && IsSubBalance())
         {
+            ResetComboGrace();
             if (!isAttacking)
             {
                 PerformAirSpecial();
@@ -225,18 +253,20 @@ public abstract class MeleeCombatBase : MonoBehaviour
 
         if (!isAttacking)
         {
-            comboStep = 0;
+            if (comboGraceTimer > 0f && savedComboStep >= 1 && savedComboStep < MaxComboStep)
+            {
+                comboStep = savedComboStep;
+            }
+            else
+            {
+                comboStep = 0;
+            }
+            ResetComboGrace();
             PerformNextComboStep();
         }
         else if (comboStep >= 1 && comboStep < MaxComboStep)
         {
             hasBufferedNextAttack = true;
-
-            if (actionTimer >= ComboChainDelay)
-            {
-                hasBufferedNextAttack = false;
-                PerformNextComboStep();
-            }
         }
     }
 
@@ -270,14 +300,22 @@ public abstract class MeleeCombatBase : MonoBehaviour
         OnResetChargeVisual();
     }
 
-    // 待機姿勢への復帰
+    // 待機姿勢への復帰とコンボ猶予のクリア
     protected void ReturnToIdle()
     {
         isAttacking = false;
         comboStep = 0;
         actionTimer = 0f;
         hasBufferedNextAttack = false;
+        ResetComboGrace();
         OnReturnToIdle();
+    }
+
+    // コンボ受付猶予状態をリセット
+    protected void ResetComboGrace()
+    {
+        savedComboStep = 0;
+        comboGraceTimer = 0f;
     }
 
     // 攻撃の中断（チャージ保持を選択可能）

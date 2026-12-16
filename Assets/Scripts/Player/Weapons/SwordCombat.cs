@@ -130,6 +130,7 @@ public class SwordCombat : MeleeCombatBase
         {
             hitbox.transform.localScale = originalHitboxScale * 1.3f;
             hitbox.SetDamage(mirageSlashDamage);
+            hitbox.SetHitStopDuration(hitbox.DefaultHitStopDuration);
             hitbox.SetCanCutBullets(true);
             hitbox.SetAttackProperty(AttackProperty.Normal);
             hitbox.SetHitEffect(EffectType.SwordSlash, 0f, 12f);
@@ -170,6 +171,7 @@ public class SwordCombat : MeleeCombatBase
         {
             float diagAngle = (mover != null && mover.FacingDirection < 0) ? 135f : 45f;
             hitbox.SetDamage(airSpinDamage);
+            hitbox.SetHitStopDuration(0f);
             hitbox.SetCanCutBullets(true);
             hitbox.SetAttackProperty(AttackProperty.Normal);
             hitbox.SetHitEffect(EffectType.SwordSlash, diagAngle, 12f);
@@ -214,6 +216,7 @@ public class SwordCombat : MeleeCombatBase
         {
             hitbox.SetCanCutBullets(false);
             hitbox.SetDamage(data.damage);
+            hitbox.SetHitStopDuration(comboStep == 3 ? hitbox.DefaultHitStopDuration : 0f);
             hitbox.SetIgnoreInvincible(comboStep == 3);
             hitbox.SetCustomInvincibleTime(comboStep == 3 ? -1f : 0.05f);
             hitbox.SetAttackProperty(comboStep == 3 ? AttackProperty.GuardBreak : AttackProperty.Normal);
@@ -229,7 +232,7 @@ public class SwordCombat : MeleeCombatBase
         PlayGroundedStepPunch(1f, 0.1f);
     }
 
-    // サブファイター専用：突き刺し引き抜き(2hit) ➔ V字斬り(2hit) ➔ 一閃斬り(1hit)
+    // サブファイター専用：突き刺し引き抜き(2hit) → V字斬り(2hit) → 一閃斬り(1hit)
     private void ExecuteSubFighterComboStep()
     {
         if (comboStep == 3)
@@ -253,6 +256,7 @@ public class SwordCombat : MeleeCombatBase
         {
             hitbox.SetCanCutBullets(false);
             hitbox.SetDamage(data.damage);
+            hitbox.SetHitStopDuration(0f);
             hitbox.SetIgnoreInvincible(false);
             hitbox.SetCustomInvincibleTime(0.05f);
             hitbox.SetAttackProperty(AttackProperty.Normal);
@@ -284,6 +288,7 @@ public class SwordCombat : MeleeCombatBase
         {
             hitbox.SetCanCutBullets(true);
             hitbox.SetDamage(fighterSlash3.damage);
+            hitbox.SetHitStopDuration(hitbox.DefaultHitStopDuration);
             hitbox.SetIgnoreInvincible(true);
             hitbox.SetCustomInvincibleTime(-1f);
             hitbox.SetAttackProperty(AttackProperty.GuardBreak);
@@ -402,6 +407,7 @@ public class SwordCombat : MeleeCombatBase
         {
             hitbox.transform.localScale = scale;
             hitbox.SetDamage(data.damage);
+            hitbox.SetHitStopDuration(hitbox.DefaultHitStopDuration);
             hitbox.SetCanCutBullets(true);
             hitbox.SetIgnoreInvincible(true);
             hitbox.SetCustomInvincibleTime(-1f);
@@ -426,6 +432,7 @@ public class SwordCombat : MeleeCombatBase
         {
             hitbox.transform.localPosition = originalHitboxPos;
             hitbox.transform.localScale = originalHitboxScale;
+            hitbox.SetHitStopDuration(hitbox.DefaultHitStopDuration);
             hitbox.SetCanCutBullets(false);
             hitbox.SetIgnoreInvincible(false);
             hitbox.SetCustomInvincibleTime(-1f);

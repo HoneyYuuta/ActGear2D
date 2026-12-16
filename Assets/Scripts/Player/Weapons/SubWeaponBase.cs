@@ -61,7 +61,7 @@ public abstract class SubWeaponBase : MonoBehaviour
     // 毎フレームの入力監視と期限付き先行入力・チャージ計測ループ
     protected virtual void Update()
     {
-        if (PauseManager.IsPaused) return;
+        if (PauseManager.IsPaused || GearManager.IsQuickSwapOpen) return;
         PreUpdate();
 
         if (playerInput == null) return;
