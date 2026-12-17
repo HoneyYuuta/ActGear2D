@@ -1,10 +1,11 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
 /// =========================================================================================
 /// 【クラスの役割・担当】
 /// ファイターギアのサブ攻撃「気功弾」クラス。
-/// セミ（高速・小・長射程）とフル（低速・大・短射程）の性能切り替え、
+/// セミ（高速・小・単発ヒット）とフル（低速・大・敵貫通多段ヒット＋敵弾消去）、
 /// および二重発光の波動エネルギー球＋揺らめく気オーラ（ParticleSystem）による波動拳演出を担当。
 /// =========================================================================================
 /// </summary>
@@ -21,6 +22,7 @@ public class KiBullet : ProjectileBase
     [SerializeField] private float fullSpeed = 9f;
     [SerializeField] private int fullDamage = 4;
     [SerializeField] private float fullLifeTime = 0.6f;
+    [SerializeField] private float fullMultiHitInterval = 0.12f;
     [SerializeField] private Vector2 fullVisualScale = new Vector2(0.90f, 0.76f);
     [SerializeField] private Color fullOuterColor = new Color(0.15f, 0.55f, 1f);
 
@@ -30,6 +32,9 @@ public class KiBullet : ProjectileBase
 
     private Material defaultParticleMat;
     private bool isFullChargeBullet = false;
+    private readonly Dictionary<EnemyBase, float> enemyHitCooldowns = new Dictionary<EnemyBase, float>();
+
+    protected override bool CanPierceEnemy => isFullChargeBullet;
     protected override AttackProperty BulletAttackProperty => isFullChargeBullet ? AttackProperty.GuardBreak : AttackProperty.Normal;
     protected override EffectType HitEffectType => EffectType.KiExplosion;
 
@@ -44,6 +49,7 @@ public class KiBullet : ProjectileBase
     public void Launch(Vector2 direction, bool isFullCharge)
     {
         isFullChargeBullet = isFullCharge;
+        enemyHitCooldowns.Clear();
 
         Vector2 targetScale;
         Color outerColor;
@@ -78,6 +84,77 @@ public class KiBullet : ProjectileBase
         SetupAndPlayAuraParticles(outerColor, isFullCharge);
     }
 
+    // フルチャ気功弾のみ毎フレーム範囲内の敵への多段ヒット・敵弾消去を実行
+    protected override void OnUpdate()
+    {
+        if (isFullChargeBullet && !IsDeflected)
+        {
+            ProcessFullChargeAreaHits();
+        }
+    }
+
+    // フルチャ気功弾の範囲走査による多段ヒットと敵弾消滅
+    private void ProcessFullChargeAreaHits()
+    {
+        Collider2D[] hits = Physics2D.OverlapCircleAll(transform.position, bulletRadius);
+        float now = Time.time;
+        Vector2 hitSource = (Vector2)transform.position - moveDirection * 0.5f;
+        float bulletAngle = Mathf.Atan2(moveDirection.y, moveDirection.x) * Mathf.Rad2Deg;
+        Color? effectColor = (sr != null) ? sr.color : (Color?)null;
+
+        foreach (var hitCol in hits)
+        {
+            var enemyBullet = hitCol.GetComponent<EnemyBullet>();
+            if (enemyBullet != null)
+            {
+                if (EffectManager.Instance != null)
+                {
+                    EffectManager.Instance.Play(EffectType.WallHit, enemyBullet.transform.position, 0.8f);
+                }
+                Destroy(enemyBullet.gameObject);
+                continue;
+            }
+
+            var enemy = hitCol.GetComponent<EnemyBase>();
+            if (enemy != null && enemy.CurrentHp > 0)
+            {
+                if (!enemyHitCooldowns.TryGetValue(enemy, out float nextTime) || now >= nextTime)
+                {
+                    enemyHitCooldowns[enemy] = now + Mathf.Max(0.03f, fullMultiHitInterval);
+                    Vector2 effectPos = hitCol.ClosestPoint(transform.position);
+                    enemy.TakeDamage(
+                        damage,
+                        HitStopDuration,
+                        ignoreInvincible: true,
+                        customInvincibleTime: 0f,
+                        hitSourcePos: hitSource,
+                        attackProperty: BulletAttackProperty,
+                        hitEffectPos: effectPos,
+                        overrideEffectType: HitEffectType,
+                        effectAngle: bulletAngle,
+                        effectColor: effectColor
+                    );
+                }
+            }
+        }
+    }
+
+    // フルチャ時はProcessFullChargeAreaHits側へ多段・敵弾処理を一本化
+    protected override void OnTriggerEnter2D(Collider2D other)
+    {
+        if (IsDeflected) return;
+
+        if (isFullChargeBullet)
+        {
+            if (other.GetComponent<EnemyBullet>() != null || other.GetComponent<EnemyBase>() != null)
+            {
+                return;
+            }
+        }
+
+        base.OnTriggerEnter2D(other);
+    }
+
     // 周囲で揺らめき後ろへ気の粒が散る波動オーラパーティクルを構築・再生
     private void SetupAndPlayAuraParticles(Color auraColor, bool isFullCharge)
     {
@@ -102,7 +179,6 @@ public class KiBullet : ProjectileBase
         auraParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
 
         var main = auraParticles.main;
-        auraParticles.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         main.duration = 1f;
         main.loop = true;
         main.playOnAwake = false;

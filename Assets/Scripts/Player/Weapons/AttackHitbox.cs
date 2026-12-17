@@ -25,6 +25,7 @@ public class AttackHitbox : MonoBehaviour
     private Collider2D col;
     private Transform playerRoot;
     private float defaultHitStopDuration;
+    private System.Action<EnemyBase, DamageResult> onHitCallback;
 
     // コンポーネント初期化とプレイヤー本体座標・既定ヒットストップの記憶
     void Awake()
@@ -45,6 +46,7 @@ public class AttackHitbox : MonoBehaviour
     public void SetIgnoreInvincible(bool enable) => ignoreInvincible = enable;
     public void SetCustomInvincibleTime(float duration) => customInvincibleTime = duration;
     public void SetAttackProperty(AttackProperty prop) => attackProperty = prop;
+    public void SetOnHitCallback(System.Action<EnemyBase, DamageResult> callback) => onHitCallback = callback;
 
     // ヒット時（ダメージ成立時）に敵へ打ち上げ・叩きつけ速度を与える設定
     public void SetLaunchOnHit(bool enable, Vector2 velocity)
@@ -72,6 +74,7 @@ public class AttackHitbox : MonoBehaviour
     public void Deactivate()
     {
         if (col != null) col.enabled = false;
+        onHitCallback = null;
     }
 
     // 敵および敵弾との接触判定
@@ -84,6 +87,11 @@ public class AttackHitbox : MonoBehaviour
             Vector2 effectPos = other.ClosestPoint(transform.position);
             float finalAngle = baseEffectAngle + Random.Range(-randomAngleRange, randomAngleRange);
             DamageResult result = enemy.TakeDamage(damage, hitStopDuration, ignoreInvincible, customInvincibleTime, sourcePos, attackProperty, effectPos, customEffectType, finalAngle);
+
+            if (result == DamageResult.Hit || result == DamageResult.GuardBroken)
+            {
+                onHitCallback?.Invoke(enemy, result);
+            }
 
             if (result == DamageResult.Hit && applyLaunchOnHit && enemy.CanBeLaunched)
             {

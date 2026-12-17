@@ -7,41 +7,43 @@ using DG.Tweening;
 /// <summary>
 /// =========================================================================================
 /// 【クラスの役割・担当】
-/// ゲーム中のギア切替ボタン長押し時に左上PlayerHUD付近へ展開する
-/// 「リアルタイム・クイックギアスロットUI」を制御するクラス。
+/// ゲーム中のギア切替ボタン長押し時に左上PlayerHUDのギア表示位置から
+/// 上から「BALANCE / FIGHTER / ARMOR」固定並びで展開・収納するクイック選択UIクラス。
 /// 
 /// 主な担当機能：
-/// 1. 左右2列（MAIN / SUB）それぞれに3ギア（上・中・下）をスロット配置
-/// 2. 上下入力でリールのようにガシャンと回転するDOTween演出（単押し・長押しリピート対応）
-/// 3. 左右入力で操作中の列（MAIN ⇔ SUB）の切り替えと選択列の強調表示
+/// 1. 元のギア文字位置を始点に、下方向へ3ギアをメニュー画面と同じ要領で展開・収納
+/// 2. 上下入力で選択カーソルをループ移動、左右入力で操作列（MAIN ⇔ SUB）を切り替え
+/// 3. 操作中の列・カーソル選択中ギアを文字の大きさと明滅のみで強調（背景枠なし）
 /// =========================================================================================
 /// </summary>
 public class QuickGearSwapUI : MonoBehaviour
 {
-    [Header("全体アニメーション設定")]
+    [Header("展開・収納アニメーション設定")]
     [SerializeField] private CanvasGroup panelCanvasGroup;
-    [SerializeField] private float openCloseDuration = 0.12f;
-    [SerializeField] private float reelStepDistance = 42f;
-    [SerializeField] private float reelStepDuration = 0.09f;
+    [SerializeField] private float expandStepY = 38f;
+    [SerializeField] private float expandDuration = 0.16f;
+    [SerializeField] private float collapseDuration = 0.12f;
 
-    [Header("MAIN列パーツ（上から 0:上 / 1:中央選択中 / 2:下）")]
+    [Header("MAIN列パーツ（上から 0:BALANCE / 1:FIGHTER / 2:ARMOR）")]
     [SerializeField] private RectTransform mainColumnRoot;
-    [SerializeField] private RectTransform mainReelContainer;
     [SerializeField] private TextMeshProUGUI[] mainSlotTexts = new TextMeshProUGUI[3];
     [SerializeField] private GameObject mainActiveFrame;
 
-    [Header("SUB列パーツ（上から 0:上 / 1:中央選択中 / 2:下）")]
+    [Header("SUB列パーツ（上から 0:BALANCE / 1:FIGHTER / 2:ARMOR）")]
     [SerializeField] private RectTransform subColumnRoot;
-    [SerializeField] private RectTransform subReelContainer;
     [SerializeField] private TextMeshProUGUI[] subSlotTexts = new TextMeshProUGUI[3];
     [SerializeField] private GameObject subActiveFrame;
 
-    [Header("見た目・強調設定")]
-    [SerializeField] private float activeColumnScale = 1.08f;
-    [SerializeField] private float inactiveColumnScale = 0.92f;
-    [SerializeField] private float inactiveColumnAlpha = 0.55f;
+    [Header("選択ハイライト設定")]
+    [SerializeField] private float selectedScale = 1.15f;
+    [SerializeField] private float normalScale = 0.92f;
+    [SerializeField] private float inactiveColumnScale = 0.90f;
+    [SerializeField] private float pulseSpeed = 6f;
 
     private GearManager gearManager;
+    private PlayerHUD playerHUD;
+    private Sequence animSequence;
+
     private bool isOpen = false;
     private bool isSelectingMain = true;
     private int selectedMainIndex = 0;
@@ -51,67 +53,142 @@ public class QuickGearSwapUI : MonoBehaviour
     private int lastVerticalDir = 0;
     private float horizontalCooldown = 0f;
 
-    // 初期非表示化
+    // 初期非表示化・文字のみ設定・不要な背景枠の自動無効化
     void Awake()
     {
         if (panelCanvasGroup == null) panelCanvasGroup = GetComponent<CanvasGroup>();
+        if (playerHUD == null) playerHUD = GetComponentInParent<PlayerHUD>();
+        if (playerHUD == null) playerHUD = FindAnyObjectByType<PlayerHUD>();
+
+        // 文字だけのすっきりした展開にするため、パネルの背景Imageやマスク・枠を無効化
+        Image bgImg = GetComponent<Image>();
+        if (bgImg != null) bgImg.enabled = false;
+        RectMask2D mask = GetComponent<RectMask2D>();
+        if (mask != null) mask.enabled = false;
+        if (mainActiveFrame != null) mainActiveFrame.SetActive(false);
+        if (subActiveFrame != null) subActiveFrame.SetActive(false);
+
+        InitializeStaticGearLabels(mainSlotTexts);
+        InitializeStaticGearLabels(subSlotTexts);
+
         if (panelCanvasGroup != null) panelCanvasGroup.alpha = 0f;
         gameObject.SetActive(false);
     }
 
-    // クイックスロット展開開始
+    // 上から BALANCE / FIGHTER / ARMOR の固定ラベルをセット
+    private void InitializeStaticGearLabels(TextMeshProUGUI[] texts)
+    {
+        if (texts == null) return;
+        for (int i = 0; i < texts.Length && i < 3; i++)
+        {
+            if (texts[i] == null) continue;
+            GearType gear = (GearType)i;
+            texts[i].text = GetGearLabel(gear);
+            texts[i].color = GetGearThemeColor(gear);
+            texts[i].textWrappingMode = TextWrappingModes.NoWrap;
+            texts[i].overflowMode = TextOverflowModes.Overflow;
+        }
+    }
+
+    // 元のギア文字位置（Y=0）を始点に、メニュー画面と同じ要領で下方向へ3ギアを展開
     public void Open(GearManager manager, bool startOnMain, int initialMainIdx, int initialSubIdx)
     {
         gearManager = manager;
+        if (playerHUD == null) playerHUD = FindAnyObjectByType<PlayerHUD>();
+
         isSelectingMain = startOnMain;
-        selectedMainIndex = initialMainIdx;
-        selectedSubIndex = initialSubIdx;
+        selectedMainIndex = Mathf.Clamp(initialMainIdx, 0, 2);
+        selectedSubIndex = Mathf.Clamp(initialSubIdx, 0, 2);
         isOpen = true;
         lastVerticalDir = 0;
         verticalHoldTimer = 0f;
         horizontalCooldown = 0f;
 
-        gameObject.SetActive(true);
-        RefreshReelTexts(mainSlotTexts, selectedMainIndex);
-        RefreshReelTexts(subSlotTexts, selectedSubIndex);
-        UpdateColumnFocusVisuals();
+        if (playerHUD != null) playerHUD.SetQuickSwapPrefixOnly(true);
 
+        gameObject.SetActive(true);
         if (panelCanvasGroup != null)
         {
             panelCanvasGroup.DOKill();
-            panelCanvasGroup.alpha = 0f;
-            panelCanvasGroup.DOFade(1f, openCloseDuration).SetUpdate(true);
+            panelCanvasGroup.alpha = 1f;
         }
 
-        transform.DOKill();
-        transform.localScale = new Vector3(1f, 0.4f, 1f);
-        transform.DOScaleY(1f, openCloseDuration).SetEase(Ease.OutBack).SetUpdate(true);
+        animSequence?.Kill();
+        animSequence = DOTween.Sequence().SetUpdate(true);
+
+        PrepareColumnExpandAnimation(mainSlotTexts, selectedMainIndex);
+        PrepareColumnExpandAnimation(subSlotTexts, selectedSubIndex);
+        UpdateVisualsImmediate();
 
         if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.ButtonClick);
     }
 
-    // クイックスロット収納
+    // 1列分の3ギアを始点(Y=0)に重ねて装備ギアを最前面にし、下方向へ展開アニメを登録
+    private void PrepareColumnExpandAnimation(TextMeshProUGUI[] texts, int equippedIdx)
+    {
+        if (texts == null || texts.Length < 3) return;
+
+        for (int i = 0; i < 3; i++)
+        {
+            if (texts[i] == null) continue;
+            RectTransform rt = texts[i].GetComponent<RectTransform>();
+            rt.DOKill();
+            rt.anchoredPosition = new Vector2(rt.anchoredPosition.x, 0f);
+            texts[i].gameObject.SetActive(true);
+        }
+
+        if (texts[equippedIdx] != null)
+        {
+            texts[equippedIdx].transform.SetAsLastSibling();
+        }
+
+        for (int i = 0; i < 3; i++)
+        {
+            if (texts[i] == null) continue;
+            RectTransform rt = texts[i].GetComponent<RectTransform>();
+            float targetY = -expandStepY * i;
+            animSequence.Join(rt.DOAnchorPosY(targetY, expandDuration).SetEase(Ease.OutBack));
+        }
+    }
+
+    // 確定したギアを最前面にして元の位置(Y=0)へ収納し、完了後にHUDを通常表示へ戻す
     public void Close()
     {
         isOpen = false;
-        transform.DOKill();
+        animSequence?.Kill();
+        animSequence = DOTween.Sequence().SetUpdate(true);
 
-        if (panelCanvasGroup != null)
+        PrepareColumnCollapseAnimation(mainSlotTexts, selectedMainIndex);
+        PrepareColumnCollapseAnimation(subSlotTexts, selectedSubIndex);
+
+        animSequence.OnComplete(() =>
         {
-            panelCanvasGroup.DOKill();
-            panelCanvasGroup.DOFade(0f, openCloseDuration * 0.8f).SetUpdate(true);
-        }
-
-        transform.DOScaleY(0.2f, openCloseDuration * 0.8f)
-            .SetEase(Ease.InQuad)
-            .SetUpdate(true)
-            .OnComplete(() =>
-            {
-                if (!isOpen) gameObject.SetActive(false);
-            });
+            if (isOpen) return;
+            if (playerHUD != null) playerHUD.SetQuickSwapPrefixOnly(false);
+            gameObject.SetActive(false);
+        });
     }
 
-    // 毎フレームの上下リール回転入力・左右列移動入力を処理
+    // 1列分の選択ギアを最前面に保ったままY=0へ重ねて収納
+    private void PrepareColumnCollapseAnimation(TextMeshProUGUI[] texts, int chosenIdx)
+    {
+        if (texts == null || texts.Length < 3) return;
+
+        if (texts[chosenIdx] != null)
+        {
+            texts[chosenIdx].transform.SetAsLastSibling();
+        }
+
+        for (int i = 0; i < 3; i++)
+        {
+            if (texts[i] == null) continue;
+            RectTransform rt = texts[i].GetComponent<RectTransform>();
+            rt.DOKill();
+            animSequence.Join(rt.DOAnchorPosY(0f, collapseDuration).SetEase(Ease.InQuad));
+        }
+    }
+
+    // 毎フレームの上下選択移動・左右列移動・選択中ギアの白明滅更新
     void Update()
     {
         if (!isOpen) return;
@@ -119,7 +196,8 @@ public class QuickGearSwapUI : MonoBehaviour
         if (horizontalCooldown > 0f) horizontalCooldown -= Time.unscaledDeltaTime;
 
         HandleHorizontalColumnSwitch();
-        HandleVerticalReelInput();
+        HandleVerticalSelectionInput();
+        UpdateSelectionPulse();
     }
 
     // 左右入力でMAIN列とSUB列を切り替え
@@ -132,13 +210,13 @@ public class QuickGearSwapUI : MonoBehaviour
 
         horizontalCooldown = 0.16f;
         isSelectingMain = !isSelectingMain;
-        UpdateColumnFocusVisuals();
+        UpdateVisualsImmediate();
 
         if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.ButtonClick);
     }
 
-    // 上下入力で選択中列のリールをガシャンと回転させる
-    private void HandleVerticalReelInput()
+    // 上下入力でBALANCE / FIGHTER / ARMORの選択カーソルをループ移動
+    private void HandleVerticalSelectionInput()
     {
         int vDir = ReadVerticalHeldDirection();
         if (vDir == 0)
@@ -167,89 +245,85 @@ public class QuickGearSwapUI : MonoBehaviour
 
         if (!shouldStep) return;
 
-        // 上キー(vDir > 0)なら上のギア(-1)へ、下キー(vDir < 0)なら下のギア(+1)へ回す
-        int indexDelta = (vDir > 0) ? -1 : 1;
+        int delta = (vDir > 0) ? -1 : 1;
 
         if (isSelectingMain)
         {
-            selectedMainIndex = (selectedMainIndex + indexDelta + 3) % 3;
-            RefreshReelTexts(mainSlotTexts, selectedMainIndex);
-            PlayReelSnapAnimation(mainReelContainer, mainSlotTexts[1], vDir);
+            selectedMainIndex = (selectedMainIndex + delta + 3) % 3;
+            PopSelectedText(mainSlotTexts[selectedMainIndex]);
         }
         else
         {
-            selectedSubIndex = (selectedSubIndex + indexDelta + 3) % 3;
-            RefreshReelTexts(subSlotTexts, selectedSubIndex);
-            PlayReelSnapAnimation(subReelContainer, subSlotTexts[1], vDir);
+            selectedSubIndex = (selectedSubIndex + delta + 3) % 3;
+            PopSelectedText(subSlotTexts[selectedSubIndex]);
         }
 
+        UpdateVisualsImmediate();
         gearManager?.UpdateQuickSwapSelection(selectedMainIndex, selectedSubIndex);
         if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.ButtonClick);
     }
 
-    // リール回転の「ガシャン！」スライド＆ポップアニメーションを再生
-    private void PlayReelSnapAnimation(RectTransform reelContainer, TextMeshProUGUI centerText, int vDir)
+    // 選択移動時に文字を軽く弾ませる
+    private void PopSelectedText(TextMeshProUGUI target)
     {
-        if (reelContainer != null)
-        {
-            reelContainer.DOKill();
-            float startOffsetY = (vDir > 0) ? reelStepDistance : -reelStepDistance;
-            reelContainer.anchoredPosition = new Vector2(reelContainer.anchoredPosition.x, startOffsetY);
-            reelContainer.DOAnchorPosY(0f, reelStepDuration).SetEase(Ease.OutBack).SetUpdate(true);
-        }
-
-        if (centerText != null)
-        {
-            centerText.transform.DOKill(complete: true);
-            centerText.transform.DOPunchScale(Vector3.one * 0.18f, reelStepDuration, vibrato: 1).SetUpdate(true);
-        }
+        if (target == null) return;
+        target.transform.DOKill(complete: true);
+        target.transform.DOPunchScale(Vector3.one * 0.16f, 0.1f, vibrato: 1).SetUpdate(true);
     }
 
-    // 上・中・下3段の文字と色を現在の中心インデックス基準で更新
-    private void RefreshReelTexts(TextMeshProUGUI[] texts, int centerIdx)
+    // 列スケールと各ギアの非選択・選択サイズおよび基本色を反映
+    private void UpdateVisualsImmediate()
     {
-        if (texts == null || texts.Length < 3) return;
+        ApplyColumnScale(mainColumnRoot, isSelectingMain);
+        ApplyColumnScale(subColumnRoot, !isSelectingMain);
 
-        int[] order = new int[]
-        {
-            (centerIdx + 2) % 3,
-            centerIdx,
-            (centerIdx + 1) % 3
-        };
+        ApplyGearRowStyles(mainSlotTexts, selectedMainIndex, isSelectingMain);
+        ApplyGearRowStyles(subSlotTexts, selectedSubIndex, !isSelectingMain);
+    }
 
-        for (int i = 0; i < 3; i++)
+    // 列全体の強調スケールを更新
+    private void ApplyColumnScale(RectTransform root, bool isActiveColumn)
+    {
+        if (root == null) return;
+        root.DOKill();
+        float target = isActiveColumn ? 1f : inactiveColumnScale;
+        root.DOScale(Vector3.one * target, 0.08f).SetEase(Ease.OutQuad).SetUpdate(true);
+    }
+
+    // 列内の3ギアに選択・非選択のサイズと透明度を反映
+    private void ApplyGearRowStyles(TextMeshProUGUI[] texts, int selectedIdx, bool isActiveColumn)
+    {
+        if (texts == null) return;
+
+        for (int i = 0; i < texts.Length && i < 3; i++)
         {
             if (texts[i] == null) continue;
-            GearType gear = (GearType)order[i];
-            bool isCenter = (i == 1);
+            bool isSelected = (i == selectedIdx);
+            Color baseCol = GetGearThemeColor((GearType)i);
 
-            texts[i].text = GetGearLabel(gear);
-            Color baseCol = GetGearThemeColor(gear);
-            texts[i].color = isCenter ? baseCol : new Color(baseCol.r, baseCol.g, baseCol.b, 0.45f);
-            texts[i].transform.localScale = isCenter ? (Vector3.one * 1.15f) : (Vector3.one * 0.85f);
+            if (isActiveColumn)
+            {
+                texts[i].transform.localScale = Vector3.one * (isSelected ? selectedScale : normalScale);
+                texts[i].color = isSelected ? baseCol : new Color(baseCol.r, baseCol.g, baseCol.b, 0.55f);
+            }
+            else
+            {
+                texts[i].transform.localScale = Vector3.one * (isSelected ? 1.0f : 0.82f);
+                texts[i].color = isSelected ? new Color(baseCol.r, baseCol.g, baseCol.b, 0.82f) : new Color(baseCol.r, baseCol.g, baseCol.b, 0.30f);
+            }
         }
     }
 
-    // 操作中の列（MAIN / SUB）の強調・非強調を更新
-    private void UpdateColumnFocusVisuals()
+    // 操作中列の現在選択中ギア文字を元のギア色⇔白でゆるやかに明滅させる
+    private void UpdateSelectionPulse()
     {
-        ApplySingleColumnVisual(mainColumnRoot, mainActiveFrame, isSelectingMain);
-        ApplySingleColumnVisual(subColumnRoot, subActiveFrame, !isSelectingMain);
-    }
+        TextMeshProUGUI[] activeTexts = isSelectingMain ? mainSlotTexts : subSlotTexts;
+        int idx = isSelectingMain ? selectedMainIndex : selectedSubIndex;
+        if (activeTexts == null || idx < 0 || idx >= activeTexts.Length || activeTexts[idx] == null) return;
 
-    // 1列分のスケールと枠ハイライトを適用
-    private void ApplySingleColumnVisual(RectTransform root, GameObject activeFrame, bool isActive)
-    {
-        if (activeFrame != null) activeFrame.SetActive(isActive);
-        if (root == null) return;
-
-        root.DOKill();
-        float targetScale = isActive ? activeColumnScale : inactiveColumnScale;
-        root.DOScale(Vector3.one * targetScale, 0.08f).SetEase(Ease.OutQuad).SetUpdate(true);
-
-        CanvasGroup cg = root.GetComponent<CanvasGroup>();
-        if (cg == null) cg = root.gameObject.AddComponent<CanvasGroup>();
-        cg.alpha = isActive ? 1f : inactiveColumnAlpha;
+        Color baseCol = GetGearThemeColor((GearType)idx);
+        float blend = Mathf.Lerp(0.15f, 0.75f, Mathf.PingPong(Time.unscaledTime * pulseSpeed, 1f));
+        activeTexts[idx].color = Color.Lerp(baseCol, Color.white, blend);
     }
 
     // ギア名称取得

@@ -94,6 +94,7 @@ public class PlayerMover : MonoBehaviour
     public bool LockCustomHorizontal { get; private set; }
     public bool LockCustomAirActions { get; private set; }
     public bool PreventJumpCut { get; private set; }
+    public bool IsVariableJumpActive { get; private set; }
 
     // コンポーネント参照の取得と初期化
     void Awake()
@@ -125,6 +126,11 @@ public class PlayerMover : MonoBehaviour
         if (recoveryTimer > 0f) recoveryTimer -= deltaTime;
         if (knockbackTimer > 0f) knockbackTimer -= deltaTime;
 
+        if (IsVariableJumpActive && rb.linearVelocity.y <= 0f)
+        {
+            IsVariableJumpActive = false;
+        }
+
         if (dashStepTimer > 0f)
         {
             dashStepTimer -= deltaTime;
@@ -139,9 +145,10 @@ public class PlayerMover : MonoBehaviour
         }
     }
 
-    // ホバー用の無重力浮遊開始
+    // ホバー・ブースト用の無重力浮遊開始
     public void StartHoverPhysics()
     {
+        IsVariableJumpActive = false;
         rb.gravityScale = 0f;
         rb.linearVelocity = Vector2.zero;
     }
@@ -162,6 +169,7 @@ public class PlayerMover : MonoBehaviour
     // 空中真横ダッシュの開始
     public void StartAirDashPhysics(float dir)
     {
+        IsVariableJumpActive = false;
         rb.gravityScale = 0f;
         rb.linearVelocity = new Vector2(dir * dashSpeed, 0f);
         FaceDirection(dir);
@@ -218,6 +226,7 @@ public class PlayerMover : MonoBehaviour
     public void ApplyKnockback(Vector2 force, float duration = 0.2f)
     {
         knockbackTimer = duration;
+        IsVariableJumpActive = false;
         isShoryukenAscending = false;
         if (IsPreparingAction)
         {
@@ -242,6 +251,7 @@ public class PlayerMover : MonoBehaviour
     {
         recoveryTimer = 0f;
         dashStepTimer = 0f;
+        IsVariableJumpActive = false;
         isShoryukenAscending = true;
         Vector2 initialVelocity = lockHorizontal
             ? new Vector2(FacingDirection * forwardForce, upwardForce)
@@ -249,13 +259,25 @@ public class PlayerMover : MonoBehaviour
         BeginCustomPhysics(lockHorizontal, false, true, false, initialVelocity);
     }
 
-    // ジャンプボタン離し時の上昇速度カット（ノックバック中・昇竜中・急降下中・飛び蹴り中・ミニコンボ中は保護）
+    // ジャンプボタン離し時の上昇速度カット（通常ジャンプ・壁蹴り上昇中のみ有効）
     public void CutJump()
     {
-        if (isShoryukenAscending || IsInRecovery || PreventJumpCut) return;
+        if (!IsVariableJumpActive || isShoryukenAscending || IsInRecovery || PreventJumpCut) return;
+        IsVariableJumpActive = false;
         if (rb.linearVelocity.y > 0)
         {
             rb.linearVelocity = new Vector2(rb.linearVelocity.x, 0f);
+        }
+    }
+
+    // 空中コンボ命中時などによるふわっとした浮き上がりを適用（CutJumpの対象外）
+    public void ApplyAirLift(float liftForceY)
+    {
+        if (IsGrounded || rb == null) return;
+        IsVariableJumpActive = false;
+        if (rb.linearVelocity.y < liftForceY)
+        {
+            rb.linearVelocity = new Vector2(rb.linearVelocity.x, liftForceY);
         }
     }
 
@@ -333,6 +355,7 @@ public class PlayerMover : MonoBehaviour
     // ジャンプ初速の適用
     private void ExecuteJumpPhysics()
     {
+        IsVariableJumpActive = true;
         rb.linearVelocity = new Vector2(rb.linearVelocity.x, jumpForce);
         if (SoundManager.Instance != null) SoundManager.Instance.PlaySE(SoundType.Jump);
     }
@@ -367,6 +390,7 @@ public class PlayerMover : MonoBehaviour
         FaceDirection(kickDir);
 
         Vector2 force = isDashKick ? dashWallKickForce : normalWallKickForce;
+        IsVariableJumpActive = true;
         rb.linearVelocity = new Vector2(kickDir * force.x, force.y * wallKickUpMultiplier);
 
         wallKickTimer = wallKickLockTime;
@@ -402,10 +426,12 @@ public class PlayerMover : MonoBehaviour
         Gizmos.DrawWireCube(targetCenter, boxSize);
     }
 
+    // カスタム物理の開始
     public void BeginCustomPhysics(bool lockHorizontal, bool lockAirActions, bool preventJumpCut, bool disableGravity, Vector2? initialVelocity = null)
     {
         recoveryTimer = 0f;
         dashStepTimer = 0f;
+        IsVariableJumpActive = false;
         IsCustomPhysicsActive = true;
         LockCustomHorizontal = lockHorizontal;
         LockCustomAirActions = lockAirActions;

@@ -47,9 +47,12 @@ public abstract class MeleeCombatBase : MonoBehaviour
     protected int pendingChargeLevel = 0;
     protected int savedComboStep = 0;
     protected float comboGraceTimer = 0f;
+    protected int airComboStep = 0;
+    protected bool isAirComboGrace = false;
 
     public virtual bool IsAttacking => isAttacking;
     protected virtual int MaxComboStep => 3;
+    protected virtual int MaxAirComboStep => 1;
     protected virtual float ComboChainDelay => 0.1f;
     protected virtual bool IsInSpecialPhase => false;
     protected virtual bool IsSelfBusy => IsAttacking;
@@ -100,19 +103,21 @@ public abstract class MeleeCombatBase : MonoBehaviour
     // 毎フレームのコンボ時間管理・ディレイ猶予監視・チャージ計測・期限付き先行入力制御
     protected virtual void Update()
     {
-
         if (PauseManager.IsPaused || GearManager.IsQuickSwapOpen) return;
         OnPreUpdate();
 
         if (ShouldPauseCombatUpdate()) return;
 
-        // 待機中のコンボ猶予タイマー監視（ジャンプ・ダッシュ・被弾・サブ攻撃で即時リセット）
+        // 待機中のコンボ猶予タイマー監視（地上コンボは空中で解除、空中コンボは着地で解除）
         if (comboGraceTimer > 0f)
         {
             comboGraceTimer -= Time.deltaTime;
-            bool shouldReset = (mover != null && (!mover.IsGrounded || mover.IsDashing || mover.IsKnockedBack)) ||
-                               (playerController != null && playerController.IsSubAttacking);
-            if (comboGraceTimer <= 0f || shouldReset)
+            bool invalidState = isAirComboGrace
+                ? (mover != null && (mover.IsGrounded || mover.IsDashing || mover.IsKnockedBack))
+                : (mover != null && (!mover.IsGrounded || mover.IsDashing || mover.IsKnockedBack));
+            bool subBusy = (playerController != null && playerController.IsSubAttacking);
+
+            if (comboGraceTimer <= 0f || invalidState || subBusy)
             {
                 ResetComboGrace();
             }
@@ -132,25 +137,36 @@ public abstract class MeleeCombatBase : MonoBehaviour
                 if (hasBufferedNextAttack)
                 {
                     hasBufferedNextAttack = false;
-                    if (isAirSpecial)
+                    if (isAirSpecial && airComboStep >= 1 && airComboStep < MaxAirComboStep)
                     {
                         PerformAirSpecial();
                         return;
                     }
-                    if (comboStep >= 1 && comboStep < MaxComboStep)
+                    if (!isAirSpecial && comboStep >= 1 && comboStep < MaxComboStep)
                     {
                         PerformNextComboStep();
                         return;
                     }
                 }
 
-                int finishedStep = comboStep;
+                int finishedStep = isAirSpecial ? airComboStep : comboStep;
+                int maxStep = isAirSpecial ? MaxAirComboStep : MaxComboStep;
                 ReturnToIdle();
 
-                if (!isAirSpecial && finishedStep >= 1 && finishedStep < MaxComboStep && mover != null && mover.IsGrounded)
+                if (finishedStep >= 1 && finishedStep < maxStep && mover != null)
                 {
-                    savedComboStep = finishedStep;
-                    comboGraceTimer = comboGraceWindow;
+                    if (isAirSpecial && !mover.IsGrounded)
+                    {
+                        savedComboStep = finishedStep;
+                        comboGraceTimer = comboGraceWindow;
+                        isAirComboGrace = true;
+                    }
+                    else if (!isAirSpecial && mover.IsGrounded)
+                    {
+                        savedComboStep = finishedStep;
+                        comboGraceTimer = comboGraceWindow;
+                        isAirComboGrace = false;
+                    }
                 }
             }
         }
@@ -202,7 +218,8 @@ public abstract class MeleeCombatBase : MonoBehaviour
         {
             bool isAirSpecialActive = isAttacking && mover != null && !mover.IsGrounded && IsSubBalance();
             bool canChainNormal = (currentChargeLevel == 0) && !isSubBusy && !IsInSpecialPhase &&
-                                  (isAirSpecialActive || (isAttacking && comboStep >= 1 && comboStep < MaxComboStep));
+                                  ((isAirSpecialActive && airComboStep >= 1 && airComboStep < MaxAirComboStep) ||
+                                   (!isAirSpecialActive && isAttacking && comboStep >= 1 && comboStep < MaxComboStep));
 
             if (canChainNormal)
             {
@@ -234,17 +251,25 @@ public abstract class MeleeCombatBase : MonoBehaviour
         }
     }
 
-    // 通常攻撃入力の分岐（空中サブバランス専用技、または猶予時間を引き継いだコンボ発動）
+    // 通常攻撃入力の分岐（空中サブバランス専用コンボ、または猶予時間を引き継いだ地上コンボ発動）
     protected void HandleNormalAttackInput()
     {
         if (mover != null && !mover.IsGrounded && IsSubBalance())
         {
-            ResetComboGrace();
             if (!isAttacking)
             {
+                if (comboGraceTimer > 0f && isAirComboGrace && savedComboStep >= 1 && savedComboStep < MaxAirComboStep)
+                {
+                    airComboStep = savedComboStep;
+                }
+                else
+                {
+                    airComboStep = 0;
+                }
+                ResetComboGrace();
                 PerformAirSpecial();
             }
-            else
+            else if (airComboStep >= 1 && airComboStep < MaxAirComboStep)
             {
                 hasBufferedNextAttack = true;
             }
@@ -253,7 +278,7 @@ public abstract class MeleeCombatBase : MonoBehaviour
 
         if (!isAttacking)
         {
-            if (comboGraceTimer > 0f && savedComboStep >= 1 && savedComboStep < MaxComboStep)
+            if (comboGraceTimer > 0f && !isAirComboGrace && savedComboStep >= 1 && savedComboStep < MaxComboStep)
             {
                 comboStep = savedComboStep;
             }
@@ -305,6 +330,7 @@ public abstract class MeleeCombatBase : MonoBehaviour
     {
         isAttacking = false;
         comboStep = 0;
+        airComboStep = 0;
         actionTimer = 0f;
         hasBufferedNextAttack = false;
         ResetComboGrace();
@@ -316,6 +342,7 @@ public abstract class MeleeCombatBase : MonoBehaviour
     {
         savedComboStep = 0;
         comboGraceTimer = 0f;
+        isAirComboGrace = false;
     }
 
     // 攻撃の中断（チャージ保持を選択可能）
