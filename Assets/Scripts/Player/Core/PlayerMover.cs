@@ -49,6 +49,8 @@ public class PlayerMover : MonoBehaviour
 
     [Header("接地判定 (BoxCast)")]
     [SerializeField] private LayerMask groundLayer;
+    [SerializeField] private LayerMask oneWayPlatformLayer;
+    [SerializeField] private float oneWayDropDuration = 0.25f;
     [SerializeField] private float castDistance = 0.05f;
     [SerializeField][Range(0.1f, 1.0f)] private float boxWidthRatio = 0.9f;
 
@@ -65,6 +67,11 @@ public class PlayerMover : MonoBehaviour
     private bool isShoryukenAscending = false;
     private float dashStepTimer = 0f;
     private float dashStepCurrentSpeed = 0f;
+
+    private float dropThroughTimer = 0f;
+    private bool isGroundedOnSolid = false;
+    private bool isGroundedOnOneWay = false;
+    private readonly System.Collections.Generic.List<Collider2D> ignoredPlatforms = new System.Collections.Generic.List<Collider2D>();
 
     public float CurrentChargeDashSpeed { get; set; }
     public float ChargeDashMaxSpeed => chargeDashMaxSpeed;
@@ -96,12 +103,18 @@ public class PlayerMover : MonoBehaviour
     public bool PreventJumpCut { get; private set; }
     public bool IsVariableJumpActive { get; private set; }
 
-    // コンポーネント参照の取得と初期化
+    // コンポーネント参照の取得とレイヤー自動設定
     void Awake()
     {
         rb = GetComponent<Rigidbody2D>();
         col = GetComponent<Collider2D>();
         defaultGravityScale = rb.gravityScale;
+
+        if (oneWayPlatformLayer == 0)
+        {
+            int layerIdx = LayerMask.NameToLayer("OneWayPlatform");
+            if (layerIdx >= 0) oneWayPlatformLayer = 1 << layerIdx;
+        }
     }
 
     // 装備ギアのパラメータを反映
@@ -119,12 +132,21 @@ public class PlayerMover : MonoBehaviour
         currentDashDelay = gear.dashStartupDelay;
     }
 
-    // 各種タイマーの減算更新
+    // 各種タイマーの減算更新とすり抜け床の衝突復帰
     public void UpdateTimers(float deltaTime)
     {
         if (wallKickTimer > 0f) wallKickTimer -= deltaTime;
         if (recoveryTimer > 0f) recoveryTimer -= deltaTime;
         if (knockbackTimer > 0f) knockbackTimer -= deltaTime;
+
+        if (dropThroughTimer > 0f)
+        {
+            dropThroughTimer -= deltaTime;
+            if (dropThroughTimer <= 0f)
+            {
+                RestoreIgnoredPlatforms();
+            }
+        }
 
         if (IsVariableJumpActive && rb.linearVelocity.y <= 0f)
         {
@@ -281,14 +303,23 @@ public class PlayerMover : MonoBehaviour
         }
     }
 
-    // 接地および壁接触の衝突判定
+    // 接地（通常地面＋すり抜け床）および壁接触の衝突判定
     public void CheckCollisions(float inputDirection)
     {
         Bounds bounds = col.bounds;
 
         Vector2 groundBoxSize = new Vector2(bounds.size.x * boxWidthRatio, bounds.size.y);
-        RaycastHit2D groundHit = Physics2D.BoxCast(bounds.center, groundBoxSize, 0f, Vector2.down, castDistance, groundLayer);
-        IsGrounded = groundHit.collider != null;
+        RaycastHit2D solidHit = Physics2D.BoxCast(bounds.center, groundBoxSize, 0f, Vector2.down, castDistance, groundLayer);
+        isGroundedOnSolid = solidHit.collider != null;
+
+        isGroundedOnOneWay = false;
+        if (oneWayPlatformLayer != 0 && dropThroughTimer <= 0f && rb.linearVelocity.y <= 0.1f)
+        {
+            RaycastHit2D oneWayHit = Physics2D.BoxCast(bounds.center, groundBoxSize, 0f, Vector2.down, castDistance, oneWayPlatformLayer);
+            isGroundedOnOneWay = oneWayHit.collider != null;
+        }
+
+        IsGrounded = isGroundedOnSolid || isGroundedOnOneWay;
 
         Vector2 wallBoxSize = new Vector2(bounds.size.x, bounds.size.y * 0.8f);
         RaycastHit2D rightWallHit = Physics2D.BoxCast(bounds.center, wallBoxSize, 0f, Vector2.right, wallCheckDistance, groundLayer);
@@ -300,6 +331,45 @@ public class PlayerMover : MonoBehaviour
 
         bool isPushingWall = (WallDirection != 0) && (Mathf.Sign(inputDirection) == WallDirection && inputDirection != 0);
         IsWallSliding = !IsGrounded && (WallDirection != 0) && isPushingWall && rb.linearVelocity.y < 0;
+    }
+
+    // すり抜け床の上にのみ立っている時、一時的に床との衝突を無効化して下へ降りる
+    public bool TryDropThroughOneWayPlatform()
+    {
+        if (oneWayPlatformLayer == 0 || isGroundedOnSolid || !isGroundedOnOneWay) return false;
+
+        Bounds bounds = col.bounds;
+        Vector2 boxSize = new Vector2(bounds.size.x * boxWidthRatio, bounds.size.y);
+        RaycastHit2D[] hits = Physics2D.BoxCastAll(bounds.center, boxSize, 0f, Vector2.down, castDistance + 0.1f, oneWayPlatformLayer);
+        if (hits.Length == 0) return false;
+
+        foreach (var h in hits)
+        {
+            if (h.collider != null && !ignoredPlatforms.Contains(h.collider))
+            {
+                Physics2D.IgnoreCollision(col, h.collider, true);
+                ignoredPlatforms.Add(h.collider);
+            }
+        }
+
+        dropThroughTimer = oneWayDropDuration;
+        IsGrounded = false;
+        isGroundedOnOneWay = false;
+        IsVariableJumpActive = false;
+        return true;
+    }
+
+    // 無効化していたすり抜け床との衝突を元に戻す
+    private void RestoreIgnoredPlatforms()
+    {
+        for (int i = 0; i < ignoredPlatforms.Count; i++)
+        {
+            if (ignoredPlatforms[i] != null && col != null)
+            {
+                Physics2D.IgnoreCollision(col, ignoredPlatforms[i], false);
+            }
+        }
+        ignoredPlatforms.Clear();
     }
 
     // 地上通常移動

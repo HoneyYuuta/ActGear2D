@@ -96,7 +96,10 @@ public enum SoundType
     BeamSwordEnd,
     ShieldTackleCharge,
     RocketCharge,
-    MegaCannonEnd
+    MegaCannonEnd,
+    ItemHeal,
+    ItemETank,
+    Checkpoint
 }
 
 [Serializable]

@@ -27,13 +27,22 @@ public class AttackHitbox : MonoBehaviour
     private float defaultHitStopDuration;
     private System.Action<EnemyBase, DamageResult> onHitCallback;
 
-    // コンポーネント初期化とプレイヤー本体座標・既定ヒットストップの記憶
+    private float defaultCircleRadius;
+    private Vector2 defaultBoxSize;
+    private Vector2 defaultCapsuleSize;
+    private Color? customEffectColor = null;
+
+    // コンポーネント初期化とプレイヤー本体座標・既定ヒットストップ・コライダーサイズ記憶
     void Awake()
     {
         col = GetComponent<Collider2D>();
         col.isTrigger = true;
         col.enabled = false;
         defaultHitStopDuration = hitStopDuration;
+
+        if (col is CircleCollider2D circleCol) defaultCircleRadius = circleCol.radius;
+        else if (col is BoxCollider2D boxCol) defaultBoxSize = boxCol.size;
+        else if (col is CapsuleCollider2D capsuleCol) defaultCapsuleSize = capsuleCol.size;
 
         var player = GetComponentInParent<PlayerController>();
         playerRoot = player != null ? player.transform : transform.root;
@@ -46,7 +55,27 @@ public class AttackHitbox : MonoBehaviour
     public void SetIgnoreInvincible(bool enable) => ignoreInvincible = enable;
     public void SetCustomInvincibleTime(float duration) => customInvincibleTime = duration;
     public void SetAttackProperty(AttackProperty prop) => attackProperty = prop;
+
+    // 見た目(Transform)のスケールを変えずにコライダー判定サイズだけを倍率変更する
+    public void SetColliderScaleMultiplier(float multiplier)
+    {
+        float m = Mathf.Max(0.1f, multiplier);
+        if (col is CircleCollider2D circleCol)
+        {
+            circleCol.radius = defaultCircleRadius * m;
+        }
+        else if (col is BoxCollider2D boxCol)
+        {
+            boxCol.size = defaultBoxSize * m;
+        }
+        else if (col is CapsuleCollider2D capsuleCol)
+        {
+            capsuleCol.size = defaultCapsuleSize * m;
+        }
+    }
+
     public void SetOnHitCallback(System.Action<EnemyBase, DamageResult> callback) => onHitCallback = callback;
+    public void SetEffectColor(Color? color) => customEffectColor = color;
 
     // ヒット時（ダメージ成立時）に敵へ打ち上げ・叩きつけ速度を与える設定
     public void SetLaunchOnHit(bool enable, Vector2 velocity)
@@ -86,7 +115,7 @@ public class AttackHitbox : MonoBehaviour
             Vector2 sourcePos = playerRoot != null ? (Vector2)playerRoot.position : (Vector2)transform.position;
             Vector2 effectPos = other.ClosestPoint(transform.position);
             float finalAngle = baseEffectAngle + Random.Range(-randomAngleRange, randomAngleRange);
-            DamageResult result = enemy.TakeDamage(damage, hitStopDuration, ignoreInvincible, customInvincibleTime, sourcePos, attackProperty, effectPos, customEffectType, finalAngle);
+            DamageResult result = enemy.TakeDamage(damage, hitStopDuration, ignoreInvincible, customInvincibleTime, sourcePos, attackProperty, effectPos, customEffectType, finalAngle, customEffectColor);
 
             if (result == DamageResult.Hit || result == DamageResult.GuardBroken)
             {

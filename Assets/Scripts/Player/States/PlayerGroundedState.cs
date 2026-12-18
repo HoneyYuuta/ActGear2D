@@ -75,9 +75,15 @@ public class PlayerGroundedState : PlayerState
             return;
         }
 
-        // 通常のジャンプ入力（ダッシュボタン長押し中ならその場から即ダッシュジャンプ！）
+        // 通常のジャンプ入力（すり抜け床上で下入力中なら下へ降り、ダッシュ長押し中ならダッシュジャンプ）
         if (input.JumpPressed)
         {
+            if (input.VerticalInput < -0.5f && mover.TryDropThroughOneWayPlatform())
+            {
+                stateMachine.ChangeState(player.AirborneState);
+                return;
+            }
+
             bool isDashJump = input.DashHeld;
 
             mover.Jump(onJumpLaunched: () =>
@@ -87,7 +93,6 @@ public class PlayerGroundedState : PlayerState
                     player.AirborneState.IsDashJumping = true;
                     player.AirborneState.CurrentAirDashSpeed = mover.DashSpeed;
 
-                    // 左右キーが入っていればその方向へ最高速、ニュートラルなら垂直ダッシュジャンプ
                     if (input.MoveInput != 0)
                     {
                         mover.SetVelocityX(Mathf.Sign(input.MoveInput) * mover.DashSpeed);

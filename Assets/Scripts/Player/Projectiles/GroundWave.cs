@@ -22,6 +22,7 @@ public class GroundWave : MonoBehaviour
 
     private Vector2 moveDir;
     private readonly HashSet<EnemyBase> hitEnemies = new HashSet<EnemyBase>();
+    private Color? hitEffectColor = null;
 
     // トリガー・Kinematic初期化
     void Awake()
@@ -36,6 +37,7 @@ public class GroundWave : MonoBehaviour
     // 基本発射（剣Lv3用：プレハブ既定値で発射）
     public void Launch(float direction)
     {
+        hitEffectColor = null;
         moveDir = new Vector2(Mathf.Sign(direction), 0f);
         transform.localScale = new Vector3(Mathf.Abs(transform.localScale.x) * Mathf.Sign(direction), transform.localScale.y, 1f);
         Destroy(gameObject, lifeTime);
@@ -47,6 +49,7 @@ public class GroundWave : MonoBehaviour
         damage = customDamage;
         speed = customSpeed;
         lifeTime = customLifeTime;
+        hitEffectColor = customColor;
         moveDir = new Vector2(Mathf.Sign(direction), 0f);
 
         transform.localScale = new Vector3(Mathf.Abs(customScale.x) * Mathf.Sign(direction), customScale.y, customScale.z);
@@ -74,7 +77,7 @@ public class GroundWave : MonoBehaviour
         {
             hitEnemies.Add(enemy);
             Vector2 effectPos = other.ClosestPoint(transform.position);
-            enemy.TakeDamage(damage, hitStop: 0.08f, ignoreInvincible: true, -1f, transform.position, AttackProperty.GuardBreak, effectPos);
+            enemy.TakeDamage(damage, hitStop: 0.08f, ignoreInvincible: true, -1f, transform.position, AttackProperty.GuardBreak, effectPos, effectColor: hitEffectColor);
         }
     }
 }

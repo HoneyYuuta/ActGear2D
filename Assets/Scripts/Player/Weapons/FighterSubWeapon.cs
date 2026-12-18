@@ -178,6 +178,7 @@ public class FighterSubWeapon : SubWeaponBase
         {
             hitboxL.SetDamage(palmDamage);
             hitboxL.SetHitStopDuration(hitboxL.DefaultHitStopDuration);
+            hitboxL.SetEffectColor(fighterCombat != null ? fighterCombat.CurrentHitEffectColor : null);
             hitboxL.SetIgnoreInvincible(false);
             hitboxL.SetAttackProperty(AttackProperty.Normal);
         }

@@ -190,6 +190,7 @@ public class FighterCombat : MeleeCombatBase
 
     public bool IsBuffActive => buffTimer > 0f;
     public bool IsBuffExpiring => buffTimer > 0f && buffTimer <= buffExpiringWarningTime;
+    public Color? CurrentHitEffectColor => IsBuffActive ? Color.Lerp(buffAuraColor, Color.white, 0.2f) : (Color?)null;
     public override bool IsAttacking => isAttacking || (fighterCounter != null && fighterCounter.IsExecutingCounter);
     protected override int MaxComboStep => (gearManager != null && gearManager.IsSubFighter) ? 3 : 5;
     protected override int MaxAirComboStep => 3;
@@ -1113,12 +1114,22 @@ public class FighterCombat : MeleeCombatBase
         }
     }
 
-    // 闘気纏い中の拳コライダー・見た目サイズ倍率を反映
+    // 闘気纏い中の拳コライダーサイズ倍率とヒットエフェクト色を反映（手の見た目の大きさは変えない）
     private void ApplyBuffHitboxScale(bool active)
     {
         float mult = active ? buffHitboxScaleMultiplier : 1f;
-        if (hitboxL != null) hitboxL.transform.localScale = defaultHitboxScaleL * mult;
-        if (hitboxR != null) hitboxR.transform.localScale = defaultHitboxScaleR * mult;
+        Color? effectCol = active ? Color.Lerp(buffAuraColor, Color.white, 0.2f) : (Color?)null;
+
+        if (hitboxL != null)
+        {
+            hitboxL.SetColliderScaleMultiplier(mult);
+            hitboxL.SetEffectColor(effectCol);
+        }
+        if (hitboxR != null)
+        {
+            hitboxR.SetColliderScaleMultiplier(mult);
+            hitboxR.SetEffectColor(effectCol);
+        }
     }
 
     // 待機姿勢への復帰および固有状態のクリーンアップ
@@ -1152,9 +1163,12 @@ public class FighterCombat : MeleeCombatBase
             if (playerHealth != null) playerHealth.SetContinuousActionInvincible(false);
         }
 
+        Color? currentEffectColor = CurrentHitEffectColor;
+
         if (hitboxL != null)
         {
             hitboxL.SetHitStopDuration(hitboxL.DefaultHitStopDuration);
+            hitboxL.SetEffectColor(currentEffectColor);
             hitboxL.SetIgnoreInvincible(false);
             hitboxL.SetCustomInvincibleTime(-1f);
             hitboxL.SetAttackProperty(AttackProperty.Normal);
@@ -1164,6 +1178,7 @@ public class FighterCombat : MeleeCombatBase
         if (hitboxR != null)
         {
             hitboxR.SetHitStopDuration(hitboxR.DefaultHitStopDuration);
+            hitboxR.SetEffectColor(currentEffectColor);
             hitboxR.SetIgnoreInvincible(false);
             hitboxR.SetCustomInvincibleTime(-1f);
             hitboxR.SetAttackProperty(AttackProperty.Normal);

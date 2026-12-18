@@ -43,16 +43,17 @@ public class FighterEnergyBurst : MonoBehaviour
         Color burstColor,
         Material additiveMat)
     {
-        DealCircleDamage(radius, damage, hitStop, attackProperty);
+        DealCircleDamage(radius, damage, hitStop, attackProperty, burstColor);
         BuildBurstVisuals(radius, burstColor, additiveMat);
         Destroy(gameObject, 0.45f);
     }
 
     // 円範囲内の敵に1回ずつヒットさせ、爆発側で敵の無敵時間を発生させる（-1f = 敵既定無敵）
-    private void DealCircleDamage(float radius, int damage, float hitStop, AttackProperty attackProperty)
+    private void DealCircleDamage(float radius, int damage, float hitStop, AttackProperty attackProperty, Color burstColor)
     {
         Collider2D[] hits = Physics2D.OverlapCircleAll(transform.position, radius);
         HashSet<EnemyBase> hitEnemies = new HashSet<EnemyBase>();
+        Color sparkColor = Color.Lerp(burstColor, Color.white, 0.2f);
 
         foreach (var col in hits)
         {
@@ -68,7 +69,8 @@ public class FighterEnergyBurst : MonoBehaviour
                     customInvincibleTime: -1f,
                     hitSourcePos: transform.position,
                     attackProperty: attackProperty,
-                    hitEffectPos: effectPos
+                    hitEffectPos: effectPos,
+                    effectColor: sparkColor
                 );
             }
         }

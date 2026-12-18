@@ -1,30 +1,25 @@
 using System;
 using System.Collections;
 using UnityEngine;
-using DG.Tweening;
 
 /// <summary>
 /// =========================================================================================
 /// 【クラスの役割・担当】
-/// プレイヤーのHP管理・被弾リアクション・無敵時間・リスポーン・ジャスト見切りを統括するクラス。
+/// プレイヤーのHP管理・回復・被弾リアクション・無敵時間・即死・死亡演出開始・
+/// ジャスト見切りを統括するクラス。
 /// 
 /// 主な担当機能：
-/// 1. HPの増減と死亡判定、HUDへの通知
-/// 2. 被弾時のノックバックと点滅無敵時間
-/// 3. スーパーアーマーの統合判定（HasSuperArmor）：
-///    ・アーマー×アーマー：常時スーパーアーマー
-///    ・バランス×アーマー：移動時スーパーアーマー（地上歩行・ダッシュ中・空中左右入力中）
-///    ・ファイター×アーマー：全攻撃モーション中スーパーアーマー（メイン格闘・チャージ技・ダッシュ攻撃・サブ攻撃）
-/// 4. 無敵解除時の重なり即時検知（CheckOverlappingDamage）：
-///    ・敵の体内に留まって棒立ちしていても、無敵が切れた瞬間に確実に連続ダメージを受ける
-/// 5. アーマー×アーマー時の被ダメージ軽減
-/// 6. ジャスト見切り判定（justEvadeTimer）
+/// 1. HPの増減（通常回復・割合回復・全回復）とHUDへの通知
+/// 2. 被弾時のノックバック・やられ画像・点滅無敵時間・無敵解除時の重なり再判定
+/// 3. スーパーアーマーの統合判定およびアーマー×アーマー被ダメ軽減
+/// 4. 死亡時（HP0または落下即死）の操作・物理・見た目停止と爆発演出トリガー
+/// 5. ジャスト見切り判定とアクション無敵管理
 /// =========================================================================================
 /// </summary>
 public class PlayerHealth : MonoBehaviour
 {
     [Header("HP設定")]
-    [SerializeField] private int maxHp = 10;
+    [SerializeField] private int maxHp = 32;
     [SerializeField] private float invincibleDuration = 1.5f;
     [SerializeField] private float damageReduction = 0.5f;
     [SerializeField] private Vector2 knockbackForce = new Vector2(5f, 6f);
@@ -35,9 +30,10 @@ public class PlayerHealth : MonoBehaviour
 
     private int currentHp;
     private bool isInvincible = false;
-    private Vector3 spawnPosition;
+    private bool isDead = false;
 
     private PlayerMover mover;
+    private PlayerController playerController;
     private FighterCombat fighterCombat;
     private FighterCounter fighterCounter;
     private FighterSubWeapon fighterSubWeapon;
@@ -61,6 +57,7 @@ public class PlayerHealth : MonoBehaviour
     public int CurrentHp => currentHp;
     public int MaxHp => maxHp;
     public bool IsInvincible => isInvincible;
+    public bool IsDead => isDead;
     public bool IsContactDamageImmune { get; set; } = false;
     public bool IsSuperArmor { get; set; } = false;
 
@@ -68,31 +65,33 @@ public class PlayerHealth : MonoBehaviour
     void Awake()
     {
         mover = GetComponent<PlayerMover>();
+        playerController = GetComponent<PlayerController>();
         fighterCombat = GetComponentInChildren<FighterCombat>(true);
         fighterCounter = GetComponentInChildren<FighterCounter>(true);
         fighterSubWeapon = GetComponentInChildren<FighterSubWeapon>(true);
         gearManager = GetComponent<GearManager>();
         playerInput = GetComponent<IPlayerInput>();
-        allRenderers = GetComponentsInChildren<SpriteRenderer>();
+        allRenderers = GetComponentsInChildren<SpriteRenderer>(true);
         bodySr = GetComponent<SpriteRenderer>();
         if (bodySr != null) normalSprite = bodySr.sprite;
         currentHp = maxHp;
     }
 
-    // スポーン位置の記録（チェックポイント通過済みならそこへ配置）と初期HP通知
+    // チェックポイント通過済みならそこへ配置して初期HPを通知
     void Start()
     {
         if (GameSessionData.HasCheckpoint)
         {
             transform.position = GameSessionData.CheckpointPosition;
         }
-        spawnPosition = transform.position;
         OnHpChanged?.Invoke(currentHp, maxHp);
     }
 
     // 見切りタイマーおよび技無敵タイマーの減算
     void Update()
     {
+        if (isDead) return;
+
         if (justEvadeTimer > 0f)
         {
             justEvadeTimer -= Time.deltaTime;
@@ -137,6 +136,8 @@ public class PlayerHealth : MonoBehaviour
     // 敵弾命中時の見切り・技無敵判定
     public void HandleIncomingBullet(EnemyBullet bullet, int damage, Vector2 hitPos)
     {
+        if (isDead) return;
+
         if (IsJustEvadeActive)
         {
             Transform target = bullet.ShooterTransform != null ? bullet.ShooterTransform : bullet.transform;
@@ -158,6 +159,7 @@ public class PlayerHealth : MonoBehaviour
     // 被弾ダメージの計算とノックバック・無敵付与
     public void TakeDamage(int damage, Vector2 hitSourcePos, bool isContactDamage = false, bool allowJustEvade = true)
     {
+        if (isDead) return;
         if (isContactDamage && IsContactDamageImmune) return;
 
         if (allowJustEvade && IsJustEvadeActive)
@@ -193,7 +195,6 @@ public class PlayerHealth : MonoBehaviour
             return;
         }
 
-        // スーパーアーマー判定（SA適用時はノックバックを無効化）
         bool hasSuperArmor = HasSuperArmor();
 
         if (mover != null && !hasSuperArmor)
@@ -209,30 +210,58 @@ public class PlayerHealth : MonoBehaviour
 
     public void TakeDamage(int damage, Vector2 hitSourcePos) => TakeDamage(damage, hitSourcePos, false);
 
+    // 落下や即死ギミックによる無敵貫通の即死処理
+    public void DieInstant()
+    {
+        if (isDead || currentHp <= 0) return;
+
+        int lostHp = currentHp;
+        currentHp = 0;
+        GameSessionData.DamageTaken += lostHp;
+        OnHpChanged?.Invoke(currentHp, maxHp);
+
+        Die();
+    }
+
+    // 指定量HPを回復してHUDへ通知
+    public void Heal(int amount)
+    {
+        if (isDead || currentHp <= 0 || amount <= 0) return;
+        currentHp = Mathf.Clamp(currentHp + amount, 0, maxHp);
+        OnHpChanged?.Invoke(currentHp, maxHp);
+    }
+
+    // 最大HPに対する割合（0.2 = 20%等）で回復してHUDへ通知
+    public void HealPercentage(float ratio)
+    {
+        if (isDead || currentHp <= 0 || ratio <= 0f) return;
+        int amount = Mathf.Max(1, Mathf.RoundToInt(maxHp * ratio));
+        Heal(amount);
+    }
+
+    // HPを全回復してHUDへ通知（E缶・特大回復使用時）
+    public void HealFull()
+    {
+        if (isDead || currentHp <= 0) return;
+        currentHp = maxHp;
+        OnHpChanged?.Invoke(currentHp, maxHp);
+    }
+
     // スーパーアーマー状態の総合判定
     private bool HasSuperArmor()
     {
         if (IsSuperArmor) return true;
         if (gearManager == null) return false;
 
-        // 1. アーマー×アーマー：常時スーパーアーマー
-        if (gearManager.IsSynergy(GearType.Armor, GearType.Armor))
-        {
-            return true;
-        }
+        if (gearManager.IsSynergy(GearType.Armor, GearType.Armor)) return true;
 
-        // 2. バランス×アーマー：移動時スーパーアーマー（歩行・ダッシュ・空中左右移動中）
         if (gearManager.IsSynergy(GearType.Balance, GearType.Armor))
         {
             bool isMovingInput = (playerInput != null && Mathf.Abs(playerInput.MoveInput) > 0.1f);
             bool isDashing = (mover != null && mover.IsDashing);
-            if (isMovingInput || isDashing)
-            {
-                return true;
-            }
+            if (isMovingInput || isDashing) return true;
         }
 
-        // 3. ファイター×アーマー：全攻撃モーション中スーパーアーマー
         if (gearManager.IsSynergy(GearType.Fighter, GearType.Armor))
         {
             if (fighterCombat != null && fighterCombat.IsAttacking) return true;
@@ -242,7 +271,7 @@ public class PlayerHealth : MonoBehaviour
         return false;
     }
 
-    // 距離計算により現在地から最も近い敵オブジェクト（EnemyBase継承すべて）を特定
+    // 現在地から最も近い敵オブジェクトを特定
     private Transform FindNearestEnemy()
     {
         Transform nearest = null;
@@ -292,14 +321,13 @@ public class PlayerHealth : MonoBehaviour
         isInvincible = false;
         invincibilityCoroutine = null;
 
-        // 無敵解除の瞬間に敵のコライダー内部へ留まっていれば即座に接触ダメージを再判定
         CheckOverlappingDamage();
     }
 
-    // 無敵解除時の重なり即時検知（EnemyBase継承すべてに対応）
+    // 無敵解除時の重なり即時検知
     private void CheckOverlappingDamage()
     {
-        if (isInvincible || currentHp <= 0) return;
+        if (isDead || isInvincible || currentHp <= 0) return;
 
         Collider2D myCol = GetComponent<Collider2D>();
         if (myCol == null) return;
@@ -365,24 +393,52 @@ public class PlayerHealth : MonoBehaviour
         }
     }
 
-    // 死亡演出とリスポーン
+    // 死亡時：操作・物理・見た目を停止し爆発演出後に自動リトライへ繋ぐ
     private void Die()
     {
-        if (damagedSpriteCoroutine != null)
-        {
-            StopCoroutine(damagedSpriteCoroutine);
-            damagedSpriteCoroutine = null;
-        }
+        if (isDead) return;
+        isDead = true;
+
+        if (invincibilityCoroutine != null) StopCoroutine(invincibilityCoroutine);
+        if (damagedSpriteCoroutine != null) StopCoroutine(damagedSpriteCoroutine);
         RestoreNormalSprite();
 
-        OnDied?.Invoke();
-    }
+        if (PauseManager.Instance != null) PauseManager.Instance.SetPauseLocked(true);
 
-    // HPを全回復してHUDへ通知（E缶使用時など）
-    public void HealFull()
-    {
-        if (currentHp <= 0) return;
-        currentHp = maxHp;
-        OnHpChanged?.Invoke(currentHp, maxHp);
+        // プレイヤーの操作・移動・物理・見た目をすべて停止
+        if (playerController != null) playerController.enabled = false;
+        if (gearManager != null) gearManager.enabled = false;
+
+        var rb = GetComponent<Rigidbody2D>();
+        if (rb != null)
+        {
+            rb.linearVelocity = Vector2.zero;
+            rb.simulated = false;
+        }
+
+        foreach (var c in GetComponentsInChildren<Collider2D>(true))
+        {
+            c.enabled = false;
+        }
+        foreach (var sr in GetComponentsInChildren<SpriteRenderer>(true))
+        {
+            sr.enabled = false;
+        }
+        foreach (var ps in GetComponentsInChildren<ParticleSystem>(true))
+        {
+            ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        }
+
+        if (EffectManager.Instance != null)
+        {
+            EffectManager.Instance.Play(EffectType.EnemyExplosion, transform.position, 1.4f);
+        }
+        if (SoundManager.Instance != null)
+        {
+            SoundManager.Instance.StopBGM(0.2f);
+            SoundManager.Instance.PlaySE(SoundType.GameOver);
+        }
+
+        OnDied?.Invoke();
     }
 }

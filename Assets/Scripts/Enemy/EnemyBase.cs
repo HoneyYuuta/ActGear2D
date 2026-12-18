@@ -43,6 +43,7 @@ public abstract class EnemyBase : MonoBehaviour
     [SerializeField] protected int contactDamage = 2;
     [SerializeField] protected float invincibleDuration = 0.05f;
     [SerializeField] protected bool canBeLaunched = true;
+    [SerializeField] protected bool canDropItem = true;
 
     [Header("手応え演出設定")]
     [SerializeField] protected float defaultHitStopDuration = 0.08f;
@@ -223,10 +224,15 @@ public abstract class EnemyBase : MonoBehaviour
         rb.linearVelocity = velocity;
     }
 
-    // 死亡演出
+    // 死亡演出と回復ドロップ判定
     protected virtual void Die()
     {
         GameSessionData.EnemiesDefeated++;
+        if (canDropItem && ItemDropManager.Instance != null)
+        {
+            ItemDropManager.Instance.TryDropFromEnemy(transform.position);
+        }
+
         if (EffectManager.Instance != null)
         {
             EffectManager.Instance.Play(EffectType.EnemyExplosion, transform.position, 1f);
