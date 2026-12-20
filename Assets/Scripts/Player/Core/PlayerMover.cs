@@ -303,7 +303,7 @@ public class PlayerMover : MonoBehaviour
         }
     }
 
-    // 接地（通常地面＋すり抜け床）および壁接触の衝突判定
+    // 接地（通常地面＋すり抜け床の上端表面）および壁接触の衝突判定
     public void CheckCollisions(float inputDirection)
     {
         Bounds bounds = col.bounds;
@@ -315,8 +315,14 @@ public class PlayerMover : MonoBehaviour
         isGroundedOnOneWay = false;
         if (oneWayPlatformLayer != 0 && dropThroughTimer <= 0f && rb.linearVelocity.y <= 0.1f)
         {
-            RaycastHit2D oneWayHit = Physics2D.BoxCast(bounds.center, groundBoxSize, 0f, Vector2.down, castDistance, oneWayPlatformLayer);
-            isGroundedOnOneWay = oneWayHit.collider != null;
+            Vector2 footBoxSize = new Vector2(bounds.size.x * boxWidthRatio, 0.02f);
+            Vector2 footOrigin = new Vector2(bounds.center.x, bounds.min.y + 0.06f);
+            float footCastDist = castDistance + 0.06f;
+            RaycastHit2D oneWayHit = Physics2D.BoxCast(footOrigin, footBoxSize, 0f, Vector2.down, footCastDist, oneWayPlatformLayer);
+            if (oneWayHit.collider != null && oneWayHit.distance > 0.001f)
+            {
+                isGroundedOnOneWay = true;
+            }
         }
 
         IsGrounded = isGroundedOnSolid || isGroundedOnOneWay;
@@ -339,8 +345,9 @@ public class PlayerMover : MonoBehaviour
         if (oneWayPlatformLayer == 0 || isGroundedOnSolid || !isGroundedOnOneWay) return false;
 
         Bounds bounds = col.bounds;
-        Vector2 boxSize = new Vector2(bounds.size.x * boxWidthRatio, bounds.size.y);
-        RaycastHit2D[] hits = Physics2D.BoxCastAll(bounds.center, boxSize, 0f, Vector2.down, castDistance + 0.1f, oneWayPlatformLayer);
+        Vector2 footBoxSize = new Vector2(bounds.size.x * boxWidthRatio, 0.02f);
+        Vector2 footOrigin = new Vector2(bounds.center.x, bounds.min.y + 0.06f);
+        RaycastHit2D[] hits = Physics2D.BoxCastAll(footOrigin, footBoxSize, 0f, Vector2.down, castDistance + 0.12f, oneWayPlatformLayer);
         if (hits.Length == 0) return false;
 
         foreach (var h in hits)

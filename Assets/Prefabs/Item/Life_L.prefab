@@ -146,8 +146,8 @@ MonoBehaviour:
   smallRatio: 0.2
   largeRatio: 0.4
   dropGravity: 26
-  dropInitialVy: 8
-  dropHorizontalSpread: 2.5
+  dropInitialVy: 0
+  dropHorizontalSpread: 0
   dropLifeTime: 8
   groundLayer:
     serializedVersion: 2

@@ -25,8 +25,8 @@ public class HealPickup : MonoBehaviour
 
     [Header("ドロップ時の物理・寿命設定")]
     [SerializeField] private float dropGravity = 26f;
-    [SerializeField] private float dropInitialVy = 8f;
-    [SerializeField] private float dropHorizontalSpread = 2.5f;
+    [SerializeField] private float dropInitialVy = 0f;
+    [SerializeField] private float dropHorizontalSpread = 0f;
     [SerializeField] private float dropLifeTime = 8f;
     [SerializeField] private LayerMask groundLayer;
 
