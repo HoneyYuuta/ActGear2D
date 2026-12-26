@@ -110,6 +110,12 @@ public class FighterCombat : MeleeCombatBase
     [Tooltip("手元に纏う波動オーラ全体の大きさ倍率")]
     [SerializeField][Range(0.2f, 3.0f)] private float buffAuraScale = 1.0f;
     [SerializeField] private Color nonBuffMajinkenBurstColor = new Color(1f, 0.35f, 0.12f);
+    [Header("拳の軌跡残像設定")]
+    [SerializeField] private bool enableFistTrail = true;
+    [SerializeField] private Color normalFistTrailColor = new Color(1f, 0.85f, 0.35f);
+    [SerializeField] private float fistTrailDuration = 0.1f;
+    [SerializeField][Range(0f, 1f)] private float fistTrailAlpha = 0.35f;
+    [SerializeField] private float fistTrailEndScale = 0.85f;
 
     [Header("闘気覚醒：手元の波動オーラエフェクト")]
     [SerializeField] private ParticleSystem buffFlameL;
@@ -175,6 +181,13 @@ public class FighterCombat : MeleeCombatBase
     private SpriteRenderer fistLSr;
     private SpriteRenderer auraHaloL;
     private SpriteRenderer auraHaloR;
+
+    private bool hasLastTrailL = false;
+    private Vector3 lastTrailPosL;
+    private float lastTrailAngleL;
+    private bool hasLastTrailR = false;
+    private Vector3 lastTrailPosR;
+    private float lastTrailAngleR;
 
     private Transform fistLTransform;
     private Transform fistRTransform;
@@ -254,8 +267,76 @@ public class FighterCombat : MeleeCombatBase
         dashKickPhase = DashKickPhase.None;
         miniComboPhase = MiniComboPhase.None;
         isMiniComboInvincible = false;
+        hasLastTrailL = false;
+        hasLastTrailR = false;
         ApplyBuffHitboxScale(false);
         if (playerHealth != null) playerHealth.CancelActionInvincible();
+    }
+
+    // アニメーション反映後の左右の拳位置・角度から軌跡残像を発生させる（バフ中は蒼色）
+    void LateUpdate()
+    {
+        if (PauseManager.IsPaused || GearManager.IsQuickSwapOpen) return;
+
+        if (!enableFistTrail || !IsAttacking)
+        {
+            hasLastTrailL = false;
+            hasLastTrailR = false;
+            return;
+        }
+
+        Color trailColor = IsBuffActive ? Color.Lerp(buffAuraColor, Color.white, 0.25f) : normalFistTrailColor;
+        Material trailMat = (burstAdditiveMaterial != null)
+            ? burstAdditiveMaterial
+            : (fistRSr != null ? fistRSr.sharedMaterial : null);
+
+        EmitSingleFistTrail(fistLTransform, fistLSr, trailColor, trailMat, ref hasLastTrailL, ref lastTrailPosL, ref lastTrailAngleL);
+        EmitSingleFistTrail(fistRTransform, fistRSr, trailColor, trailMat, ref hasLastTrailR, ref lastTrailPosR, ref lastTrailAngleR);
+    }
+
+    // 片側の拳の軌跡残像を判定して放出する（反転状態も反映）
+    private void EmitSingleFistTrail(
+        Transform fistTr,
+        SpriteRenderer fistSr,
+        Color trailColor,
+        Material trailMat,
+        ref bool hasSample,
+        ref Vector3 lastPos,
+        ref float lastAngleZ)
+    {
+        if (fistTr == null || fistSr == null || fistSr.sprite == null)
+        {
+            hasSample = false;
+            return;
+        }
+
+        Vector3 currentPos = fistTr.position;
+        float currentAngleZ = fistTr.eulerAngles.z;
+
+        if (hasSample)
+        {
+            Material mat = (trailMat != null) ? trailMat : fistSr.sharedMaterial;
+            BulletGhost.EmitSwingTrail(
+                lastPos,
+                lastAngleZ,
+                currentPos,
+                currentAngleZ,
+                fistTr.lossyScale,
+                fistSr.sprite,
+                trailColor,
+                mat,
+                fistSr.sortingLayerID,
+                fistSr.sortingOrder - 1,
+                fistTrailDuration,
+                fistTrailAlpha,
+                fistTrailEndScale,
+                flipX: fistSr.flipX,
+                flipY: fistSr.flipY);
+        }
+
+        lastPos = currentPos;
+        lastAngleZ = currentAngleZ;
+        hasSample = true;
     }
 
     // 有効化時に待機姿勢リセットとバフオーラ・当たり判定倍率再開
@@ -1145,6 +1226,8 @@ public class FighterCombat : MeleeCombatBase
         dashKickTimer = 0f;
         miniComboPhase = MiniComboPhase.None;
         miniComboTimer = 0f;
+        hasLastTrailL = false;
+        hasLastTrailR = false;
 
         if (mover != null && hadCustomMove)
         {

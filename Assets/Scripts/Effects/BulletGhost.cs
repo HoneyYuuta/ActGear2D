@@ -58,7 +58,9 @@ public class BulletGhost : MonoBehaviour
         float duration,
         float stepDistance,
         float startAlpha,
-        float endScaleRatio)
+        float endScaleRatio,
+        bool flipX = false,
+        bool flipY = false)
     {
         if (sprite == null || duration <= 0f) return;
 
@@ -76,11 +78,11 @@ public class BulletGhost : MonoBehaviour
             float ageOffset = (1f - t) * Time.deltaTime;
 
             BulletGhost ghost = GetFromPool();
-            ghost.Activate(spawnPos, rotation, scale, sprite, ghostColor, mat, sortingLayerID, sortingOrder, duration, endScaleRatio, ageOffset);
+            ghost.Activate(spawnPos, rotation, scale, sprite, ghostColor, mat, sortingLayerID, sortingOrder, duration, endScaleRatio, ageOffset, flipX, flipY);
         }
     }
 
-    // 任意の座標・角度・スケールで残像を1個発生させる（ビームソードの軌跡用）
+    // 任意の座標・角度・スケールで残像を1個発生させる（ビームソード・スイングの軌跡用）
     public static void SpawnSingle(
         Vector3 position,
         Quaternion rotation,
@@ -92,13 +94,71 @@ public class BulletGhost : MonoBehaviour
         int sortingOrder,
         float duration,
         float startAlpha,
-        float endScaleRatio)
+        float endScaleRatio,
+        bool flipX = false,
+        bool flipY = false)
     {
         if (sprite == null || duration <= 0f) return;
 
         Color ghostColor = new Color(baseColor.r, baseColor.g, baseColor.b, startAlpha);
         BulletGhost ghost = GetFromPool();
-        ghost.Activate(position, rotation, scale, sprite, ghostColor, mat, sortingLayerID, sortingOrder, duration, endScaleRatio, 0f);
+        ghost.Activate(position, rotation, scale, sprite, ghostColor, mat, sortingLayerID, sortingOrder, duration, endScaleRatio, 0f, flipX, flipY);
+    }
+
+    // 位置変化と角度変化の両方から補間し、剣・拳を振った時の滑らかな軌跡残像を発生させる
+    public static void EmitSwingTrail(
+        Vector3 fromPos,
+        float fromAngleZ,
+        Vector3 toPos,
+        float toAngleZ,
+        Vector3 worldScale,
+        Sprite sprite,
+        Color baseColor,
+        Material mat,
+        int sortingLayerID,
+        int sortingOrder,
+        float duration,
+        float startAlpha,
+        float endScaleRatio,
+        float minMoveDistance = 0.03f,
+        float minAngleDelta = 2.0f,
+        float angleStep = 5.0f,
+        float distanceStep = 0.12f,
+        bool flipX = false,
+        bool flipY = false)
+    {
+        if (sprite == null || duration <= 0f) return;
+
+        float posDelta = Vector3.Distance(fromPos, toPos);
+        float angleDelta = Mathf.Abs(Mathf.DeltaAngle(fromAngleZ, toAngleZ));
+        if (posDelta < minMoveDistance && angleDelta < minAngleDelta) return;
+
+        int steps = Mathf.Clamp(
+            Mathf.CeilToInt(Mathf.Max(angleDelta / Mathf.Max(1f, angleStep), posDelta / Mathf.Max(0.02f, distanceStep))),
+            1,
+            10);
+
+        for (int i = 1; i <= steps; i++)
+        {
+            float t = (float)i / steps;
+            Vector3 spawnPos = Vector3.Lerp(fromPos, toPos, t);
+            float ang = Mathf.LerpAngle(fromAngleZ, toAngleZ, t);
+
+            SpawnSingle(
+                spawnPos,
+                Quaternion.Euler(0f, 0f, ang),
+                worldScale,
+                sprite,
+                baseColor,
+                mat,
+                sortingLayerID,
+                sortingOrder,
+                duration,
+                startAlpha,
+                endScaleRatio,
+                flipX,
+                flipY);
+        }
     }
 
     // SpriteRenderer初期化
@@ -107,7 +167,7 @@ public class BulletGhost : MonoBehaviour
         sr = gameObject.AddComponent<SpriteRenderer>();
     }
 
-    // 残像パラメータを適用して再生開始
+    // 残像パラメータ（反転状態含む）を適用して再生開始
     private void Activate(
         Vector3 position,
         Quaternion rotation,
@@ -119,7 +179,9 @@ public class BulletGhost : MonoBehaviour
         int sortingOrder,
         float lifeDuration,
         float targetEndScaleRatio,
-        float initialAgeOffset)
+        float initialAgeOffset,
+        bool flipX,
+        bool flipY)
     {
         transform.position = position;
         transform.rotation = rotation;
@@ -130,6 +192,8 @@ public class BulletGhost : MonoBehaviour
         sr.sortingLayerID = sortingLayerID;
         sr.sortingOrder = sortingOrder;
         sr.color = color;
+        sr.flipX = flipX;
+        sr.flipY = flipY;
 
         startScale = scale;
         endScaleRatio = targetEndScaleRatio;

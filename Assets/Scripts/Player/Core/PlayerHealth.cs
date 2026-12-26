@@ -38,6 +38,7 @@ public class PlayerHealth : MonoBehaviour
     private FighterCounter fighterCounter;
     private FighterSubWeapon fighterSubWeapon;
     private GearManager gearManager;
+    private PlayerVisualController visualController;
     private IPlayerInput playerInput;
     private SpriteRenderer[] allRenderers;
     private SpriteRenderer bodySr;
@@ -60,6 +61,8 @@ public class PlayerHealth : MonoBehaviour
     public bool IsDead => isDead;
     public bool IsContactDamageImmune { get; set; } = false;
     public bool IsSuperArmor { get; set; } = false;
+    public bool IsShowingDamagedSprite => damagedSpriteCoroutine != null;
+    public Sprite DefaultDamagedSprite => damagedSprite;
 
     // コンポーネント参照の取得とHP初期値の設定
     void Awake()
@@ -70,6 +73,7 @@ public class PlayerHealth : MonoBehaviour
         fighterCounter = GetComponentInChildren<FighterCounter>(true);
         fighterSubWeapon = GetComponentInChildren<FighterSubWeapon>(true);
         gearManager = GetComponent<GearManager>();
+        visualController = GetComponent<PlayerVisualController>();
         playerInput = GetComponent<IPlayerInput>();
         allRenderers = GetComponentsInChildren<SpriteRenderer>(true);
         bodySr = GetComponent<SpriteRenderer>();
@@ -366,30 +370,37 @@ public class PlayerHealth : MonoBehaviour
         }
     }
 
-    // ノックバック中のみ一時的にやられ画像へ切り替え
+    // ノックバック中のみ一時的に現在ギアに応じたやられ画像へ切り替え
     private void TriggerDamagedSprite()
     {
-        if (bodySr == null || damagedSprite == null) return;
+        Sprite targetDamaged = (visualController != null) ? visualController.GetDamagedSprite(damagedSprite) : damagedSprite;
+        if (bodySr == null || targetDamaged == null) return;
 
         if (damagedSpriteCoroutine != null) StopCoroutine(damagedSpriteCoroutine);
-        damagedSpriteCoroutine = StartCoroutine(DamagedSpriteRoutine());
+        damagedSpriteCoroutine = StartCoroutine(DamagedSpriteRoutine(targetDamaged));
     }
 
     // 指定時間経過後に通常の顔スプライトへ戻すコルーチン
-    private IEnumerator DamagedSpriteRoutine()
+    private IEnumerator DamagedSpriteRoutine(Sprite targetDamaged)
     {
-        bodySr.sprite = damagedSprite;
+        bodySr.sprite = targetDamaged;
         yield return new WaitForSeconds(damagedSpriteDuration);
-        RestoreNormalSprite();
         damagedSpriteCoroutine = null;
+        RestoreNormalSprite();
     }
 
-    // 通常画像への即時復元
+    // 通常画像への即時復元（現在のメインギアのスプライトを優先使用）
     private void RestoreNormalSprite()
     {
-        if (bodySr != null && normalSprite != null)
+        if (bodySr == null) return;
+
+        Sprite targetNormal = (visualController != null && visualController.CurrentNormalSprite != null)
+            ? visualController.CurrentNormalSprite
+            : normalSprite;
+
+        if (targetNormal != null)
         {
-            bodySr.sprite = normalSprite;
+            bodySr.sprite = targetNormal;
         }
     }
 

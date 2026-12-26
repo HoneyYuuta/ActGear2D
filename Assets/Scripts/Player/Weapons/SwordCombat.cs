@@ -61,6 +61,14 @@ public class SwordCombat : MeleeCombatBase
     [SerializeField] private float issenPostDelay = 0.14f;
     [SerializeField] private LayerMask groundLayer;
 
+    [Header("斬撃残像設定")]
+    [SerializeField] private bool enableSwingTrail = true;
+    [SerializeField] private Color swingTrailColor = new Color(0.3f, 0.85f, 1f);
+    [SerializeField] private float swingTrailDuration = 0.12f;
+    [SerializeField][Range(0f, 1f)] private float swingTrailAlpha = 0.35f;
+    [SerializeField] private float swingTrailEndScale = 0.85f;
+    [SerializeField] private Material swingTrailMaterial;
+
     private Vector3 originalHitboxPos;
     private Vector3 originalHitboxScale = Vector3.one;
     private SpriteRenderer swordSr;
@@ -72,6 +80,9 @@ public class SwordCombat : MeleeCombatBase
     private bool isIssenMoving = false;
     private bool isIssenContactImmune = false;
     private Tween issenTween;
+    private bool hasLastTrailSample = false;
+    private Vector3 lastTrailPos;
+    private float lastTrailAngleZ;
 
     public override bool IsAttacking => isAttacking || isMirageSlashing;
     public bool IsIssenMoving => isIssenMoving;
@@ -95,10 +106,51 @@ public class SwordCombat : MeleeCombatBase
         if (swordSr != null) originalSwordColor = swordSr.color;
     }
 
-    // 無効化時に一閃斬りを安全終了
+    // 無効化時に一閃斬りと残像履歴を安全終了
     protected override void OnCustomDisable()
     {
+        hasLastTrailSample = false;
         EndIssenMotion();
+    }
+
+    // アニメーション反映後の最新剣位置・角度・反転状態から斬撃軌跡の残像を発生させる
+    void LateUpdate()
+    {
+        if (PauseManager.IsPaused || GearManager.IsQuickSwapOpen) return;
+
+        if (!enableSwingTrail || !IsAttacking || swordSr == null || swordSr.sprite == null)
+        {
+            hasLastTrailSample = false;
+            return;
+        }
+
+        Vector3 currentPos = transform.position;
+        float currentAngleZ = transform.eulerAngles.z;
+
+        if (hasLastTrailSample)
+        {
+            Material mat = (swingTrailMaterial != null) ? swingTrailMaterial : swordSr.sharedMaterial;
+            BulletGhost.EmitSwingTrail(
+                lastTrailPos,
+                lastTrailAngleZ,
+                currentPos,
+                currentAngleZ,
+                transform.lossyScale,
+                swordSr.sprite,
+                swingTrailColor,
+                mat,
+                swordSr.sortingLayerID,
+                swordSr.sortingOrder - 1,
+                swingTrailDuration,
+                swingTrailAlpha,
+                swingTrailEndScale,
+                flipX: swordSr.flipX,
+                flipY: swordSr.flipY);
+        }
+
+        lastTrailPos = currentPos;
+        lastTrailAngleZ = currentAngleZ;
+        hasLastTrailSample = true;
     }
 
     // ミラージュスラッシュのタイマー進行
@@ -426,6 +478,7 @@ public class SwordCombat : MeleeCombatBase
     // 剣固有の待機復帰処理
     protected override void OnReturnToIdle()
     {
+        hasLastTrailSample = false;
         EndIssenMotion();
 
         if (hitbox != null)
